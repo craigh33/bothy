@@ -39,10 +39,10 @@ def builder(name, project, apple):
         if not (directory / main).is_dir():
             raise ValueError(f"{name}: missing Go entrypoint {main}")
         script = ROOT / "scripts/build_cgo_ko.sh"
-        deps = ["**/*.go", "go.mod", "go.sum", os.path.relpath(script, directory),
+        deps = ["**/*", os.path.relpath(script, directory),
                 os.path.relpath(ROOT / "scripts/resources/ko-libvips.Dockerfile", directory)]
         artifact["custom"] = {"buildCommand": shlex.join(["bash", str(script), main]),
-                              "dependencies": {"paths": deps}}
+                              "dependencies": {"paths": deps, "ignore": [".git", ".git/**"]}}
         return artifact
     if "ko" in project or "custom" in project:
         key = "ko" if "ko" in project else "custom"

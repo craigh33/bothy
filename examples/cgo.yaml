@@ -1,0 +1,7 @@
+projects:
+  vips:
+    deploy: true
+    build: true
+    context: examples/cgo
+    cgoMain: .
+    ports: [{port: 8080, localPort: 8082}]

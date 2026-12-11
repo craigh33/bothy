@@ -38,6 +38,11 @@ jobs:
           pid=$!
           trap 'kill "$pid" || true' EXIT
           curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:18081 | grep 'Hello from Bothy'
+      - name: Build and run a CGO service with libvips
+        run: |
+          make run DEV_CONFIG=examples/cgo.yaml
+          export KUBECONFIG="$PWD/.bothy/kind-bothy.kubeconfig"
+          kubectl -n bothy exec deployment/site -- wget -qO- http://vips:8080 | grep -E '^libvips [0-9]+\.[0-9]+\.[0-9]+$'
       - if: always()
         run: make delete-cluster
 

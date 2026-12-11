@@ -36,7 +36,10 @@ cleanup() {
   rm -rf "$module_files"
 }
 trap cleanup EXIT
-cp "$BUILD_CONTEXT/go.mod" "$BUILD_CONTEXT/go.sum" "$module_files/"
+cp "$BUILD_CONTEXT/go.mod" "$module_files/"
+if [[ -f "$BUILD_CONTEXT/go.sum" ]]; then
+  cp "$BUILD_CONTEXT/go.sum" "$module_files/"
+fi
 
 (
   cd "$module_files"
@@ -44,6 +47,7 @@ cp "$BUILD_CONTEXT/go.mod" "$BUILD_CONTEXT/go.sum" "$module_files/"
 )
 
 module_cache="$(go env GOMODCACHE)"
+mkdir -p "$module_cache"
 if [ "$image_backend" = apple ]; then
   image_context="$module_files/image"
   mkdir "$image_context"

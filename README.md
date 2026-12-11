@@ -38,6 +38,7 @@ Paths are relative to this checkout. Set `context: ../my-app` to watch a sibling
 | --- | --- |
 | [Default](dev.yaml.example) | One published web server |
 | [Two services and a job](examples/smoke.yaml) | A published image, a local Dockerfile and a prerequisite Job |
+| [Go with libvips](examples/cgo.yaml) | A CGO service that reports the version of its linked C library |
 | [Existing manifests](examples/overlay.yaml) | A portless worker from a Kubernetes base and a local Kustomize overlay |
 | [Development stack](examples/stack.yaml) | A web server, SQL migration and Lambda with PostgreSQL, Valkey, Unleash, MiniStack and Grafana |
 
