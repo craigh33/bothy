@@ -1,0 +1,15 @@
+projects:
+  web:
+    deploy: true
+    image: nginx:stable-alpine
+    ports: [{port: 80, localPort: 8080}]
+  site:
+    deploy: true
+    build: true
+    context: examples/site
+    ports: [{port: 80, localPort: 8081}]
+jobs:
+  prepare:
+    when: [site]
+    image: busybox:1.37
+    container: {command: [sh, -ec, "echo ready"]}

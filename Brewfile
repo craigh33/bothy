@@ -1,0 +1,6 @@
+brew "python"
+brew "jq"
+brew "kind"
+brew "kubectl"
+brew "kustomize"
+brew "skaffold"

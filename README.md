@@ -1,0 +1,58 @@
+# Bothy
+
+Run a collection of containers in a local Kubernetes cluster. Use published images for the services you depend on and build the one you’re changing from its Dockerfile. Skaffold watches local source, rebuilds the image and forwards the ports you choose.
+
+## Run your first container
+
+Install Python 3.11+, Make, jq, kubectl, Kustomize, Skaffold 2.25 and Kind. Start a Docker-compatible daemon for Kind. On macOS, `make install` installs the CLI tools with Homebrew and creates the Python environment. Use `make python-deps` when the tools are already installed.
+
+```sh
+make dev-config
+make render
+make setup
+make dev
+```
+
+Open [localhost:8080](http://localhost:8080) for the example Nginx site. Stop the watch with Ctrl-C. `make run` deploys once and leaves workloads running. `make delete-cluster` deletes the selected cluster and its volumes.
+
+## Bring your own stack
+
+Edit `dev.yaml`. Each key under `projects` becomes a Kubernetes workload name. A worker can omit `ports`. A service can expose several ports and choose which ones to forward.
+
+```yaml
+projects:
+  cache:
+    deploy: true
+    image: valkey/valkey:8-alpine
+    ports: [{port: 6379, localPort: 6380}]
+  site:
+    deploy: true
+    build: true
+    context: examples/site
+    ports: [{port: 80, localPort: 8080}]
+```
+
+Paths are relative to this checkout. Set `context: ../my-app` to watch a sibling repository. Change service selection or settings between watch sessions. To use an alternative config, pass `DEV_CONFIG=path/to/stack.yaml` to both setup and dev.
+
+| Example | What it runs |
+| --- | --- |
+| [Default](dev.yaml.example) | One published web server |
+| [Two services and a job](examples/smoke.yaml) | A published image, a local Dockerfile and a prerequisite Job |
+| [Existing manifests](examples/overlay.yaml) | A portless worker from a Kubernetes base and a local Kustomize overlay |
+| [Development stack](examples/stack.yaml) | A web server, SQL migration and Lambda with PostgreSQL, Valkey, Unleash, MiniStack and Grafana |
+
+## Apple Container
+
+On Apple silicon with macOS 26+ and Apple Container 1.7.1+, start the runtime and select it during setup.
+
+```sh
+container system start
+make setup CLUSTER=apple
+make dev
+```
+
+Bothy remembers the backend and cluster name. Cluster credentials live under `.bothy/` in the checkout. To inspect the default Apple cluster, run `kubectl --kubeconfig .bothy/apple-bothy.kubeconfig -n bothy get pods`. The equivalent Kind file is `.bothy/kind-bothy.kubeconfig`.
+
+`make setup` reuses the named cluster and applies selected infrastructure. Set `CLUSTER_NAME` to give a second stack its own cluster. Set `K8S_NAMESPACE` consistently across commands to choose a namespace. The Apple node defaults to 4 GB. For the full example, use `APPLE_CLUSTER_MEMORY=8g` at cluster creation. Native builds use a loopback registry and import the resulting images into the selected nodes. `make disk-usage` reports host allocation and PostgreSQL writes when available.
+
+See the [configuration and operations reference](docs/dev-config.md) for builders, jobs, secrets, database restores, Lambda artifacts, event sources and telemetry.

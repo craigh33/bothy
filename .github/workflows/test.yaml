@@ -1,0 +1,42 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: |
+          set -eu
+          curl -fsSLo /tmp/skaffold https://storage.googleapis.com/skaffold/releases/v2.25.0/skaffold-linux-amd64
+          sudo install /tmp/skaffold /usr/local/bin/skaffold
+          curl -fsSLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          sudo install /tmp/kind /usr/local/bin/kind
+          make python-deps
+      - name: Test scripts and render all examples
+        run: |
+          make test
+          git ls-files -z '*.sh' | xargs -0 -n1 bash -n
+          make render
+          make render DEV_CONFIG=examples/overlay.yaml
+          make render DEV_CONFIG=examples/stack.yaml
+      - name: Run published and locally built containers
+        env:
+          DEV_CONFIG: examples/smoke.yaml
+        run: |
+          make setup
+          make run
+          export KUBECONFIG="$PWD/.bothy/kind-bothy.kubeconfig"
+          kubectl -n bothy wait --for=condition=complete job/prepare --timeout=60s
+          kubectl -n bothy port-forward service/site 18081:80 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:18081 | grep 'Hello from Bothy'
+      - if: always()
+        run: make delete-cluster

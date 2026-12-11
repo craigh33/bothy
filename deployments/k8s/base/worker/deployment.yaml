@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker}
+spec:
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata: {labels: {app: worker}}
+    spec:
+      containers:
+        - name: worker
+          image: worker
+          command: [sh, -c, 'while true; do echo "$MESSAGE"; sleep 60; done']
+          envFrom: [{configMapRef: {name: worker-settings}}]

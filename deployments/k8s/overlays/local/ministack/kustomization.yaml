@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - resources/deployment.yaml
+  - resources/service.yaml
+
+configMapGenerator:
+  - name: ministack-config
+    literals:
+      - GATEWAY_PORT=4566
+      - MINISTACK_REGION=eu-west-1
+      - PERSIST_STATE=1
+      - STATE_DIR=/var/lib/ministack/state
+      - S3_PERSIST=1
+      - S3_DATA_DIR=/var/lib/ministack/s3

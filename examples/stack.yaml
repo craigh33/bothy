@@ -1,0 +1,34 @@
+# Run with make setup DEV_CONFIG=examples/stack.yaml, then make dev with the same option.
+projects:
+  site:
+    deploy: true
+    build: true
+    context: examples/site
+    ports: [{port: 80, localPort: 8080}]
+  echo:
+    deploy: true
+    build: true
+    context: examples/function
+    ports: [{port: 8080, localPort: 9000}]
+    lambda:
+      timeout: 30
+      routes: [{id: bothydemo, path: /echo, method: POST}]
+      queues: [{name: bothy-demo-work, batchSize: 1}]
+      buckets: [{name: bothy-demo-inbox, prefix: incoming/}]
+jobs:
+  migrate:
+    when: [site]
+    image: postgres:16-alpine
+    container:
+      command: [sh, -ec]
+      args: ['PGPASSWORD="$PGPASSWORD" psql -h postgres -U "$PGUSER" -d demo -v ON_ERROR_STOP=1 -c "CREATE TABLE IF NOT EXISTS visits (id bigint PRIMARY KEY)"']
+      envFrom: [{secretRef: {name: bothy-database}}]
+addons: [postgres, valkey, unleash, ministack, lgtm]
+databases: [demo]
+flags: {welcome: true}
+aws:
+  buckets: [bothy-demo-inbox]
+  topics: [bothy-demo-events]
+  queues: [bothy-demo-work]
+  subscriptions:
+    - {topic: bothy-demo-events, queue: bothy-demo-work, filter: {kind: [welcome]}}

@@ -1,0 +1,16 @@
+apiVersion: skaffold/v4beta13
+kind: Config
+metadata:
+  name: local-dev
+build:
+  tagPolicy:
+    inputDigest: {}
+  local:
+    push: false
+    useDockerCLI: true
+    useBuildkit: true
+manifests:
+  kustomize:
+    paths: [deployments/k8s/overlays/.local-dev]
+deploy:
+  kubectl: {}

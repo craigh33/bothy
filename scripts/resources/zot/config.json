@@ -1,0 +1,18 @@
+{
+  "distSpecVersion": "1.1.1",
+  "http": {"address": "0.0.0.0", "port": "5000"},
+  "storage": {
+    "rootDirectory": "/var/lib/zot",
+    "gc": true,
+    "gcInterval": "15m",
+    "gcDelay": "1h",
+    "retention": {
+      "delay": "1h",
+      "policies": [{
+        "repositories": ["**"],
+        "deleteUntagged": true,
+        "keepTags": [{"mostRecentlyPushedCount": 5}, {"pushedWithin": "1h"}]
+      }]
+    }
+  }
+}

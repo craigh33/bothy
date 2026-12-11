@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ministack
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ministack
+  template:
+    metadata:
+      labels:
+        app: ministack
+    spec:
+      containers:
+        - name: ministack
+          image: ministackorg/ministack:full
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4566
+          envFrom:
+            - configMapRef:
+                name: ministack-config
+          startupProbe:
+            httpGet:
+              path: /_ministack/health
+              port: http
+            failureThreshold: 60
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /_ministack/health
+              port: http
+            periodSeconds: 5
+          volumeMounts:
+            - name: ministack-data
+              mountPath: /var/lib/ministack
+      volumes:
+        - name: ministack-data
+          persistentVolumeClaim:
+            claimName: ministack-data

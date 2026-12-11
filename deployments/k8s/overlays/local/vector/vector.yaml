@@ -1,0 +1,21 @@
+data_dir: /vector-data-dir
+sources:
+  lambdas:
+    type: kubernetes_logs
+    extra_field_selector: "metadata.namespace=${VECTOR_SELF_NAMESPACE}"
+    extra_label_selector: bothy-component=lambda
+    glob_minimum_cooldown_ms: 5000
+sinks:
+  cloudwatch:
+    type: aws_cloudwatch_logs
+    inputs: [lambdas]
+    endpoint: http://ministack:4566
+    region: eu-west-1
+    group_name: "/aws/lambda/bothy-{{ kubernetes.pod_labels.app }}"
+    stream_name: "{{ kubernetes.pod_name }}"
+    create_missing_group: true
+    create_missing_stream: true
+    encoding:
+      codec: text
+    batch:
+      timeout_secs: 1
