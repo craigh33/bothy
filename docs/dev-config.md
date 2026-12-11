@@ -96,3 +96,7 @@ Kind loads locally built images through Skaffold. Apple Container builds Dockerf
 For pure Go services, pass a Skaffold `ko` definition with `main: ./cmd/server` and install Go. The optional [CGO builder](../scripts/build_cgo_ko.sh) also handles Linux Go Lambda binaries that need libvips. Set `cgoMain: ./cmd/lambda` on a locally built project to use it. The [PostGIS Dockerfile](../deployments/k8s/overlays/local/postgres/Dockerfile) is available for projects that maintain their own PostGIS image.
 
 Apple nodes reclaim temporary image archives and unused blocks after imports, starts and restores. The dedicated registry keeps recent tags and expires unreferenced content. Its disk-backed cache is under `~/Library/Caches/Bothy/registry`. The native build wrapper serializes builds, prunes the BuildKit cache to a target of about 20 GB and stops the shared Apple builder after a build. `make disk-usage` reports the builder and registry alongside the selected node. Cluster deletion removes its Kubernetes volumes. The reusable registry cache has a separate lifecycle.
+
+## GitHub releases
+
+Push a candidate tag such as `v0.1.0-pre.1` to run the Kind test and create a private GitHub prerelease. Its `release-manifest.json` records the repository, commit, Git tree and test run. Push the corresponding stable tag on the same source tree to promote the highest numbered candidate of that version. Bothy distributes source through the tagged repository. Registry images and release assets supplied by applications belong to their respective projects.

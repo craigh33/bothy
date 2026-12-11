@@ -40,3 +40,37 @@ jobs:
           curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:18081 | grep 'Hello from Bothy'
       - if: always()
         run: make delete-cluster
+
+  release:
+    needs: kind
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref_name != 'v0.0.0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Record or promote the tested source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          opts=(--verify-tag --generate-notes)
+          if [[ "$tag" == *-pre.* ]]; then
+            python3 scripts/release_manifest.py release-manifest.json
+            opts+=(--prerelease)
+          else
+            candidate="$(git tag --list "$tag-pre.*" --sort=-version:refname | head -1)"
+            if [[ -z "$candidate" ]]; then echo "Missing candidate for $tag" >&2; exit 1; fi
+            gh release download "$candidate" --pattern release-manifest.json --output candidate.json
+            python3 scripts/release_manifest.py --candidate candidate.json release-manifest.json
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release download "$tag" --pattern release-manifest.json --output existing.json
+            jq -e --slurpfile expected release-manifest.json '(.source == $expected[0].source) and (.candidate.tag == $expected[0].candidate.tag) and (.release.tag == $expected[0].release.tag)' existing.json
+          else
+            gh release create "$tag" release-manifest.json "${opts[@]}"
+          fi
