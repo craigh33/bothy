@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/craigh33/bothy/compare/v0.5.0...v0.6.0) (2026-12-24)
+
+
+### Features
+
+* inspect services and telemetry from the terminal ([#16](https://github.com/craigh33/bothy/issues/16)) ([cc5fbaa](https://github.com/craigh33/bothy/commit/cc5fbaa3339fd73f20cf391b957f7be579aadf96))
+
 ## [0.5.0](https://github.com/craigh33/bothy/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
