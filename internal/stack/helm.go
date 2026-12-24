@@ -16,6 +16,8 @@ import (
 
 type Helm struct {
 	Chart         string
+	Repo          string
+	Version       string
 	Values        []string
 	Release       string
 	Deployment    string
@@ -25,6 +27,8 @@ type Helm struct {
 	TagKey        string `yaml:"tagKey"`
 }
 
+var chartName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
+var chartPath = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$`)
 var helmKey = regexp.MustCompile(`^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$`)
 
 // Resource names can differ from the project key. Keep them with the workspace
@@ -41,17 +45,58 @@ func (s *Stack) chart(name string, p *Project, image map[string]string) (object,
 	if _, err := exec.LookPath("helm"); err != nil {
 		return nil, target, errors.New("install Helm to use helm.chart")
 	}
-	args := []string{"template", h.Release, h.Chart, "--namespace", s.Namespace, "--skip-tests"}
-	if info, err := os.Stat(filepath.Join(h.Chart, "Chart.yaml")); err != nil || !info.Mode().IsRegular() {
-		return nil, target, fmt.Errorf("expected Chart.yaml in helm.chart %s", h.Chart)
-	}
 	for _, v := range h.Values {
 		if info, err := os.Stat(v); err != nil || !info.Mode().IsRegular() {
 			return nil, target, fmt.Errorf("missing helm.values file %s", v)
 		}
+	}
+	chart := h.Chart
+	if h.Version != "" {
+		// Fetch into the launch directory once. Preflight, Skaffold and every
+		// dev upgrade must use the same package, even if the tag moves.
+		dir := filepath.Join(s.Out, "charts", name)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return nil, target, err
+		}
+		pull := []string{"pull", chart, "--version", h.Version}
+		if h.Repo != "" {
+			pull = append(pull, "--repo", h.Repo)
+		}
+		cmd := exec.Command("helm", pull...)
+		cmd.Dir = dir
+		if _, err := output(cmd); err != nil {
+			return nil, target, fmt.Errorf("pull %s version %s: %w", chart, h.Version, err)
+		}
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, target, err
+		}
+		if len(files) != 1 || !files[0].Type().IsRegular() || !strings.HasSuffix(files[0].Name(), ".tgz") {
+			return nil, target, errors.New("expected one Helm chart archive")
+		}
+		chart = filepath.Join(dir, files[0].Name())
+		metadata, err := output(exec.Command("helm", "show", "chart", chart))
+		if err != nil {
+			return nil, target, err
+		}
+		var packaged struct{ Name, Version string }
+		if err := yaml.Unmarshal([]byte(metadata), &packaged); err != nil {
+			return nil, target, err
+		}
+		if packaged.Version != h.Version {
+			return nil, target, fmt.Errorf("downloaded chart version %q does not match helm.version %q", packaged.Version, h.Version)
+		}
+		if !strings.HasPrefix(h.Chart, "https://") && packaged.Name != filepath.Base(h.Chart) {
+			return nil, target, fmt.Errorf("downloaded chart %q does not match helm.chart %q", packaged.Name, h.Chart)
+		}
+	} else if info, err := os.Stat(filepath.Join(chart, "Chart.yaml")); err != nil || !info.Mode().IsRegular() {
+		return nil, target, fmt.Errorf("expected Chart.yaml in helm.chart %s", chart)
+	}
+	args := []string{"template", h.Release, chart, "--namespace", s.Namespace, "--skip-tests"}
+	for _, v := range h.Values {
 		args = append(args, "--values", v)
 	}
-	release := object{"name": h.Release, "namespace": s.Namespace, "chartPath": h.Chart, "skipTests": true, "skipBuildDependencies": true, "wait": true}
+	release := object{"name": h.Release, "namespace": s.Namespace, "chartPath": chart, "skipTests": true, "skipBuildDependencies": true, "wait": true}
 	if len(h.Values) > 0 {
 		release["valuesFiles"] = h.Values
 	}

@@ -7,6 +7,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.16
 	github.com/spf13/pflag v1.0.10
 	go.yaml.in/yaml/v3 v3.0.4
+	golang.org/x/mod v0.27.0
 	golang.org/x/term v0.34.0
 )
 

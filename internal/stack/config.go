@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+	"golang.org/x/mod/semver"
 )
 
 var Name = regexp.MustCompile("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$")
@@ -302,10 +304,48 @@ func (c *Config) Resolve(o Options) error {
 			if p.Tag != "" && p.Image == "" {
 				return fmt.Errorf("%s: tag requires image", n)
 			}
-			h.Chart = resolvePath(base, h.Chart)
+			if h.Repo == "" && h.Version == "" && !strings.Contains(h.Chart, "://") {
+				h.Chart = resolvePath(base, h.Chart)
+			} else {
+				// Helm accepts ranges and abbreviated versions. Bothy requires an exact pin.
+				v := "v" + strings.TrimPrefix(h.Version, "v")
+				if semver.Canonical(v)+semver.Build(v) != v {
+					return fmt.Errorf("%s: set helm.version to an exact chart version such as 1.2.3", n)
+				}
+				source := h.Chart
+				if h.Repo != "" {
+					if !chartName.MatchString(h.Chart) {
+						return fmt.Errorf("%s: helm.repo requires a bare chart name in helm.chart", n)
+					}
+					source = h.Repo
+				}
+				u, err := url.Parse(source)
+				if err != nil || u.User != nil || strings.ContainsAny(source, "?#") {
+					return fmt.Errorf("%s: use a Helm source without credentials, query or fragment", n)
+				}
+				switch {
+				case h.Repo != "":
+					if u.Scheme != "https" || u.Hostname() == "" {
+						return fmt.Errorf("%s: helm.repo must be an HTTPS repository URL", n)
+					}
+				case u.Scheme == "oci":
+					if u.Hostname() == "" || !chartPath.MatchString(strings.TrimPrefix(u.Path, "/")) {
+						return fmt.Errorf("%s: use oci://registry/path/chart in helm.chart and put the version in helm.version", n)
+					}
+				case u.Scheme == "https":
+					if u.Hostname() == "" || !strings.HasSuffix(u.Path, ".tgz") {
+						return fmt.Errorf("%s: use an HTTPS chart .tgz URL or set helm.repo and a chart name", n)
+					}
+				default:
+					alias, chart, ok := strings.Cut(h.Chart, "/")
+					if !ok || !chartName.MatchString(alias) || !chartName.MatchString(chart) {
+						return fmt.Errorf("%s: helm.version requires a remote chart, use helm.repo, alias/chart, an HTTPS .tgz URL or oci://", n)
+					}
+				}
+			}
 			for i, path := range h.Values {
-				if path == "" {
-					return fmt.Errorf("%s: helm.values[%d] must be a file", n, i)
+				if path == "" || strings.Contains(path, "://") {
+					return fmt.Errorf("%s: helm.values[%d] must be a local file", n, i)
 				}
 				h.Values[i] = resolvePath(base, path)
 			}

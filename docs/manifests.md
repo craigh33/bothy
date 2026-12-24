@@ -40,6 +40,8 @@ Run `bothy render` and check the image, namespace and Service before `bothy up`.
 
 Install Helm on your PATH alongside the [usual Bothy tools](getting-started.md#install). On macOS you can use `brew install helm`. Projects without charts can skip this step.
 
+Choose a [local chart](#use-an-existing-chart) or [download a pinned chart](#remote-charts-and-oci) from a Helm repository or OCI registry.
+
 ### Use an existing chart
 
 Keep your chart and values files where they are. Suppose your repository looks like this.
@@ -85,9 +87,55 @@ bothy status
 
 Use `bothy dev web` to watch templates and values. For example, change `replicaCount` in `laptop.yaml` if your chart supports it. In another terminal, check `bothy status` for the new replica count. Keep the release name, resource names and Service ports stable during a watch. Restart the command after changing `bothy.yaml` or its local override.
 
+### Remote charts and OCI
+
+You only need `bothy.yaml` and the values files you want to override. This [working example](../examples/helm-remote) installs [Podinfo](https://github.com/stefanprodan/podinfo) twice. Keep the project for your preferred source, or run both to compare them.
+
+```yaml
+name: remote-demo
+projects:
+  api:
+    port: 9898
+    helm:
+      repo: https://stefanprodan.github.io/podinfo
+      chart: podinfo
+      version: "6.7.1"
+      values: [values/shared.yaml, values/api.yaml]
+  preview:
+    ports: [{port: 9898, localPort: 19898}]
+    helm:
+      chart: oci://ghcr.io/stefanprodan/charts/podinfo
+      version: "6.7.1"
+      values: [values/shared.yaml, values/preview.yaml]
+```
+
+Bothy resolves each values path relative to the directory containing `bothy.yaml`, even when you run a command from a subdirectory. Omit `values` to use the chart defaults.
+
+Later files override earlier ones. In this example, [shared.yaml](../examples/helm-remote/values/shared.yaml) sets two replicas and a common colour. Each project’s second file sets one replica and a different message, keeping the shared colour.
+
+From the root of a Bothy checkout, run the following commands.
+
+```sh
+cd examples/helm-remote
+bothy doctor
+bothy render
+bothy up
+bothy ports
+curl http://127.0.0.1:9898/
+curl http://127.0.0.1:19898/
+```
+
+Use the actual addresses from `bothy ports` if those ports were busy. The two responses should contain `Bothy over HTTPS` and `Bothy over OCI`. Run `bothy dev` and edit `ui.message` in [preview.yaml](../examples/helm-remote/values/preview.yaml). After the upgrade, repeat the second request in another terminal. Press Ctrl-C to stop watching.
+
+**Pin the chart separately from the application image.** Set `helm.version` to an exact chart version, such as `"6.7.1"`. To upgrade, change it and run `bothy up` again. For OCI, leave the tag off `helm.chart`. Use the project’s `image` or chart values to change the container image.
+
+Bothy uses [helm pull](https://helm.sh/docs/v3/helm/helm_pull/) once per enabled remote project on each `doctor`, `render`, `up` or `dev` invocation. It checks the package version before deployment and reuses that package during the watch. Editing values does not fetch it again. The next command needs access to the source. An exact version checks chart metadata and cannot guarantee that a publisher has kept the package contents unchanged.
+
+**Private sources.** Authenticate [OCI registries](https://helm.sh/docs/v3/topics/registries/) with `helm registry login HOST`. For a configured Helm repository, use `chart: myrepo/mychart` with `version` and omit `repo`. Bothy uses your Helm configuration. Keep credentials and tokens out of `bothy.yaml`. See [all source forms](projects.md#helm-settings) for direct archive URLs.
+
 ### Build and watch your own image
 
-The configuration above uses the chart’s image. To run it by default and switch to local code with `bothy dev web`, add these two fields beside `helm` under `projects.web`.
+By default, a chart supplies its own image. To run it by default and switch to local code with `bothy dev web`, add these two fields beside `helm` under `projects.web`.
 
 ```yaml
 context: ./frontend
@@ -114,6 +162,6 @@ Open the printed address before and after starting `dev`. The Nginx welcome page
 
 ### Release lifecycle
 
-Bothy uses [Skaffold’s Helm deployer](https://skaffold.dev/docs/deployers/helm/) for local chart directories. Each enabled project gets its own release. You can mix charts, overlays and generated services. Bothy checks the workspace label before upgrading or removing a release. A profile change removes chart releases that leave the selection. Stopping `dev` cleans up its releases. `bothy down` uninstalls remaining tracked releases, even if you have moved the config file and run `bothy down -w ID`.
+Bothy uses [Skaffold’s Helm deployer](https://skaffold.dev/docs/deployers/helm/) for local and downloaded charts. Each enabled project gets its own release. You can mix charts, overlays and generated services. Bothy checks the workspace label before upgrading or removing a release. A profile change removes chart releases that leave the selection. Stopping `dev` cleans up its releases. `bothy down` uninstalls remaining tracked releases, even if you have moved the config file and run `bothy down -w ID`.
 
 Use trusted, namespace-scoped charts with a Deployment and, for port forwarding, a Service. Avoid cluster-wide resources. Helm hooks can run code. Helm uninstall can remove chart-managed data, including PVCs and Secrets. Bothy’s retention of its own database volumes does not extend to chart resources.
