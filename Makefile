@@ -2,10 +2,17 @@ GOBIN ?= $(or $(shell go env GOBIN),$(shell go env GOPATH)/bin)
 K8S_NAMESPACE ?= bothy
 export DEV_CONFIG K8S_NAMESPACE
 
+# Keep the baseline fixed until the full module passes Cairn's lint rules.
+LINT_BASE := 2510166b70e55a084153fd8ebbb38a1444f10213
+LINT_FLAGS := --timeout=5m --build-tags=integration
+
 .PHONY: help install install-cli dev-config setup delete-cluster disk-usage dev-prepare render build dev run test namespace sealed-secrets secrets inotify postgres databases restore seed api-keys valkey unleash ministack aws-services lambdas lgtm
+
+.PHONY: lint lint-full lint-examples
 
 help:
 	@echo 'make install, install-cli, setup, render, dev, run, build, disk-usage or delete-cluster'
+	@echo 'make test, lint, lint-full or lint-examples'
 
 install:
 	brew bundle --file=configs/Brewfile
@@ -20,3 +27,15 @@ dev-config dev-prepare setup delete-cluster disk-usage render build dev run name
 test:
 	go test ./...
 	cd examples/function && go test ./...
+
+lint:
+	golangci-lint config verify
+	golangci-lint run $(LINT_FLAGS) --new-from-rev=$(LINT_BASE) ./...
+
+lint-full:
+	golangci-lint run $(LINT_FLAGS) --max-issues-per-linter=0 --max-same-issues=0 --uniq-by-line=false ./...
+
+lint-examples:
+	cd examples/function && golangci-lint run --timeout=5m ./...
+	cd examples/welcome/api && golangci-lint run --timeout=5m ./...
+	cd examples/cgo && golangci-lint run --timeout=5m ./...

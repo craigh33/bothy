@@ -58,10 +58,23 @@ jobs:
       CLUSTER_NAME: bothy-local
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: stable
           cache: false
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          install-only: true
+      - name: Lint Bothy and its integration tests
+        run: make lint
+      - name: Lint the example modules
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libvips-dev
+          make lint-examples
       - name: Install tools
         run: |
           set -eu
