@@ -1,5 +1,7 @@
 # Configuration and operations
 
+Use the [CLI guide](getting-started.md) for an application’s `bothy.yaml` or the [checkout guide](checkout.md) for Make targets and `dev.yaml`.
+
 ## CLI workspaces
 
 The CLI finds the nearest `bothy.yaml` in the current directory or its parents. Pass `-f path/to/file.yaml` to select another file. For machine-specific paths and ports, add a gitignored `bothy.local.yaml` next to `bothy.yaml`. Mappings merge recursively. Lists replace existing lists. Keep credentials out of both files and use the secrets settings below. Only launch configurations you trust. A project can run build commands on your machine.
@@ -8,7 +10,7 @@ Projects default to enabled. An image takes precedence over a local context unle
 
 Use `--profile NAME` to select a set of projects. Jobs with matching `when` entries and configured infrastructure start automatically. `bothy up --published` requires an image for every selected service. `bothy render` prints the manifests without starting a cluster.
 
-By default Bothy uses a running Apple Container installation on macOS or Kind with Docker. Use `--runtime apple` or `--runtime kind` to choose. The default cluster is `bothy-local`. A named cluster uses `bothy-<name>`. Stop the workspace before switching. Runtime, cluster, selected sources, kubeconfigs and generated files live under `~/.local/share/bothy` or `BOTHY_HOME`. The state directory must be writable and private.
+By default Bothy uses a running Apple Container installation on macOS or Kind with Docker. Use `--runtime apple` or `--runtime kind` to choose. The default cluster is `bothy-local`. Run `bothy up --cluster demo` for a separate `bothy-demo` cluster. Stop the workspace before switching. Runtime, cluster, selected sources, kubeconfigs and generated files live under `~/.local/share/bothy` or `BOTHY_HOME`. The state directory must be writable and private.
 
 `up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster, secrets and persistent volumes. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
 
@@ -22,19 +24,19 @@ Use `bothy list --json` for workspace IDs, paths and live deployment counts. Sel
 
 For a stable HTTP address, set `httpPort` to a forwarded TCP service port, run `bothy up` and leave `bothy proxy` running in another terminal. It listens on `127.0.0.1:8888` by default. Use `--port` to change it. For service `api` in workspace `shop`, visit `http://api.shop.localhost:8888`. When two copies are running, use `http://api.shop.<id>.localhost:8888` for each. For clients without wildcard localhost resolution, use `curl --resolve api.shop.localhost:8888:127.0.0.1 http://api.shop.localhost:8888/`.
 
-On `main`, `bothy status` shows each service's source, ready replicas, restarts, current status and host ports. Use `--json` in scripts or `--pods` for the Kubernetes listing. If a container keeps restarting, try `bothy events --warnings` and `bothy logs api --previous`. To print recent logs and exit, use `bothy logs api --tail 20 --follow=false`.
+`bothy status` shows each service's source, ready replicas, restarts, current status and host ports. Use `--json` in scripts or `--pods` for the Kubernetes listing. If a container keeps restarting, try `bothy events --warnings` and `bothy logs api --previous`. To print recent logs and exit, use `bothy logs api --tail 20 --follow=false`.
 
 ### Named environments
 
-On `main`, `bothy up -e preview` creates a second workspace from the current config. Each environment has its own namespace, volumes, credentials, ports and remembered source choices. Use `bothy use local api -e preview` to change just the preview. Use `-e default` or omit `-e` for the original workspace. A profile selects services within an environment, so you can combine `-e preview` with `--profile frontend`.
+`bothy up -e preview` creates a second workspace from the current config. Each environment has its own namespace, volumes, credentials, ports and remembered source choices. Use `bothy use local api -e preview` to change just the preview. Use `-e default` or omit `-e` for the original workspace. A profile selects services within an environment, so you can combine `-e preview` with `--profile frontend`.
 
-From any directory use `-w shop@preview` or the ID from `bothy list`. For services with `httpPort`, the proxy serves `api.shop.preview.localhost` and the worktree-specific ID address. If two worktrees share a name and environment, use their IDs. Manage named environments with the development build.
+From any directory use `-w shop@preview` or the ID from `bothy list`. For services with `httpPort`, the proxy serves `api.shop.preview.localhost` and the worktree-specific ID address. If two worktrees share a name and environment, use their IDs.
 
 `bothy list` flags missing configs and lost port forwards. Run `bothy ports -w shop@preview --repair` to reconnect failed forwards from `bothy up`. A busy port gets a new assignment. Healthy forwards and pods keep running. After deleting a worktree, `bothy down -w ID` can still stop its workloads and retain its data.
 
 ### PostgreSQL snapshots
 
-On `main`, copy a known database state into a preview using the PostgreSQL add-on. Start both environments with the same database configured.
+Copy a known database state into a preview using the PostgreSQL add-on. Start both environments with the same database configured.
 
 ```sh
 bothy db seed shop --input fixtures.sql
@@ -45,7 +47,7 @@ bothy db restore shop -e preview --from shop --name baseline --replace
 
 The positional argument is the database. `--from` selects the source workspace, and `-e` selects the destination environment. Restore replaces objects in the archive in a single transaction. Only seed or restore trusted data. Omit `--from` to restore a snapshot from the current workspace.
 
-Named dumps stay under `BOTHY_HOME/stacks/<id>/snapshots/<database>` after `down`. Omit `--name` when taking a snapshot to generate a timestamped name. Existing snapshots are never overwritten. You can still use `--output FILE.pgc` and `--input FILE.pgc --replace` for portable dumps.
+Named dumps stay under `BOTHY_HOME/stacks/<id>/snapshots/<database>` after `down`. Omit `--name` when taking a snapshot to generate a timestamped name. Existing snapshots are never overwritten. For portable dumps, use `bothy db snapshot shop --output shop.pgc` and `bothy db restore shop --input shop.pgc --replace`. Keep archives outside version control.
 
 ### Compose import
 
@@ -53,7 +55,7 @@ Run `bothy init --compose path/to/compose.yaml` from the directory where you wan
 
 ### Managed services
 
-On `main`, run `bothy addons` or `bothy addons --json` to browse the catalogue without starting a cluster. In a fresh directory, try `bothy init --addons mysql,postgis,rabbitmq,kafka`. For an existing `bothy.yaml`, add `addons: [mysql, postgis, rabbitmq, kafka]`. Run `bothy up`, then `bothy ports` to see the assigned loopback addresses.
+Run `bothy addons` or `bothy addons --json` to browse the catalogue without starting a cluster. In a fresh directory, try `bothy init --addons mysql,postgis,rabbitmq,kafka`. For an existing `bothy.yaml`, add `addons: [mysql, postgis, rabbitmq, kafka]`. Run `bothy up`, then `bothy ports` to see the assigned loopback addresses.
 
 | Add-on | Address inside the workspace | Kubernetes Secret | Password key |
 | --- | --- | --- | --- |
@@ -109,10 +111,6 @@ addons:
 ```
 
 Send SMTP to `mail:1025` from your applications. Open the forwarded Mailpit port to read messages. To reuse the settings, put the mapping under `mail` in its own file and reference it with `mail: {file: ./addons/mail.yaml}`. Custom add-ons also accept `env`, `container` and `pod`.
-
-### Database snapshots
-
-Run `bothy db snapshot shop --output shop.pgc` to save a new PostgreSQL archive. Keep it outside version control. To replace the archived objects in an existing local database, run `bothy db restore shop --input shop.pgc --replace`. Restore only trusted archives.
 
 ## Projects and jobs
 
