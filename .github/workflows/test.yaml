@@ -45,6 +45,7 @@ jobs:
           go build -tags integration ./...
           (cd examples/function && go build ./...)
           (cd examples/cgo && go build ./...)
+          (cd examples/welcome/api && go build ./...)
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}

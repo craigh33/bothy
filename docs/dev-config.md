@@ -1,14 +1,10 @@
 # Configuration and operations
 
-Use the [CLI guide](getting-started.md) for an application’s `bothy.yaml` or the [checkout guide](checkout.md) for Make targets and `dev.yaml`.
+[Application walkthrough](getting-started.md) · [Project settings](projects.md) · [Helm and Kustomize](manifests.md) · [Make and checkout examples](checkout.md)
 
 ## CLI workspaces
 
-The CLI finds the nearest `bothy.yaml` in the current directory or its parents. Pass `-f path/to/file.yaml` to select another file. For machine-specific paths and ports, add a gitignored `bothy.local.yaml` next to `bothy.yaml`. Mappings merge recursively. Lists replace existing lists. Keep credentials out of both files and use the secrets settings below. Only launch configurations you trust. A project can run build commands on your machine.
-
-Projects default to enabled. An image takes precedence over a local context unless you set `build: true` or choose `bothy dev NAME`. If no context is specified for an image, selecting local development looks for a sibling directory named after the project. A bare `port` is forwarded to the same host port, or 8080 for privileged ports. Use `ports` for multiple ports or to specify a preferred host port. Run `bothy ports` for actual assignments.
-
-Use `--profile NAME` to select a set of projects. Jobs with matching `when` entries and configured infrastructure start automatically. `bothy up --published` requires an image for every selected service. `bothy render` prints the manifests without starting a cluster.
+Use [project settings](projects.md) to configure `bothy.yaml`, local overrides, builds and ports. Use `bothy render` to inspect the application manifests before launching.
 
 By default Bothy uses a running Apple Container installation on macOS or Kind with Docker. Use `--runtime apple` or `--runtime kind` to choose. The default cluster is `bothy-local`. Run `bothy up --cluster demo` for a separate `bothy-demo` cluster. Stop the workspace before switching. Runtime, cluster, selected sources, kubeconfigs and generated files live under `~/.local/share/bothy` or `BOTHY_HOME`. The state directory must be writable and private.
 
@@ -147,29 +143,7 @@ Send SMTP to `mail:1025` from your applications. Open the forwarded Mailpit port
 
 ## Projects and jobs
 
-`make dev-config` creates an ignored `dev.yaml` from the example if it is missing. It writes the selected Skaffold modules and Kustomize overlays to `deployments/k8s/overlays/.local-dev/` for inspection. Each setup, render or watch invocation uses its own overlay directory. `make render` works offline once the tools are installed.
-
-| Field | Meaning |
-| --- | --- |
-| `deploy` | Enable a project. Jobs are enabled by default. |
-| `image`, `tag` | Use a registry reference with an embedded tag or digest, or supply the tag separately. An explicit `tag` overrides the embedded tag. |
-| `build`, `context`, `dockerfile`, `buildArgs` | Build from local source. Dockerfile defaults to `Dockerfile` in the context. |
-| `buildSecrets` | List BuildKit secret mounts by ID and environment variable or source file, e.g. `[{id: npmrc, env: NPMRC}]`. Consume them with `RUN --mount=type=secret,id=npmrc` in the Dockerfile. |
-| `ko`, `custom`, `cgoMain` | Use a Skaffold ko or custom artifact definition in place of a Dockerfile. |
-| `ports` | List container ports. Add `localPort` for a TCP port-forward. Kubernetes Services also support UDP and SCTP. |
-| `connect` | Start [service dependencies](#connect-an-application-to-a-service) and supply client settings to this project or job. |
-| `env` | Map environment variable names to literal values. Quote strings such as `"true"`. |
-| `container`, `pod` | Kubernetes container and PodSpec fields, including command, args, envFrom, probes, resource limits, volumes and imagePullSecrets. |
-| `overlay` | Path to a Kustomize directory for a project that already owns its manifests. Use the project name as the image placeholder. |
-| `platform` | For a published image, explicitly preload and pin a platform such as `linux/amd64`. Omit it for normal multi-architecture image pulls. Running foreign binaries requires working emulation on the node. |
-| `lambda` | Register a selected service implementing the AWS Lambda Runtime Interface Emulator protocol with MiniStack. |
-| `when` | A job runs when any listed project is deployed. Omit to always run the job. |
-
-Jobs run in declaration order before applications. Bothy recreates each named Job and waits up to five minutes for completion. A failure stops deployment. Give the Job its own published image or a custom Job overlay. Depend on database services through the optional infrastructure, which starts before the jobs.
-
-`make build` builds selected local projects. `make dev DEV_FLAGS=--published` selects every configured project and uses its published image. Each project needs an `image` for this mode.
-
-With a custom overlay, put pod and service settings in its manifests. Bothy supplies namespace, image selection and Skaffold port forwards. For native Apple builds, the main container and Deployment in a custom overlay should carry the project name. See the [worker base](../deployments/k8s/base/worker) and [local overlay](../deployments/k8s/overlays/local/worker).
+See the [complete field reference](projects.md#project-fields), [jobs](projects.md#jobs) and [custom manifests](manifests.md). For `dev.yaml` defaults, use the [checkout guide](checkout.md).
 
 ## Infrastructure
 

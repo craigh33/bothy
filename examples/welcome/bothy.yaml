@@ -1,0 +1,6 @@
+name: welcome
+projects:
+  api:
+    context: ./api
+    port: 8080
+    connect: [mailpit]

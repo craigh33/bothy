@@ -2,6 +2,8 @@
 
 The Make targets run Bothy’s Go code from the root of this repository. They read `dev.yaml`. To run an application from its own repository with `bothy.yaml`, use the [CLI guide](getting-started.md).
 
+`make dev-config` creates an ignored `dev.yaml` from `dev.yaml.example` if needed. Paths start at the root of the Bothy checkout. Set `deploy: true` to enable a project and `build: true` to build it. Use `make build` for a build only, or `make dev DEV_FLAGS=--published` to use published images for all projects. The CLI’s `repo` and `connect` settings for image presets belong in `bothy.yaml`.
+
 Install Go 1.23+, Make, kubectl, Kustomize, Skaffold 2.25 and Kind. On macOS, `make install` uses Homebrew to install the tools and build Bothy.
 
 ```sh
@@ -30,7 +32,7 @@ make setup DEV_CONFIG=examples/smoke.yaml
 make dev DEV_CONFIG=examples/smoke.yaml
 ```
 
-For your own stack, edit `dev.yaml`. Each project key becomes the workload name. Set `context: ../my-app` for a sibling repository. Omit `ports` for a worker or set `ports: [{port: 6379, localPort: 6380}]` to reach a cache on a different host port. See [projects and jobs](dev-config.md#projects-and-jobs) for all fields.
+For your own stack, edit `dev.yaml`. Each project key becomes the workload name. Set `context: ../my-app` for a sibling repository. Omit `ports` for a worker or set `ports: [{port: 6379, localPort: 6380}]` to reach a cache on a different host port. See [projects and jobs](projects.md#project-fields) for shared fields.
 
 ## Cluster settings
 
