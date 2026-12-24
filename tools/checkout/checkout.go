@@ -1,5 +1,5 @@
-// Package checkout runs Make targets against the repository checkout.
-package checkout
+// Command checkout runs Make targets against the repository checkout.
+package main
 
 import (
 	"errors"
@@ -7,18 +7,32 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/stack"
 )
 
-// Run executes a single Make target using the checkout configuration.
-func Run(args []string) error {
-	if len(args) != 1 {
-		return errors.New("expected a Make target")
+func main() {
+	syscall.Umask(0o077)
+	args := os.Args[1:]
+	var err error
+	switch {
+	case len(args) > 0 && args[0] == "_hook":
+		err = stack.Hook(args[1:], os.Stdin)
+	case len(args) == 1:
+		err = run(args[0])
+	default:
+		err = errors.New("expected a Make target")
 	}
-	action := args[0]
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "checkout:", err)
+		os.Exit(1)
+	}
+}
+
+func run(action string) error {
 	root, err := os.Getwd()
 	if err != nil {
 		return err

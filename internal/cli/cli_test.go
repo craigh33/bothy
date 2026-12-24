@@ -10,6 +10,12 @@ import (
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
+func TestRun(t *testing.T) {
+	if err := Run([]string{"_make"}, "dev"); err == nil || !strings.Contains(err.Error(), "unknown command") {
+		t.Fatalf("checkout command exposed by CLI: %v", err)
+	}
+}
+
 func TestInit(t *testing.T) {
 	for _, tc := range []struct {
 		name, dockerfile, project string

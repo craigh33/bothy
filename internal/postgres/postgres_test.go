@@ -38,6 +38,10 @@ func TestDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := Run(&s, "postgres", "unknown", "app", "", file, false); err == nil ||
+		!strings.Contains(err.Error(), "unknown database operation") {
+		t.Fatal(err)
+	}
 	if err := Run(&s, "postgres", "snapshot", "app", "", file, false); !os.IsExist(err) {
 		t.Fatal(err)
 	}

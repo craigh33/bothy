@@ -1,4 +1,4 @@
-// Command bothy runs local development stacks from project checkouts.
+// Command bothy runs applications and their dependencies in local Kubernetes workspaces.
 package main
 
 import (
@@ -12,7 +12,7 @@ import (
 var version = "dev"
 
 func main() {
-	syscall.Umask(0077)
+	syscall.Umask(0o077)
 	if err := cli.Run(os.Args[1:], version); err != nil {
 		fmt.Fprintln(os.Stderr, "bothy:", err)
 		os.Exit(1)

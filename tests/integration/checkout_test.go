@@ -13,8 +13,8 @@ import (
 )
 
 func TestDevConfig(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "bothy")
-	build := exec.Command("go", "build", "-o", bin, "./cmd")
+	bin := filepath.Join(t.TempDir(), "checkout")
+	build := exec.Command("go", "build", "-o", bin, "./tools/checkout")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v: %s", err, out)
@@ -55,7 +55,7 @@ func TestDevConfig(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			cmd := exec.Command(bin, "_make", "dev-config")
+			cmd := exec.Command(bin, "dev-config")
 			cmd.Dir = root
 			cmd.Env = []string{"DEV_CONFIG=" + tc.override}
 			if out, err := cmd.CombinedOutput(); err != nil {

@@ -14,7 +14,6 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/craigh33/bothy/deployments"
-	"github.com/craigh33/bothy/internal/checkout"
 	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/project"
@@ -31,7 +30,8 @@ const usage = `Usage: bothy COMMAND [options]
   addons               List built-in service ports and credential secrets
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
   doctor | render      Check dependencies or print manifests
-  up | dev [SERVICE…]  Start a workspace or watch local services
+  up                   Start a workspace
+  dev [SERVICE…]       Watch local services in a workspace
   use MODE SERVICE…    Save local, published or default sources
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
@@ -39,7 +39,7 @@ const usage = `Usage: bothy COMMAND [options]
   events               Show recent workspace events, optionally --warnings only
   logs | shell | restart SERVICE
   db connect | seed | snapshot | snapshots | restore [DATABASE]
-  down                 Stop this workspace.Workspace, keeping volumes and secrets
+  down                 Stop this workspace and uninstall its Helm releases
   version              Print the version
 
 Use -e NAME for an isolated environment or -w PROJECT[@NAME] to select a workspace.
@@ -63,8 +63,6 @@ func Run(args []string, version string) (err error) {
 		return nil
 	case "_hook":
 		return stack.Hook(args, os.Stdin)
-	case "_make":
-		return checkout.Run(args)
 	}
 	var cmd invocation
 	if err := cmd.parse(action, args); err != nil {

@@ -33,8 +33,8 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |
 | Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
 | Service health, metrics and terminal UI | [status](../internal/status), [tui](../internal/tui) |
-| Checkout Make targets | [checkout](../internal/checkout) |
-| Release archives and verification | [cmd/release](../cmd/release), [release](../internal/release) |
+| Checkout Make targets | [tools/checkout](../tools/checkout) |
+| Release archives and verification | [tools/release](../tools/release) |
 
 ## GitHub releases
 

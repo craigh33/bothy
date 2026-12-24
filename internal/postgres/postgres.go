@@ -36,7 +36,8 @@ func Run(s *cluster.Target, service, op, db, input, file string, replace bool) e
 		return errors.New("choose postgres or postgis for this database operation")
 	}
 	target := "deployment/" + service
-	if op == "restore" {
+	switch op {
+	case "restore":
 		if input == "" || !replace {
 			return errors.New("restore requires --input SNAPSHOT and --replace")
 		}
@@ -81,7 +82,7 @@ func Run(s *cluster.Target, service, op, db, input, file string, replace bool) e
 		if s.Owner == "" {
 			file = os.Getenv("POST_RESTORE_SQL")
 		}
-	} else if op == "snapshot" {
+	case "snapshot":
 		if file == "" {
 			return errors.New("provide --output for your database snapshot")
 		}
@@ -95,12 +96,16 @@ func Run(s *cluster.Target, service, op, db, input, file string, replace bool) e
 			err = errors.Join(err, os.Remove(file))
 		}
 		return err
-	} else if op == "connect" {
+	case "connect":
 		cmd := s.Kube("exec", "-it", target, "--", "psql", "-U", "postgres", "-d", db)
 		cmd.Stdin = os.Stdin
 		return command.Run(cmd)
-	} else if file == "" {
-		return errors.New("set SEED_FILE to a local SQL file")
+	case "seed", "api-keys":
+		if file == "" {
+			return errors.New("set SEED_FILE to a local SQL file")
+		}
+	default:
+		return errors.New("unknown database operation")
 	}
 	if file != "" {
 		f, err := os.Open(file)

@@ -106,7 +106,7 @@ jobs:
       - name: Record or promote the tested source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go run ./cmd/release tag
+        run: go run ./tools/release tag
 
   release-please:
     needs: [kind, codeql]
@@ -131,7 +131,7 @@ jobs:
         id: package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go run ./cmd/release prepare
+        run: go run ./tools/release prepare
       - uses: googleapis/release-please-action@v5
         with:
           config-file: .github/release-please-config.json
@@ -142,4 +142,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.package.outputs.tag }}
-        run: go run ./cmd/release attach
+        run: go run ./tools/release attach

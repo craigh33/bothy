@@ -111,7 +111,7 @@ var Services = map[string]Service{
 	},
 }
 
-// Explicit images are custom add-ons and never inherit credentials or storage.
+// Configure applies the built-in service settings to a managed add-on.
 func (s Service) Configure(name string, p *Project) {
 	if s.Secret == "" && name != "kafka" {
 		return
@@ -123,9 +123,10 @@ func (s Service) Configure(name string, p *Project) {
 	if s.Secret != "" && name != "mysql" {
 		p.Container["envFrom"] = []object{{"secretRef": object{"name": s.Secret}}}
 	}
+	var volumes, mounts []object
 	if s.DataDir != "" {
-		p.Pod["volumes"] = []object{{"name": "data", "persistentVolumeClaim": object{"claimName": name + "-data"}}}
-		p.Container["volumeMounts"] = []object{{"name": "data", "mountPath": s.DataDir, "subPath": "data"}}
+		volumes = append(volumes, object{"name": "data", "persistentVolumeClaim": object{"claimName": name + "-data"}})
+		mounts = append(mounts, object{"name": "data", "mountPath": s.DataDir, "subPath": "data"})
 	}
 	switch name {
 	case "mysql":
@@ -138,15 +139,13 @@ func (s Service) Configure(name string, p *Project) {
 			env = append(env, object{"name": key, "valueFrom": object{"secretKeyRef": object{"name": secret, "key": key}}})
 		}
 		p.Container["env"] = env
-		p.Pod["volumes"] = append(
-			p.Pod["volumes"].([]object),
+		volumes = append(volumes,
 			object{
 				"name":   "client",
 				"secret": object{"secretName": s.Secret, "items": []object{{"key": "client.cnf", "path": "client.cnf"}}},
 			},
 		)
-		p.Container["volumeMounts"] = append(
-			p.Container["volumeMounts"].([]object),
+		mounts = append(mounts,
 			object{"name": "client", "mountPath": "/etc/bothy", "readOnly": true},
 		)
 		p.Container["readinessProbe"] = object{
@@ -204,5 +203,9 @@ func (s Service) Configure(name string, p *Project) {
 				p.Env["KAFKA_ADVERTISED_LISTENERS"] += fmt.Sprintf(",HOST://127.0.0.1:%d", port.Local)
 			}
 		}
+	}
+	if len(volumes) > 0 {
+		p.Pod["volumes"] = volumes
+		p.Container["volumeMounts"] = mounts
 	}
 }
