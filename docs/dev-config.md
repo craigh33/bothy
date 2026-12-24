@@ -22,6 +22,8 @@ Use `bothy list --json` for workspace IDs, paths and live deployment counts. Sel
 
 For a stable HTTP address, set `httpPort` to a forwarded TCP service port, run `bothy up` and leave `bothy proxy` running in another terminal. It listens on `127.0.0.1:8888` by default. Use `--port` to change it. For service `api` in workspace `shop`, visit `http://api.shop.localhost:8888`. When two copies are running, use `http://api.shop.<id>.localhost:8888` for each. For clients without wildcard localhost resolution, use `curl --resolve api.shop.localhost:8888:127.0.0.1 http://api.shop.localhost:8888/`.
 
+On `main`, `bothy status` shows each service's source, ready replicas, restarts, current status and host ports. Use `--json` in scripts or `--pods` for the Kubernetes listing. If a container keeps restarting, try `bothy events --warnings` and `bothy logs api --previous`. To print recent logs and exit, use `bothy logs api --tail 20 --follow=false`.
+
 ### Named environments
 
 On `main`, `bothy up -e preview` creates a second workspace from the current config. Each environment has its own namespace, volumes, credentials, ports and remembered source choices. Use `bothy use local api -e preview` to change just the preview. Use `-e default` or omit `-e` for the original workspace. A profile selects services within an environment, so you can combine `-e preview` with `--profile frontend`.
@@ -48,6 +50,47 @@ Named dumps stay under `BOTHY_HOME/stacks/<id>/snapshots/<database>` after `down
 ### Compose import
 
 Run `bothy init --compose path/to/compose.yaml` from the directory where you want `bothy.yaml`. The importer accepts literal images, local builds with an optional Dockerfile, short TCP port mappings, list-form entrypoints and commands, and string environment mappings. Review any environment values before committing. Bothy never reads your Compose `.env` file. It stops on unsupported settings such as interpolation, volumes, networks and `depends_on` before writing the config.
+
+### Managed services
+
+On `main`, run `bothy addons` or `bothy addons --json` to browse the catalogue without starting a cluster. In a fresh directory, try `bothy init --addons mysql,postgis,rabbitmq,kafka`. For an existing `bothy.yaml`, add `addons: [mysql, postgis, rabbitmq, kafka]`. Run `bothy up`, then `bothy ports` to see the assigned loopback addresses.
+
+| Add-on | Address inside the workspace | Kubernetes Secret | Password key |
+| --- | --- | --- | --- |
+| MySQL | `mysql:3306` | `bothy-mysql` | `MYSQL_PASSWORD` |
+| PostGIS | `postgis:5432` | `bothy-postgis` | `POSTGRES_PASSWORD` |
+| RabbitMQ | `rabbitmq:5672` (AMQP), `rabbitmq:15672` (management) | `bothy-rabbitmq` | `RABBITMQ_DEFAULT_PASS` |
+| Kafka | `kafka:9092` | None | Local plaintext broker |
+
+Bothy generates credentials separately for each workspace. MySQL and RabbitMQ use the username `bothy`. PostGIS uses `postgres`. Both databases start with an `app` database and keep their own volumes across `bothy down`. PostGIS runs alongside a separate `postgres` service if you enable both. Its [multi-architecture image](https://hub.docker.com/r/imresamu/postgis) is pinned by digest. RabbitMQ and Kafka use disposable storage.
+
+Reference the keys your application needs in `projects.api.container.env`. For example, an API that expects `DB_PASSWORD` can read the MySQL application password directly.
+
+```yaml
+projects:
+  api:
+    image: example/api:latest
+    container:
+      env:
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: bothy-mysql, key: MYSQL_PASSWORD}
+addons: [mysql]
+```
+
+Press `d` on a database in `bothy ui` or run `bothy db connect --service mysql`. MySQL supports interactive connections only. Use `--service postgis` with `connect`, `seed`, `snapshot`, `snapshots` and `restore`. Named PostGIS snapshots are separate from the default `postgres` snapshots.
+
+Kafka advertises the assigned host port to local clients. To prefer port 19092 on your machine, forward the host listener on 29092. Applications in the cluster always use `kafka:9092`. If port repair cannot reclaim the advertised port, rerun `bothy up`.
+
+```yaml
+addons:
+  kafka:
+    ports: [{port: 29092, localPort: 19092}]
+  mysql:
+    ports: []
+```
+
+For these four services, `ports: []` disables host access and keeps internal ports available. Supplying an explicit `image` switches to a custom add-on with its own configuration, credentials and storage.
 
 ### Custom add-ons
 

@@ -14,12 +14,27 @@ import (
 )
 
 type databaseCommand struct {
+	service                   string
 	name, from, input, output string
 	replace, asJSON           bool
 }
 
 func (c databaseCommand) run(w *workspace, args []string) error {
 	op, db := args[0], "postgres"
+	switch c.service {
+	case "":
+		c.service = "postgres"
+	case "postgres":
+	case "postgis":
+		db = "app"
+	case "mysql":
+		if op != "connect" {
+			return errors.New("mysql supports db connect only")
+		}
+		db = "app"
+	default:
+		return errors.New("choose postgres, postgis or mysql")
+	}
 	if len(args) == 2 {
 		db = args[1]
 	}
@@ -37,7 +52,7 @@ func (c databaseCommand) run(w *workspace, args []string) error {
 		(c.asJSON && op != "snapshots") {
 		return fmt.Errorf("unexpected flags for db %s", op)
 	}
-	dir := filepath.Join(w.dir, "snapshots", db)
+	root := w.dir
 	if c.from != "" {
 		if op != "restore" || c.name == "" {
 			return errors.New("--from requires restore with --name")
@@ -53,7 +68,11 @@ func (c databaseCommand) run(w *workspace, args []string) error {
 		if !regexp.MustCompile("^bothy-[a-f0-9]{12}$").MatchString(source.Namespace) {
 			return errors.New("invalid source namespace")
 		}
-		dir = filepath.Join(w.home, "stacks", strings.TrimPrefix(source.Namespace, "bothy-"), "snapshots", db)
+		root = filepath.Join(w.home, "stacks", strings.TrimPrefix(source.Namespace, "bothy-"))
+	}
+	dir := filepath.Join(root, "snapshots", db)
+	if c.service == "postgis" {
+		dir = filepath.Join(root, "postgis-snapshots", db)
 	}
 	switch op {
 	case "snapshots":
@@ -90,7 +109,7 @@ func (c databaseCommand) run(w *workspace, args []string) error {
 		return nil
 	case "snapshot":
 		if c.output != "" {
-			return w.Database(op, db, "", c.output, false)
+			return w.Database(c.service, op, db, "", c.output, false)
 		}
 		if c.name == "" {
 			c.name = time.Now().UTC().Format("snapshot-20060102-150405")
@@ -110,7 +129,7 @@ func (c databaseCommand) run(w *workspace, args []string) error {
 		}
 		defer os.RemoveAll(tmp)
 		file := filepath.Join(tmp, "dump")
-		if err = w.Database(op, db, "", file, false); err != nil {
+		if err = w.Database(c.service, op, db, "", file, false); err != nil {
 			return err
 		}
 		// Publish complete dumps without replacing a concurrent snapshot.
@@ -126,7 +145,7 @@ func (c databaseCommand) run(w *workspace, args []string) error {
 		if !c.replace || c.input == "" {
 			return errors.New("restore requires --replace and either --name or --input")
 		}
-		return w.Database(op, db, c.input, "", true)
+		return w.Database(c.service, op, db, c.input, "", true)
 	case "seed":
 		if c.input == "" {
 			return errors.New("seed requires --input FILE.sql")
@@ -134,8 +153,8 @@ func (c databaseCommand) run(w *workspace, args []string) error {
 		if err := w.Verify(); err != nil {
 			return err
 		}
-		return w.Database(op, db, "", c.input, false)
+		return w.Database(c.service, op, db, "", c.input, false)
 	default:
-		return w.Database(op, db, "", "", false)
+		return w.Database(c.service, op, db, "", "", false)
 	}
 }

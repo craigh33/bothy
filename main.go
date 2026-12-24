@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,8 +16,10 @@ import (
 	"runtime"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
+	"text/tabwriter"
 
 	"github.com/craigh33/bothy/internal/stack"
 	"github.com/spf13/pflag"
@@ -37,6 +40,7 @@ func main() {
 const usage = `Usage: bothy COMMAND [options]
 
   init                 Create bothy.yaml from Dockerfiles, Compose or an image
+  addons               List built-in service ports and credential secrets
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
   doctor | render      Check dependencies or print manifests
   up | dev [SERVICE…]  Start a workspace or watch local services
@@ -44,6 +48,7 @@ const usage = `Usage: bothy COMMAND [options]
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
   ui | status | ports  Inspect a workspace or repair forwards with ports --repair
+  events               Show recent workspace events, optionally --warnings only
   logs | shell | restart SERVICE
   db connect | seed | snapshot | snapshots | restore [DATABASE]
   down                 Stop this workspace, keeping volumes and secrets
@@ -72,22 +77,32 @@ func run(args []string) error {
 		return checkout(args)
 	}
 	var opt stack.Options
+	var addons []string
 	var image, composeFile, backend, cluster string
 	var db databaseCommand
-	var port int
+	var port, tail int
+	var previous, follow, warnings, pods bool
 	var clone, asJSON, repair bool
 	var selector, environment string
 	flags := pflag.NewFlagSet("bothy "+action, pflag.ContinueOnError)
 	flags.Usage = func() { fmt.Println("Usage: bothy " + action + " [options]"); flags.PrintDefaults() }
-	if action != "init" && action != "list" && action != "proxy" {
+	if !slices.Contains([]string{"init", "list", "proxy", "addons"}, action) {
 		flags.StringVarP(&opt.File, "file", "f", "", "path to bothy.yaml")
 		flags.StringVarP(&selector, "workspace", "w", "", "project[@environment] or ID from bothy list")
 		flags.StringVarP(&environment, "environment", "e", "", "isolated environment for this config")
 	}
-	if action == "list" || action == "ports" {
+	if slices.Contains([]string{"list", "ports", "addons", "status"}, action) {
 		flags.BoolVar(&asJSON, "json", false, "machine-readable output")
 	}
 	switch action {
+	case "status":
+		flags.BoolVar(&pods, "pods", false, "show Kubernetes deployment and pod details")
+	case "events":
+		flags.BoolVar(&warnings, "warnings", false, "show warning events only")
+	case "logs":
+		flags.BoolVar(&follow, "follow", true, "stream live log lines")
+		flags.BoolVar(&previous, "previous", false, "read logs from the previous container")
+		flags.IntVar(&tail, "tail", 100, "number of recent lines, or -1 for all")
 	case "ports":
 		flags.BoolVar(&repair, "repair", false, "reconnect missing forwards without redeploying")
 	case "proxy":
@@ -95,6 +110,7 @@ func run(args []string) error {
 	case "discover":
 		flags.BoolVar(&clone, "clone", false, "clone missing sibling repos from trusted configuration")
 	case "init":
+		flags.StringSliceVar(&addons, "addons", nil, "comma-separated services from bothy addons")
 		flags.StringVar(&image, "image", "", "published image")
 		flags.StringVar(&composeFile, "compose", "", "import a Compose file")
 		flags.IntVar(&port, "port", 0, "container TCP port")
@@ -104,13 +120,14 @@ func run(args []string) error {
 		flags.StringVar(&opt.Profile, "profile", "", "select a group of projects")
 		flags.BoolVar(&opt.Published, "published", false, "use published images")
 	case "db":
+		flags.StringVar(&db.service, "service", "postgres", "postgres, postgis or mysql (connect only)")
 		flags.StringVar(&db.input, "input", "", "SQL seed file or snapshot to restore")
 		flags.StringVar(&db.output, "output", "", "new snapshot path")
 		flags.StringVar(&db.name, "name", "", "snapshot name in this workspace")
 		flags.StringVar(&db.from, "from", "", "source workspace for a named restore")
 		flags.BoolVar(&db.asJSON, "json", false, "list saved snapshots as JSON")
 		flags.BoolVar(&db.replace, "replace", false, "replace archived objects in the local database")
-	case "status", "ui", "list", "logs", "shell", "restart", "use", "down":
+	case "addons", "ui", "list", "shell", "restart", "use", "down":
 	default:
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}
@@ -123,6 +140,9 @@ func run(args []string) error {
 	args = flags.Args()
 	switch action {
 	case "logs", "shell", "restart":
+		if action == "logs" && tail < -1 {
+			return errors.New("--tail must be -1 or nonnegative")
+		}
 		if len(args) != 1 || !stack.Name.MatchString(args[0]) {
 			return fmt.Errorf("usage: bothy %s SERVICE", action)
 		}
@@ -144,11 +164,30 @@ func run(args []string) error {
 			return fmt.Errorf("unexpected argument %q", args[0])
 		}
 	}
+	if action == "addons" {
+		if asJSON {
+			return json.NewEncoder(os.Stdout).Encode(stack.Services)
+		}
+		table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(table, "ADD-ON\tSERVICE PORTS\tHOST PORTS\tSECRET\tDESCRIPTION")
+		for _, name := range slices.Sorted(maps.Keys(stack.Services)) {
+			service := stack.Services[name]
+			var ports, local []string
+			for _, p := range service.Ports {
+				ports = append(ports, strconv.Itoa(p.Port))
+				if p.Local != 0 {
+					local = append(local, strconv.Itoa(p.Local))
+				}
+			}
+			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", name, strings.Join(ports, ", "), strings.Join(local, ", "), service.Secret, service.Description)
+		}
+		return table.Flush()
+	}
 	if action == "init" {
 		if flags.Changed("port") && (port < 1 || port > 65535) {
 			return errors.New("port must be between 1 and 65535")
 		}
-		return initialize(image, composeFile, port)
+		return initialize(image, composeFile, port, addons)
 	}
 	home := os.Getenv("BOTHY_HOME")
 	if home == "" {
@@ -341,6 +380,50 @@ func run(args []string) error {
 	}
 	if action == "db" {
 		return db.run(&w, args)
+	}
+	switch action {
+	case "logs":
+		opts := []string{"logs", fmt.Sprintf("--tail=%d", tail)}
+		if previous {
+			opts = append(opts, "--previous")
+		} else if follow {
+			opts = append(opts, "--follow")
+		}
+		return stack.Run(w.Kube(append(opts, "deployment/"+args[0])...))
+	case "events":
+		opts := []string{"get", "events", "--sort-by=.metadata.creationTimestamp"}
+		if warnings {
+			opts = append(opts, "--field-selector=type=Warning")
+		}
+		return stack.Run(w.Kube(opts...))
+	case "status":
+		if pods {
+			if asJSON {
+				return errors.New("choose --pods or --json")
+			}
+			if err := stack.Run(w.Kube("get", "deployments,pods")); err != nil {
+				return err
+			}
+			printPorts(w.state.Ports)
+			return nil
+		}
+		rows, err := w.services()
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			return json.NewEncoder(os.Stdout).Encode(rows)
+		}
+		if len(rows) == 0 {
+			fmt.Println("No deployments. Start with bothy up.")
+			return nil
+		}
+		table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(table, "SERVICE\tSOURCE\tREADY\tRESTARTS\tSTATUS\tHOST PORTS")
+		for _, row := range rows {
+			fmt.Fprintf(table, "%s\t%s\t%d/%d\t%d\t%s\t%s\n", row.Name, row.Source, row.Ready, row.Desired, row.Restarts, row.Status, strings.Join(row.Ports, ", "))
+		}
+		return table.Flush()
 	}
 	return w.operate(action, args)
 }

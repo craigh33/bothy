@@ -29,6 +29,9 @@ func TestDatabaseCommand(t *testing.T) {
 		cmd          databaseCommand
 		want         string
 	}{
+		{"unsupported service", "connect", "shop", databaseCommand{service: "unknown"}, "choose postgres"},
+		{"mysql dump", "snapshot", "shop", databaseCommand{service: "mysql"}, "connect only"},
+		{"isolated spatial dump", "restore", "shop", databaseCommand{service: "postgis", name: "baseline", replace: true}, "postgis-snapshots"},
 		{"invalid name", "snapshot", "shop", databaseCommand{name: "../x"}, "snapshot name"},
 		{"invalid database", "snapshot", "../x", databaseCommand{name: "copy"}, "database name"},
 		{"missing input", "seed", "shop", databaseCommand{}, "--input"},

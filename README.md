@@ -101,6 +101,10 @@ Each config path gets its own namespace, including separate Git worktrees. Bothy
 
 Add `repo: https://github.com/acme/api.git` under `api` to enable `bothy discover api --clone`. For a stable address, set `httpPort: 8080` alongside `port: 8080`, run `bothy up` and start `bothy proxy`. Visit `http://api.shop.localhost:8888` or `http://api.shop.<id>.localhost:8888`. See [repository discovery](docs/dev-config.md#repository-discovery) and [service addresses](docs/dev-config.md#finding-running-services).
 
+### Choose services on main
+
+With the development build, run `bothy addons` to see what's available. In a new project, try `bothy init --addons mysql,rabbitmq`, then `bothy up`. Run `bothy status` to check readiness, restarts and host ports. See [service settings](docs/dev-config.md#managed-services) for PostGIS, Kafka and database credentials.
+
 ### Try a second environment on main
 
 In the development build, start another copy of the same checkout with its own database, ports and service choices.

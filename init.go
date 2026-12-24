@@ -140,7 +140,7 @@ func compose(path string) (map[string]service, error) {
 	return projects, nil
 }
 
-func initialize(image, composeFile string, port int) error {
+func initialize(image, composeFile string, port int, addons []string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -207,7 +207,24 @@ func initialize(image, composeFile string, port int) error {
 		}
 		projects["web"] = service{Image: image, Port: port}
 	}
-	data, err := yaml.Marshal(map[string]any{"name": name, "projects": projects})
+	config := map[string]any{"name": name, "projects": projects}
+	if len(addons) > 0 {
+		seen := map[string]bool{}
+		for _, addon := range addons {
+			if _, ok := stack.Services[addon]; !ok {
+				return fmt.Errorf("unknown service add-on %q, run bothy addons", addon)
+			}
+			if _, ok := projects[addon]; ok || seen[addon] {
+				return fmt.Errorf("duplicate service %q", addon)
+			}
+			seen[addon] = true
+		}
+		if _, ok := projects["postgres"]; ok && seen["unleash"] {
+			return errors.New("unleash requires the postgres add-on, which conflicts with project postgres")
+		}
+		config["addons"] = addons
+	}
+	data, err := yaml.Marshal(config)
 	if err != nil {
 		return err
 	}

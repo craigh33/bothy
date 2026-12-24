@@ -85,7 +85,7 @@ func listWorkspaces(home string, states []state, asJSON bool) error {
 				kubeContext = "kind-" + kubeContext
 			}
 			cmd := exec.CommandContext(ctx, "kubectl", "--kubeconfig", kubeconfig, "--context", kubeContext, "-n", "bothy-"+row.ID, "get", "deployments", "-l", "bothy.dev/workspace="+row.ID, "--request-timeout=3s", "-o", "json")
-			var data struct{ Items []deployment }
+			var data struct{ Items []resource }
 			out, err := cmd.Output()
 			if err != nil || json.Unmarshal(out, &data) != nil {
 				row.Phase = "unreachable"

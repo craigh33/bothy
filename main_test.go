@@ -205,3 +205,43 @@ func TestEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestInitAddons(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(cwd)
+	for _, choice := range []string{"unknown", "mysql,mysql"} {
+		if err := run([]string{"init", "--addons", choice}); err == nil {
+			t.Fatal(choice)
+		}
+		if _, err := os.Stat("bothy.yaml"); !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile("compose.yaml", []byte("services: {mysql: {image: mysql}}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"init", "--compose", "compose.yaml", "--addons", "mysql"}); err == nil {
+		t.Fatal("duplicate service")
+	}
+	if err := run([]string{"init", "--addons", "mysql,rabbitmq", "--addons", "kafka,postgis"}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := stack.Read("bothy.yaml", false)
+	if err != nil || len(c.Addons) != 4 {
+		t.Fatal(c, err)
+	}
+	if err = c.Resolve(stack.Options{File: "bothy.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"mysql", "rabbitmq", "kafka", "postgis"} {
+		if !strings.Contains(c.Addons[name].Image, "@sha256:") {
+			t.Fatal(c.Addons[name])
+		}
+	}
+}

@@ -21,9 +21,10 @@ import (
 )
 
 type binding struct {
-	Local     int `json:"local"`
-	Requested int `json:"requested"`
-	PID       int `json:"pid,omitempty"`
+	Local      int  `json:"local"`
+	Requested  int  `json:"requested"`
+	PID        int  `json:"pid,omitempty"`
+	Advertised bool `json:"advertised,omitempty"`
 }
 type state struct {
 	Environment string             `json:"environment,omitempty"`
@@ -136,8 +137,15 @@ func (w *workspace) repair() error {
 		if err != nil || port < 1 || port > 65535 || !stack.Name.MatchString(name) {
 			return fmt.Errorf("invalid saved service port %q", key)
 		}
-		if _, err = w.allocate(name, port, b.Requested); err != nil {
+		local, err := w.allocate(name, port, b.Requested)
+		if err != nil {
 			return err
+		}
+		if b.Advertised {
+			if local != b.Local {
+				return fmt.Errorf("%s advertises port %d, run bothy up to change it", name, b.Local)
+			}
+			w.ports[key] = b
 		}
 	}
 	if len(w.ports) == 0 {
@@ -250,12 +258,7 @@ func (w *workspace) operate(action string, args []string) error {
 	switch action {
 	case "ui":
 		return w.dashboard()
-	case "status", "ports":
-		if action == "status" {
-			if err := stack.Run(w.Kube("get", "deployments,pods")); err != nil {
-				return err
-			}
-		}
+	case "ports":
 		printPorts(w.state.Ports)
 		return nil
 	case "down":
@@ -277,8 +280,6 @@ func (w *workspace) operate(action string, args []string) error {
 	}
 	target := "deployment/" + args[0]
 	switch action {
-	case "logs":
-		return stack.Run(w.Kube("logs", "--follow", "--tail=100", target))
 	case "shell":
 		cmd := w.Kube("exec", "-it", target, "--", "sh")
 		cmd.Stdin = os.Stdin
@@ -425,9 +426,15 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 	if err = w.check(!live); err != nil || !live {
 		return err
 	}
+	if slices.Contains(w.Plan.Presets, "kafka") {
+		if kafka, ok := w.ports["kafka:29092"]; ok {
+			kafka.Advertised = true
+			w.ports["kafka:29092"] = kafka
+		}
+	}
 	w.stop(w.state.Ports)
 	previous := w.state.Selected
-	w.state = state{Name: c.Name, Environment: w.state.Environment, Path: w.file, Runtime: w.Backend, Cluster: w.Cluster, Namespace: w.Namespace, Phase: "starting", Ports: w.ports, Sources: w.state.Sources, Selected: previous}
+	w.state = state{Name: c.Name, Environment: w.state.Environment, Path: w.file, Runtime: w.Backend, Cluster: w.Cluster, Namespace: w.Namespace, Phase: "starting", Ports: w.ports, Sources: w.state.Sources, Selected: previous, Builds: w.Plan.Build, Projects: slices.Sorted(maps.Keys(c.Projects))}
 	if err = stack.Save(w.path, w.state); err != nil {
 		return err
 	}
@@ -461,8 +468,6 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 		}
 	}
 	w.state.Selected = selected
-	w.state.Builds = w.Plan.Build
-	w.state.Projects = slices.Sorted(maps.Keys(c.Projects))
 	if err = stack.Save(w.path, w.state); err != nil {
 		return err
 	}

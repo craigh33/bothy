@@ -120,7 +120,7 @@ func (s *Stack) Addon(name string) error {
 		if db == "" {
 			db = "postgres"
 		}
-		return s.Database(name, db, os.Getenv("POSTGRES_DUMP"), os.Getenv("SEED_FILE"), true)
+		return s.Database("postgres", name, db, os.Getenv("POSTGRES_DUMP"), os.Getenv("SEED_FILE"), true)
 	case "databases", "unleash":
 		dbs := s.Plan.Databases
 		if name == "unleash" {
@@ -139,26 +139,55 @@ func (s *Stack) Addon(name string) error {
 		if name == "databases" {
 			return nil
 		}
-	case "postgres":
-		secret, err := output(s.Kube("get", "secret", "bothy-database", "--ignore-not-found", "-o", "name"))
-		if err != nil {
-			return err
+	case "postgres", "lgtm", "valkey", "ministack":
+	default:
+		if !slices.Contains(s.Plan.Extensions, name) {
+			return fmt.Errorf("unknown add-on %s", name)
 		}
-		if secret == "" {
+	}
+	if (name == "postgres" || slices.Contains(s.Plan.Presets, name)) && Services[name].Secret != "" {
+		secrets := []string{Services[name].Secret}
+		if name == "mysql" {
+			secrets = append(secrets, "bothy-mysql-root")
+		}
+		for _, secret := range secrets {
+			existing, err := output(s.Kube("get", "secret", secret, "--ignore-not-found", "-o", "name"))
+			if err != nil {
+				return err
+			}
+			if existing != "" {
+				continue
+			}
 			password := make([]byte, 36)
 			if _, err = rand.Read(password); err != nil {
 				return err
 			}
-			cmd := s.Kube("create", "secret", "generic", "bothy-database", "--from-env-file=/dev/stdin")
-			cmd.Stdin = strings.NewReader("PGUSER=postgres\nPGPASSWORD=" + base64.RawURLEncoding.EncodeToString(password) + "\n")
+			value := base64.RawURLEncoding.EncodeToString(password)
+			var fields map[string]string
+			switch secret {
+			case "bothy-database":
+				fields = map[string]string{"PGUSER": "postgres", "PGPASSWORD": value}
+			case "bothy-postgis":
+				fields = map[string]string{"POSTGRES_USER": "postgres", "POSTGRES_DB": "app", "POSTGRES_PASSWORD": value}
+			case "bothy-mysql":
+				fields = map[string]string{"MYSQL_USER": "bothy", "MYSQL_DATABASE": "app", "MYSQL_PASSWORD": value,
+					"client.cnf": "[client]\nuser=bothy\npassword=" + value + "\n"}
+			case "bothy-mysql-root":
+				fields = map[string]string{"MYSQL_ROOT_PASSWORD": value}
+			case "bothy-rabbitmq":
+				fields = map[string]string{"RABBITMQ_DEFAULT_USER": "bothy", "RABBITMQ_DEFAULT_PASS": value}
+			default:
+				return fmt.Errorf("unknown add-on secret %s", secret)
+			}
+			data, err := json.Marshal(object{"apiVersion": "v1", "kind": "Secret", "metadata": object{"name": secret}, "stringData": fields})
+			if err != nil {
+				return err
+			}
+			cmd := s.Kube("create", "-f", "-")
+			cmd.Stdin = bytes.NewReader(data)
 			if err = Run(cmd); err != nil {
 				return err
 			}
-		}
-	case "lgtm", "valkey", "ministack":
-	default:
-		if !slices.Contains(s.Plan.Extensions, name) {
-			return fmt.Errorf("unknown add-on %s", name)
 		}
 	}
 	if slices.Contains([]string{"postgres", "valkey", "ministack"}, name) {
@@ -193,10 +222,19 @@ func (s *Stack) Addon(name string) error {
 
 var DatabaseName = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_-]*$")
 
-func (s *Stack) Database(op, db, input, file string, replace bool) error {
+func (s *Stack) Database(service, op, db, input, file string, replace bool) error {
 	if !DatabaseName.MatchString(db) {
 		return errors.New("expected a local database name")
 	}
+	if service == "mysql" && op == "connect" {
+		cmd := s.Kube("exec", "-it", "deployment/mysql", "--", "mysql", "--defaults-extra-file=/etc/bothy/client.cnf", "--database="+db)
+		cmd.Stdin = os.Stdin
+		return Run(cmd)
+	}
+	if service != "postgres" && service != "postgis" {
+		return errors.New("choose postgres or postgis for this database operation")
+	}
+	target := "deployment/" + service
 	if op == "restore" {
 		if input == "" || !replace {
 			return errors.New("restore requires --input SNAPSHOT and --replace")
@@ -218,7 +256,7 @@ func (s *Stack) Database(op, db, input, file string, replace bool) error {
 				return err
 			}
 		}
-		cmd := s.Kube("exec", "-i", "deployment/postgres", "--", "pg_restore", "-U", "postgres", "-d", db, "--clean", "--if-exists", "--no-owner", "--no-privileges", "--single-transaction")
+		cmd := s.Kube("exec", "-i", target, "--", "pg_restore", "-U", "postgres", "-d", db, "--clean", "--if-exists", "--no-owner", "--no-privileges", "--single-transaction")
 		cmd.Stdin = f
 		if err = Run(cmd); err != nil {
 			return err
@@ -235,14 +273,14 @@ func (s *Stack) Database(op, db, input, file string, replace bool) error {
 		if err != nil {
 			return err
 		}
-		cmd := s.Kube("exec", "deployment/postgres", "--", "pg_dump", "-Fc", "-U", "postgres", "-d", db)
+		cmd := s.Kube("exec", target, "--", "pg_dump", "-Fc", "-U", "postgres", "-d", db)
 		cmd.Stdout = f
 		if err = errors.Join(Run(cmd), f.Close()); err != nil {
 			os.Remove(file)
 		}
 		return err
 	} else if op == "connect" {
-		cmd := s.Kube("exec", "-it", "deployment/postgres", "--", "psql", "-U", "postgres", "-d", db)
+		cmd := s.Kube("exec", "-it", target, "--", "psql", "-U", "postgres", "-d", db)
 		cmd.Stdin = os.Stdin
 		return Run(cmd)
 	} else if file == "" {
@@ -254,14 +292,14 @@ func (s *Stack) Database(op, db, input, file string, replace bool) error {
 			return err
 		}
 		defer f.Close()
-		cmd := s.Kube("exec", "-i", "deployment/postgres", "--", "psql", "-U", "postgres", "-d", db, "--set=ON_ERROR_STOP=1", "--file=-")
+		cmd := s.Kube("exec", "-i", target, "--", "psql", "-U", "postgres", "-d", db, "--set=ON_ERROR_STOP=1", "--file=-")
 		cmd.Stdin = f
 		if err = Run(cmd); err != nil {
 			return err
 		}
 	}
 	if op == "restore" {
-		if err := Run(s.Kube("exec", "deployment/postgres", "--", "psql", "-U", "postgres", "-d", db, "-c", "ANALYZE")); err != nil {
+		if err := Run(s.Kube("exec", target, "--", "psql", "-U", "postgres", "-d", db, "-c", "ANALYZE")); err != nil {
 			return err
 		}
 		return s.Reclaim()
