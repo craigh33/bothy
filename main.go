@@ -77,7 +77,7 @@ func run(args []string) error {
 		return checkout(args)
 	}
 	var opt stack.Options
-	var addons []string
+	var addons, connect []string
 	var image, composeFile, backend, cluster string
 	var db databaseCommand
 	var port, tail int
@@ -110,7 +110,8 @@ func run(args []string) error {
 	case "discover":
 		flags.BoolVar(&clone, "clone", false, "clone missing sibling repos from trusted configuration")
 	case "init":
-		flags.StringSliceVar(&addons, "addons", nil, "comma-separated services from bothy addons")
+		flags.StringSliceVar(&addons, "addons", nil, "start comma-separated services from bothy addons")
+		flags.StringSliceVar(&connect, "connect", nil, "start services and supply their connection settings to one project")
 		flags.StringVar(&image, "image", "", "published image")
 		flags.StringVar(&composeFile, "compose", "", "import a Compose file")
 		flags.IntVar(&port, "port", 0, "container TCP port")
@@ -187,7 +188,7 @@ func run(args []string) error {
 		if flags.Changed("port") && (port < 1 || port > 65535) {
 			return errors.New("port must be between 1 and 65535")
 		}
-		return initialize(image, composeFile, port, addons)
+		return initialize(image, composeFile, port, addons, connect)
 	}
 	home := os.Getenv("BOTHY_HOME")
 	if home == "" {

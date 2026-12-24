@@ -245,3 +245,32 @@ func TestInitAddons(t *testing.T) {
 		}
 	}
 }
+
+func TestInitConnect(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(cwd)
+	for _, services := range []string{"{web: {image: web}, api: {image: api}}", "{api: {image: api, environment: {PGHOST: remote}}}"} {
+		if err = os.WriteFile("compose.yaml", []byte("services: "+services), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = run([]string{"init", "--compose", "compose.yaml", "--connect", "postgres"}); err == nil {
+			t.Fatal(services)
+		}
+	}
+	if err = run([]string{"init", "--connect", "postgres,redis", "--addons", "mailpit"}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := stack.Read("bothy.yaml", false)
+	if err != nil || len(c.Projects["web"].Connect) != 2 || len(c.Addons) != 1 {
+		t.Fatal(c, err)
+	}
+	if err = c.Resolve(stack.Options{File: "bothy.yaml"}); err != nil || len(c.Addons) != 3 {
+		t.Fatal(c, err)
+	}
+}

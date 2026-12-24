@@ -73,6 +73,13 @@ func TestReadInvalid(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "bothy.yaml")
 	for _, spec := range []string{
 		"projects: {api: null}",
+		"projects: {api: {connect: [unknown]}}",
+		"projects: {api: {connect: [mysql, mysql]}}",
+		"projects: {api: {connect: [postgres, postgis]}}",
+		"projects: {api: {connect: [postgres], overlay: ./api}}",
+		"projects: {api: {connect: [mysql], env: {MYSQL_HOST: remote}}}",
+		"projects: {api: {connect: [mysql], container: {env: [{name: MYSQL_PASSWORD, value: custom}]}}}",
+		"projects: {api: {connect: [mysql]}}\naddons: {mysql: {image: example/custom}}",
 		"projects: {api: {image: web}}\naddons: {mysql: {env: {MYSQL_USER: admin}}}",
 		"projects: {api: {image: web}}\naddons: {mysql: {ports: [{port: 3306}, {port: 3306}]}}",
 		"projects: {api: {image: web}}\naddons: {postgis: {ports: [{port: 9000}]}}",
@@ -123,6 +130,43 @@ func TestResolvePresets(t *testing.T) {
 				t.Fatal(c.Addons)
 			}
 		} else if len(c.Addons["redis"].Ports) != 0 || c.Addons["nats"].Image != "my-nats" || c.Addons["nats"].Ports != nil {
+			t.Fatal(c.Addons)
+		}
+	}
+}
+
+func TestResolveConnections(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	if err := os.WriteFile(file, []byte(`projects:
+  web: {image: nginx}
+  api: {image: web, connect: [postgres, redis]}
+jobs:
+  seed: {image: seed, when: [api], connect: [rabbitmq]}
+  disabled: {image: seed, deploy: false, connect: [mysql]}
+profiles: {frontend: [web], full: ["*"]}
+addons: {redis: {ports: []}}
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range []string{"frontend", "full"} {
+		c, err := Read(file, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = c.Resolve(Options{File: file, Profile: profile}); err != nil {
+			t.Fatal(err)
+		}
+		if c.Projects["web"].Container != nil || *c.Jobs["disabled"].Deploy {
+			t.Fatal("unexpected web settings or disabled job")
+		}
+		if profile == "frontend" {
+			if len(c.Addons) != 1 || c.Addons["redis"].Image == "" || *c.Jobs["seed"].Deploy {
+				t.Fatalf("unexpected add-ons for frontend: %v", c.Addons)
+			}
+			continue
+		}
+		_, pg := c.Addons["postgres"]
+		if len(c.Addons) != 3 || !pg || !c.Addons["rabbitmq"].preset || !*c.Jobs["seed"].Deploy || !reflect.DeepEqual(c.Addons["redis"].Ports, []Port{{Port: 6379}}) {
 			t.Fatal(c.Addons)
 		}
 	}

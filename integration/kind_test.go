@@ -86,16 +86,22 @@ func TestKind(t *testing.T) {
 			t.Fatalf("ports for %s: %v, %v", dir, ports, err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dirs[0], "bothy.local.yaml"), []byte("addons: [mysql]\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dirs[0], "bothy.local.yaml"), []byte("projects: {web: {connect: [mysql]}}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	run(dirs[0], binary, "up", "--runtime", "kind", "-e", "preview")
 	var services []struct {
 		Name, Source, Status string
-		Restarts             int
+		Ready, Restarts      int
 	}
-	if err := json.Unmarshal([]byte(run(dirs[0], binary, "status", "-e", "preview", "--json")), &services); err != nil || len(services) != 2 || services[0].Name != "mysql" || services[0].Source != "add-on" || services[0].Status != "Ready" || services[0].Restarts != 0 {
-		t.Fatalf("managed MySQL startup: %+v, %v", services, err)
+	if err := json.Unmarshal([]byte(run(dirs[0], binary, "status", "-e", "preview", "--json")), &services); err != nil || len(services) != 2 {
+		t.Fatalf("connected services: %+v, %v", services, err)
+	}
+	if db := services[0]; db.Name != "mysql" || db.Source != "add-on" || db.Status != "Ready" || db.Restarts != 0 {
+		t.Fatalf("managed MySQL startup: %+v", db)
+	}
+	if web := services[1]; web.Name != "web" || web.Ready != 1 {
+		t.Fatalf("connected application startup: %+v", web)
 	}
 	var preview map[string]string
 	if err := json.Unmarshal([]byte(run(dirs[0], binary, "ports", "-e", "preview", "--repair", "--json")), &preview); err != nil {
