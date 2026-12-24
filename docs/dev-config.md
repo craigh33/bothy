@@ -12,6 +12,30 @@ By default Bothy uses a running Apple Container installation on macOS or Kind wi
 
 `up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster, secrets and persistent volumes. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
 
+### Compose import
+
+Run `bothy init --compose path/to/compose.yaml` from the directory where you want `bothy.yaml`. The importer accepts literal images, local builds with an optional Dockerfile, short TCP port mappings, list-form entrypoints and commands, and string environment mappings. Review any environment values before committing. Bothy never reads your Compose `.env` file. It stops on unsupported settings such as interpolation, volumes, networks and `depends_on` before writing the config.
+
+### Custom add-ons
+
+For a shared local service, add a published image alongside the built-in add-ons. Bothy waits for each add-on before running jobs and starting the application.
+
+```yaml
+addons:
+  postgres: {}
+  mail:
+    image: axllent/mailpit:v1.27.0
+    ports:
+      - {port: 1025}
+      - {port: 8025, localPort: 8025}
+```
+
+Send SMTP to `mail:1025` from your applications. Open the forwarded Mailpit port to read messages. To reuse the settings, put the mapping under `mail` in its own file and reference it with `mail: {file: ./addons/mail.yaml}`. Custom add-ons also accept `env`, `container` and `pod`.
+
+### Database snapshots
+
+Run `bothy db snapshot shop --output shop.pgc` to save a new PostgreSQL archive. Keep it outside version control. To replace the archived objects in an existing local database, run `bothy db restore shop --input shop.pgc --replace`. Restore only trusted archives.
+
 ## Projects and jobs
 
 `make dev-config` creates an ignored `dev.yaml` from the example if it is missing. It writes the selected Skaffold modules and Kustomize overlays to `deployments/k8s/overlays/.local-dev/` for inspection. Each setup, render or watch invocation uses its own overlay directory. `make render` works offline once the tools are installed.

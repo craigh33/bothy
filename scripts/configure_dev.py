@@ -145,6 +145,10 @@ def configure(settings, *, published=False, runtime=False, allocate_port=None, o
     addons = settings.get("addons", [])
     overrides = addons if isinstance(addons, dict) else {}
     requested = set(addons)
+    extras = []
+    if owner:
+        extras = [name for name in overrides if name not in ADDONS]
+        requested.difference_update(extras)
     if requested - set(ADDONS):
         raise ValueError(f"Unknown addons: {requested - set(ADDONS)}")
     if settings.get("flags"): requested.add("unleash")
@@ -256,6 +260,26 @@ def configure(settings, *, published=False, runtime=False, allocate_port=None, o
     selection["addons"] = [name for name in ADDONS if name in requested]
     if selected.intersection(requested):
         raise ValueError("Give projects and enabled addons distinct names")
+    for name in extras:
+        spec = overrides[name]
+        if not NAME.fullmatch(name) or name in settings["projects"] or name in jobs:
+            raise ValueError(f"invalid or conflicting add-on name {name}")
+        if not isinstance(spec, dict) or spec.keys() - {"image", "container", "pod", "env", "ports"}:
+            raise ValueError(f"{name}: custom add-ons support image, env, container, pod and ports")
+        if not isinstance(spec.get("image"), str) or not spec["image"] or any(c.isspace() for c in spec["image"]):
+            raise ValueError(f"{name}: specify a published add-on image")
+        for p in spec.get("ports", []):
+            if type(p["port"]) is not int or not 1 <= p["port"] <= 65535 or p.get("protocol", "TCP") != "TCP":
+                raise ValueError(f"{name}: expected a TCP port")
+            if "localPort" in p:
+                forward(name, p["port"], p["localPort"])
+        docs = workload(name, spec, False, False)
+        docs[0]["spec"]["template"]["spec"]["containers"][0]["image"] = spec["image"]
+        target = OUT / "addons" / name
+        write_yaml(target / "workload.yaml", *docs)
+        write_yaml(target / "kustomization.yaml", {**common, "resources": ["workload.yaml"],
+                   "labels": [{"pairs": {"bothy.dev/workspace": owner, "bothy.dev/project": name}}]})
+        selection.setdefault("extensions", []).append(name)
     for addon, ports in PORTS.items():
         options = overrides.get(addon) or {}
         source = ROOT / options["overlay"] if "overlay" in options else LOCAL / addon

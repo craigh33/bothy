@@ -25,14 +25,17 @@ def arguments():
     init = commands.add_parser("init", help="create bothy.yaml from Dockerfiles or an image")
     init.add_argument("--image")
     init.add_argument("--port", type=int)
+    init.add_argument("--compose", type=Path, help="import a simple Compose file")
     commands.add_parser("list", help="list workspaces and their last launch settings")
     for action, help_text in [
         ("up", "start the stack and forward ports"), ("dev", "watch local services, e.g. bothy dev api worker"),
         ("render", "print Kubernetes manifests without starting a cluster"),
         ("doctor", "check configuration, tooling and runtime"),
         ("down", "stop workloads, keeping volumes and secrets"), ("status", "show workloads and local ports"),
+        ("ui", "inspect services and their logs interactively"),
+        ("discover", "locate local build contexts for this project"),
         ("ports", "show local endpoints"), ("logs", "follow service logs"), ("shell", "open a shell in a service"),
-        ("restart", "restart a service"), ("db", "connect to or snapshot Postgres"),
+        ("restart", "restart a service"), ("db", "connect to, snapshot or restore Postgres"),
         ("use", "select local or published sources for future launches"),
     ]:
         sub = commands.add_parser(action, help=help_text)
@@ -50,9 +53,11 @@ def arguments():
         if action in ("logs", "shell", "restart"):
             sub.add_argument("service")
         if action == "db":
-            sub.add_argument("operation", choices=("connect", "snapshot"))
+            sub.add_argument("operation", choices=("connect", "snapshot", "restore"))
             sub.add_argument("database", nargs="?", default="postgres")
             sub.add_argument("--output", type=Path)
+            sub.add_argument("--input", type=Path)
+            sub.add_argument("--replace", action="store_true", help="allow restoring over the selected local database")
     return parser.parse_args()
 
 
@@ -91,7 +96,13 @@ def init(args):
     projects = {}
     dockerfiles = [Path("Dockerfile")] if Path("Dockerfile").is_file() else sorted(
         path for path in Path.cwd().glob("*/Dockerfile") if path.is_file() and not path.parent.name.startswith("."))
-    if args.image or not dockerfiles:
+    if args.compose:
+        from compose import projects_from_compose
+        if args.image or args.port:
+            raise ValueError("choose --compose or --image/--port")
+        projects = projects_from_compose(args.compose)
+        print("Review imported environment values before committing bothy.yaml.")
+    elif args.image or not dockerfiles:
         projects["web"] = {"image": args.image or "nginx:stable-alpine", "port": args.port or 80}
     else:
         for dockerfile in dockerfiles:
@@ -108,7 +119,7 @@ def init(args):
     print("Created bothy.yaml. Review the services, then run bothy up.")
 
 
-def resolve(config, args, overrides):
+def read_settings(config):
     settings = yaml.safe_load(config.read_text())
     if not isinstance(settings, dict):
         raise ValueError("expected a mapping in " + str(config))
@@ -125,6 +136,11 @@ def resolve(config, args, overrides):
                     pending.append((target[key], value))
                 else:
                     target[key] = value
+    return settings
+
+
+def resolve(config, args, overrides):
+    settings = read_settings(config)
     name = settings.pop("name", "bothy")
     if not isinstance(name, str) or not SLUG.fullmatch(name):
         raise ValueError("name must be a short lowercase DNS label (up to 40 characters)")
@@ -177,6 +193,12 @@ def resolve(config, args, overrides):
             port = project.pop("port")
             project["ports"] = [{"port": port, "localPort": port if type(port) is int and port >= 1024 else 8080}]
     addons = settings.get("addons", [])
+    if isinstance(addons, dict):
+        for key, spec in addons.items():
+            if isinstance(spec, dict) and "file" in spec:
+                if set(spec) != {"file"} or key in engine.ADDONS:
+                    raise ValueError(f"{key}: file must be the only field of a custom add-on")
+                addons[key] = yaml.safe_load((config.parent / spec["file"]).read_text())
     options = list(addons.values()) if isinstance(addons, dict) else []
     if isinstance(addons, dict) and isinstance(addons.get("postgres"), dict) and "databases" in addons["postgres"]:
         if "databases" in settings:
@@ -309,6 +331,13 @@ class Workspace:
         if not self.state.get("namespace"):
             raise ValueError("start this workspace with bothy up first")
         action = args.action
+        if action == "ui":
+            import curses
+            import dashboard
+            if not sys.stdin.isatty() or not sys.stdout.isatty():
+                raise ValueError("bothy ui needs a terminal. Use bothy status for plain output")
+            curses.wrapper(dashboard.display, self)
+            return
         if action in ("ports", "status"):
             if action == "status":
                 subprocess.run([*self.kube, "get", "deployments,pods"], check=True)
@@ -330,9 +359,20 @@ class Workspace:
             print("Stopped. Volumes and secrets retained.")
             return
         if action == "db":
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", args.database):
+                raise ValueError("expected a local database name")
             if args.operation == "connect":
                 subprocess.run([*self.kube, "exec", "-it", "deployment/postgres", "--",
                                 "psql", "-U", "postgres", "-d", args.database], check=True)
+            elif args.operation == "restore":
+                if not args.input or not args.replace:
+                    raise ValueError("restore requires --input SNAPSHOT and --replace")
+                with args.input.open("rb") as archive:
+                    if archive.read(5) != b"PGDMP":
+                        raise ValueError("expected a PostgreSQL custom-format snapshot")
+                env = dict(os.environ, POSTGRES_DUMP=str(args.input.resolve()), POSTGRES_DATABASE=args.database)
+                env.pop("POST_RESTORE_SQL", None)
+                subprocess.run(["bash", "scripts/setup_addon.sh", "restore"], env=env, cwd=ROOT, check=True)
             else:
                 if not args.output:
                     raise ValueError("provide --output for your database snapshot")
@@ -379,7 +419,7 @@ class Workspace:
         print(f"Runtime: {self.backend}  Cluster: {self.cluster}  Namespace: {self.namespace}  Free: {free:.1f} GiB",
               flush=True)
         print("Build:", ", ".join(selection["build"]) or "published images only", flush=True)
-        print("Add-ons:", ", ".join(selection["addons"]) or "none", flush=True)
+        print("Add-ons:", ", ".join(selection["addons"] + selection.get("extensions", [])) or "none", flush=True)
         for key, entry in self.ports.items():
             print(f"{key:<28} 127.0.0.1:{entry['local']}", flush=True)
 
@@ -412,6 +452,7 @@ class Workspace:
                 return
             self.stop_forwards()
             selected = [key for key, item in settings["projects"].items() if item["deploy"]]
+            selected.extend(selection.get("extensions", []))
             previous = self.state.get("selected", [])
             self.state.update(name=name, path=str(self.config), namespace=self.namespace,
                               runtime=self.backend, cluster=self.cluster, phase="starting", ports=self.ports)
@@ -421,7 +462,7 @@ class Workspace:
                 if engine.NAME.fullmatch(key):
                     subprocess.run([*self.kube, "delete", "deployment,service", "-l",
                                             f"bothy.dev/workspace={self.key},bothy.dev/project={key}"], check=True)
-            self.state.update(selected=selected)
+            self.state.update(selected=selected, builds=selection["build"], projects=list(settings["projects"]))
             self.save()
             fcntl.flock(setup, fcntl.LOCK_UN)
             subprocess.run(["bash", "scripts/prepare_deployments.sh"], cwd=ROOT, check=True)
@@ -473,9 +514,16 @@ def run(args):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError("stop the current launch or dev watch first") from None
-        if args.action == "use":
+        if args.action == "discover":
+            settings = read_settings(workspace.config)
+            for name, project in settings["projects"].items():
+                default = "../" + name if project.get("image") else "."
+                context = (workspace.config.parent / project.get("context", default)).resolve()
+                available = (context / project.get("dockerfile", "Dockerfile")).is_file()
+                print(f"{name:<22} {'found' if available else 'missing':<9} {context}")
+        elif args.action == "use":
             sources = workspace.state.setdefault("sources", {})
-            services = yaml.safe_load(config.read_text())["projects"]
+            services = read_settings(workspace.config)["projects"]
             for service in args.services:
                 if service not in services:
                     raise ValueError(f"unknown service {service}")
