@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/craigh33/bothy/compare/v0.7.0...v0.8.0) (2026-12-24)
+
+
+### Features
+
+* deploy pinned Helm charts from repositories and OCI registries ([#22](https://github.com/craigh33/bothy/issues/22)) ([dd7c0ea](https://github.com/craigh33/bothy/commit/dd7c0eaaa528b72c660507014c1bccdd0e4217bb))
+
 ## [0.7.0](https://github.com/craigh33/bothy/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
