@@ -25,7 +25,9 @@ func TestMain(m *testing.M) {
 			if os.Getenv("AWS_PROFILE") != "" || os.Getenv("AWS_CONFIG_FILE") != os.DevNull || os.Getenv("AWS_ACCESS_KEY_ID") != "test" || !strings.HasPrefix(args, "--endpoint-url http://127.0.0.1:12345 ") {
 				os.Exit(19)
 			}
-			fmt.Println("{}")
+			if !strings.Contains(args, "get-bucket-notification-configuration") {
+				fmt.Println("{}")
+			}
 		case args == "config view -o json":
 			fmt.Printf(`{"contexts":[{"name":"demo","context":{"cluster":"%s"}}]}`, os.Getenv("FAKE_CLUSTER"))
 		case strings.Contains(args, "get namespace"):
@@ -89,7 +91,8 @@ func TestCommands(t *testing.T) {
 				err = s.Reclaim()
 			case "aws":
 				t.Setenv("AWS_PROFILE", "unavailable")
-				err = emulator("http://127.0.0.1:12345").call(nil, "s3api", "list-buckets")
+				rules := object{}
+				err = emulator("http://127.0.0.1:12345").call(&rules, "s3api", "get-bucket-notification-configuration", "--bucket", "demo")
 			default:
 				if tc.name == "buildFailure" {
 					t.Setenv("FAIL_BUILD", "1")

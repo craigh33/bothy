@@ -84,7 +84,14 @@ func (api emulator) call(result any, args ...string) error {
 	if result == nil {
 		return nil
 	}
-	return json.Unmarshal(b, result)
+	// AWS CLI prints nothing for a bucket without notification rules.
+	if args[0] == "s3api" && args[1] == "get-bucket-notification-configuration" && len(strings.TrimSpace(string(b))) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(b, result); err != nil {
+		return fmt.Errorf("%s %s: %w", args[0], args[1], err)
+	}
+	return nil
 }
 
 func (s *Stack) ministack(action string) error {
