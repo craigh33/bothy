@@ -28,10 +28,6 @@ IO_STAT
 
 
 class DiskUsageTest(unittest.TestCase):
-    def setUp(self):
-        directory = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.object(Path, "home", return_value=Path(directory)))
-
     def test_measures_allocated_blocks_of_sparse_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rootfs.ext4"
@@ -49,7 +45,7 @@ class DiskUsageTest(unittest.TestCase):
             {"id": "other", "configuration": {"nodes": [{"name": "other"}]}},
             {"id": "dev", "configuration": {"nodes": [{"name": "dev"}, {"name": "worker"}]}},
         ]
-        sizes = {"dev": 20, "worker": 25, "bothy-dev-registry": 5, "buildkit": 10,
+        sizes = {"dev": 20, "worker": 25, "bothy-dev-registry": 2, "registry": 3, "buildkit": 10,
                  "blobs": 75, "snapshots": 80}
         with patch.object(disk_usage, "json_output",
                           side_effect=[{"paths": {"appRoot": str(root)}}, clusters]), \
@@ -58,9 +54,10 @@ class DiskUsageTest(unittest.TestCase):
              redirect_stdout(StringIO()) as report:
             self.assertEqual(disk_usage.apple_disks("dev"), root)
         paths = [call.args[0] for call in measure.call_args_list]
-        self.assertEqual(paths, [root / "containers" / name for name in
-                                 ("dev", "worker", "bothy-dev-registry", "buildkit")]
+        self.assertEqual(paths, [root / "containers" / name for name in ("dev", "worker", "bothy-dev-registry")]
+                         + [disk_usage.REGISTRY_CACHE, root / "containers/buildkit"]
                          + [root / "content/blobs", root / "snapshots"])
+        self.assertIn("Registry cache: 3.00 GB", report.getvalue())
         self.assertIn("Tracked allocation: 60.00 GB", report.getvalue())
         self.assertIn("WARNING", report.getvalue())
 
@@ -70,13 +67,23 @@ class DiskUsageTest(unittest.TestCase):
                  patch.object(disk_usage, "json_output",
                               side_effect=[{"paths": {"appRoot": "/active"}}, []]), \
                  patch.object(disk_usage, "allocated_bytes",
-                              side_effect=[None, builder_size * disk_usage.GB, None, None]), \
+                              side_effect=[None, None, builder_size * disk_usage.GB, None, None]), \
                  redirect_stdout(StringIO()) as report:
                 disk_usage.apple_disks("missing")
             self.assertIn("Selected nodes: unavailable", report.getvalue())
             self.assertIn("Build registry: unavailable", report.getvalue())
             self.assertIn("Tracked allocation: unavailable", report.getvalue())
             self.assertEqual("WARNING" in report.getvalue(), warning)
+
+    def test_missing_registry_cache_leaves_budget_incomplete(self):
+        cluster = {"id": "dev", "configuration": {"nodes": [{"name": "dev"}]}}
+        with patch.object(disk_usage, "json_output", side_effect=[{"paths": {"appRoot": "/active"}}, [cluster]]), \
+             patch.object(disk_usage, "allocated_bytes",
+                          side_effect=lambda path: None if path == disk_usage.REGISTRY_CACHE else disk_usage.GB), \
+             redirect_stdout(StringIO()) as report:
+            disk_usage.apple_disks("dev")
+        self.assertIn("Registry cache: unavailable", report.getvalue())
+        self.assertIn("60 GB budget check: incomplete", report.getvalue())
 
     def test_partial_cluster_inventory_preserves_known_nodes_and_marks_incomplete_budget(self):
         cases = [

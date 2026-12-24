@@ -12,6 +12,7 @@ import subprocess
 GB = 1_000_000_000
 BUDGET = 60 * GB
 PG_MOUNT = "/var/lib/postgresql/data"
+REGISTRY_CACHE = Path.home() / "Library/Caches/Bothy/registry"
 
 
 def output(*command):
@@ -62,18 +63,16 @@ def apple_disks(cluster):
         print("  Selected nodes: unavailable" if not nodes else "  Unidentified node: unavailable")
         tracked.append(None)
     components = [(f"Node {node}", node) for node in nodes]
-    components.extend([("Build registry", "bothy-dev-registry"), ("Native builder", "buildkit")])
+    components.extend([("Build registry", "bothy-dev-registry"), ("Registry cache", REGISTRY_CACHE),
+                       ("Native builder", "buildkit")])
     for label, name in components:
+        # REGISTRY_CACHE is absolute, so joining it discards the container root.
         amount = allocated_bytes(root / "containers" / name) if root is not None else None
         print(f"  {label}: {size(amount)}")
         tracked.append(amount)
 
-    cache = Path.home() / "Library/Caches/Bothy/registry"
-    cache_bytes = (allocated_bytes(cache) if cache.is_dir() else 0) if root else None
-    print(f"  Registry cache: {size(cache_bytes)}")
-    tracked.append(cache_bytes)
     total = sum(amount for amount in tracked if amount is not None)
-    if all(amount is None for amount in tracked[:-1]) and not cache_bytes:
+    if all(amount is None for amount in tracked):
         print("Tracked allocation: unavailable")
     elif None in tracked:
         print(f"Tracked allocation: unavailable (measured {size(total)} across available components)")

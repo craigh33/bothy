@@ -60,7 +60,7 @@ load_registry_image() {
   fi
 
   snapshotter="$(node_snapshotter "$node")"
-  if [[ "$pull_reference" =~ [:@][a-z0-9:]*[0-9a-f]{64}$ ]] &&
+  if [[ "$pull_reference" =~ (@sha256:|:)[0-9a-f]{64}$ ]] &&
     node_has_image "$node" "$pull_reference" "$snapshotter"; then
     return
   fi

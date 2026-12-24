@@ -54,6 +54,10 @@ make dev
 
 Bothy remembers the backend and cluster name. Cluster credentials live under `.bothy/` in the checkout. To inspect the default Apple cluster, run `kubectl --kubeconfig .bothy/apple-bothy.kubeconfig -n bothy get pods`. The equivalent Kind file is `.bothy/kind-bothy.kubeconfig`.
 
-`make setup` reuses the named cluster and applies selected infrastructure. Set `CLUSTER_NAME` to give a second stack its own cluster. Set `K8S_NAMESPACE` consistently across commands to choose a namespace. The Apple node defaults to 4 GB. For the full example, use `APPLE_CLUSTER_MEMORY=8g` at cluster creation. Native builds use a loopback registry and import the resulting images into the selected nodes. `make disk-usage` reports host allocation and PostgreSQL writes when available.
+`make setup` reuses the named cluster and applies selected infrastructure. Set `CLUSTER_NAME` to give a second stack its own cluster. Set `K8S_NAMESPACE` consistently across commands to choose a namespace. The Apple node defaults to 4 GB. For the full example, use `APPLE_CLUSTER_MEMORY=8g` at cluster creation.
+
+Native builds push to [Zot](https://zotregistry.dev) at `127.0.0.1:5526`. The selected nodes pull images directly from Zot. Its cache lives in `~/Library/Caches/Bothy/registry` and keeps the five most recently pushed tags per image plus all tags pushed in the last hour.
+
+Run `make disk-usage` to check the selected nodes, registry, image cache and native builder against a combined 60 GB budget. The report also shows shared Apple image storage, free disk space and PostgreSQL writes when available.
 
 See the [configuration and operations reference](docs/dev-config.md) for builders, jobs, secrets, database restores, Lambda artifacts, event sources and telemetry.
