@@ -1,0 +1,15 @@
+# Changelog
+
+## [0.2.0](https://github.com/craigh33/bothy/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### Features
+
+* import Compose services and manage running workspaces ([#2](https://github.com/craigh33/bothy/issues/2)) ([96d4c9c](https://github.com/craigh33/bothy/commit/96d4c9c033e4e8bd071e75733ea7089c1a258a3f))
+* run Bothy and its release tooling in Go ([#4](https://github.com/craigh33/bothy/issues/4)) ([5e0aa50](https://github.com/craigh33/bothy/commit/5e0aa500ac416792918cbc93b5fb50eba4364a90))
+* run isolated development stacks from project checkouts ([#1](https://github.com/craigh33/bothy/issues/1)) ([76dfccd](https://github.com/craigh33/bothy/commit/76dfccdc342ce09104e3da5cac923a0b3a282cef))
+
+
+### Bug Fixes
+
+* account for the Zot image cache in the Apple disk budget ([6c48b60](https://github.com/craigh33/bothy/commit/6c48b60a105bfa749d28a27370cfab09bf60a10a))
