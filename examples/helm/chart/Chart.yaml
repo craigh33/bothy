@@ -1,0 +1,4 @@
+apiVersion: v2
+name: storefront
+description: A static web server
+version: 0.1.0

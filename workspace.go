@@ -21,25 +21,27 @@ import (
 )
 
 type binding struct {
-	Local      int  `json:"local"`
-	Requested  int  `json:"requested"`
-	PID        int  `json:"pid,omitempty"`
-	Advertised bool `json:"advertised,omitempty"`
+	Service    string `json:"service,omitempty"`
+	Local      int    `json:"local"`
+	Requested  int    `json:"requested"`
+	PID        int    `json:"pid,omitempty"`
+	Advertised bool   `json:"advertised,omitempty"`
 }
 type state struct {
-	Environment string             `json:"environment,omitempty"`
-	HTTP        map[string]int     `json:"http,omitempty"`
-	Name        string             `json:"name"`
-	Path        string             `json:"path"`
-	Namespace   string             `json:"namespace"`
-	Runtime     string             `json:"runtime"`
-	Cluster     string             `json:"cluster"`
-	Phase       string             `json:"phase"`
-	Ports       map[string]binding `json:"ports"`
-	Projects    []string           `json:"projects"`
-	Builds      []string           `json:"builds"`
-	Selected    []string           `json:"selected"`
-	Sources     map[string]string  `json:"sources"`
+	Releases    map[string]stack.Release `json:"releases,omitempty"`
+	Environment string                   `json:"environment,omitempty"`
+	HTTP        map[string]int           `json:"http,omitempty"`
+	Name        string                   `json:"name"`
+	Path        string                   `json:"path"`
+	Namespace   string                   `json:"namespace"`
+	Runtime     string                   `json:"runtime"`
+	Cluster     string                   `json:"cluster"`
+	Phase       string                   `json:"phase"`
+	Ports       map[string]binding       `json:"ports"`
+	Projects    []string                 `json:"projects"`
+	Builds      []string                 `json:"builds"`
+	Selected    []string                 `json:"selected"`
+	Sources     map[string]string        `json:"sources"`
 }
 
 func (s state) String() string {
@@ -79,6 +81,9 @@ func workspaces(home string) ([]state, error) {
 
 func (w *workspace) forwardCommand(key string, b binding) *exec.Cmd {
 	name, port, _ := strings.Cut(key, ":")
+	if b.Service != "" {
+		name = b.Service
+	}
 	return w.Kube("port-forward", "--address=127.0.0.1", "service/"+name, fmt.Sprintf("%d:%s", b.Local, port))
 }
 
@@ -146,6 +151,10 @@ func (w *workspace) repair() error {
 				return fmt.Errorf("%s advertises port %d, run bothy up to change it", name, b.Local)
 			}
 			w.ports[key] = b
+		} else if b.Service != "" {
+			replacement := w.ports[key]
+			replacement.Service = b.Service
+			w.ports[key] = replacement
 		}
 	}
 	if len(w.ports) == 0 {
@@ -265,6 +274,10 @@ func (w *workspace) operate(action string, args []string) error {
 		if err := w.Verify(); err != nil {
 			return err
 		}
+		if err := w.ReconcileReleases(w.state.Releases); err != nil {
+			return err
+		}
+		w.state.Releases = nil
 		w.stop(w.state.Ports)
 		if err := stack.Run(w.Kube("delete", "deployment,daemonset,job,service", "-l", "bothy.dev/workspace="+w.Owner, "--ignore-not-found", "--wait=true")); err != nil {
 			return err
@@ -275,10 +288,13 @@ func (w *workspace) operate(action string, args []string) error {
 		if err := stack.Save(w.path, w.state); err != nil {
 			return err
 		}
-		fmt.Println("Stopped. Volumes and secrets retained.")
+		fmt.Println("Stopped. Bothy data volumes and secrets retained.")
 		return nil
 	}
 	target := "deployment/" + args[0]
+	if r, ok := w.state.Releases[args[0]]; ok {
+		target = "deployment/" + r.Deployment
+	}
 	switch action {
 	case "shell":
 		cmd := w.Kube("exec", "-it", target, "--", "sh")
@@ -392,7 +408,7 @@ func (w *workspace) check(diagnostics bool) error {
 
 func (w *workspace) launch(action string, c stack.Config) (err error) {
 	live := action == "dev" || action == "up"
-	if live && slices.Contains([]string{"running", "starting", "watching"}, w.state.Phase) && (w.Backend != w.state.Runtime || w.Cluster != w.state.Cluster) {
+	if live && (len(w.state.Releases) > 0 || slices.Contains([]string{"running", "starting", "watching"}, w.state.Phase)) && (w.Backend != w.state.Runtime || w.Cluster != w.state.Cluster) {
 		return errors.New("run bothy down before changing cluster or runtime")
 	}
 	fmt.Fprintln(os.Stderr, "Bothy ·", state{Name: c.Name, Environment: w.state.Environment})
@@ -420,6 +436,13 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 	if err = w.Configure(c, live, w.allocate); err != nil {
 		return err
 	}
+	for key, b := range w.ports {
+		name, _, _ := strings.Cut(key, ":")
+		if r, ok := w.Plan.Releases[name]; ok {
+			b.Service = r.Service
+			w.ports[key] = b
+		}
+	}
 	if action == "render" {
 		return w.Skaffold("render")
 	}
@@ -434,7 +457,7 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 	}
 	w.stop(w.state.Ports)
 	previous := w.state.Selected
-	w.state = state{Name: c.Name, Environment: w.state.Environment, Path: w.file, Runtime: w.Backend, Cluster: w.Cluster, Namespace: w.Namespace, Phase: "starting", Ports: w.ports, Sources: w.state.Sources, Selected: previous, Builds: w.Plan.Build, Projects: slices.Sorted(maps.Keys(c.Projects))}
+	w.state = state{Releases: w.state.Releases, Name: c.Name, Environment: w.state.Environment, Path: w.file, Runtime: w.Backend, Cluster: w.Cluster, Namespace: w.Namespace, Phase: "starting", Ports: w.ports, Sources: w.state.Sources, Selected: previous, Builds: w.Plan.Build, Projects: slices.Sorted(maps.Keys(c.Projects))}
 	if err = stack.Save(w.path, w.state); err != nil {
 		return err
 	}
@@ -448,6 +471,9 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 	if err = w.Setup(); err != nil {
 		return err
 	}
+	if err = w.ReconcileReleases(w.state.Releases); err != nil {
+		return err
+	}
 	selected := slices.Clone(w.Plan.Extensions)
 	for n, p := range c.Projects {
 		if *p.Deploy {
@@ -455,7 +481,9 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 		}
 	}
 	for _, n := range previous {
-		if !slices.Contains(selected, n) && stack.Name.MatchString(n) {
+		_, wasHelm := w.state.Releases[n]
+		_, isHelm := w.Plan.Releases[n]
+		if (!slices.Contains(selected, n) || isHelm && !wasHelm) && stack.Name.MatchString(n) {
 			if err = stack.Run(w.Kube("delete", "deployment,service", "-l", "bothy.dev/workspace="+w.Owner+",bothy.dev/project="+n)); err != nil {
 				return err
 			}
@@ -467,6 +495,7 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 			w.state.HTTP[name] = p.HTTPPort
 		}
 	}
+	w.state.Releases = w.Plan.Releases
 	w.state.Selected = selected
 	if err = stack.Save(w.path, w.state); err != nil {
 		return err

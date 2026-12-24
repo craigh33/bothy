@@ -178,7 +178,7 @@ func TestProjectDocumentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, schema := range []reflect.Type{reflect.TypeOf(Project{}), reflect.TypeOf(Config{})} {
+	for _, schema := range []reflect.Type{reflect.TypeOf(Project{}), reflect.TypeOf(Helm{}), reflect.TypeOf(Config{})} {
 		for i := 0; i < schema.NumField(); i++ {
 			field := schema.Field(i)
 			key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")

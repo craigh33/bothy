@@ -9,7 +9,7 @@ import (
 )
 
 func TestEvents(t *testing.T) {
-	row := serviceStatus{Name: "web", pods: []pod{{Name: "web-1", UID: "now"}}}
+	row := serviceStatus{Name: "web", deployment: "web", service: "web", pods: []pod{{Name: "web-1", UID: "now"}}}
 	raw := []byte(`{"items":[
         {"involvedObject":{"kind":"Pod","name":"web-1","uid":"now"},"type":"Warning","series":{"count":3,"lastObservedTime":"2026-02-03T01:02:03Z"},"reason":"BackOff"},
         {"involvedObject":{"kind":"Pod","name":"web-1","uid":"old"},"type":"Normal","reason":"Obsolete"},
