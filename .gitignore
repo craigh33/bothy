@@ -1,12 +1,13 @@
 /dev.yaml
 /.bothy/
-/.venv/
 /.local/
 deployments/k8s/overlays/.local-dev/
-__pycache__/
 *.env
 *.pgc
 *.dump
 *.zip
 .DS_Store
 deployments/k8s/overlays/.bothy-*/
+
+/dist/
+/bothy
