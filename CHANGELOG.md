@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/craigh33/bothy/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### Features
+
+* connect applications and jobs to built-in services ([#12](https://github.com/craigh33/bothy/issues/12)) ([4d4b5fe](https://github.com/craigh33/bothy/commit/4d4b5fe82de5a730b9bffd422d7787e44401a409))
+
 ## [0.4.0](https://github.com/craigh33/bothy/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 
