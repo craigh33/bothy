@@ -226,9 +226,6 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 		} else if !*p.Deploy {
 			continue
 		}
-		if job && p.When != nil && !slices.ContainsFunc(p.When, func(n string) bool { return slices.Contains(apps, "apps/"+n) }) {
-			continue
-		}
 		built := !extra && *p.Build
 		if job && built {
 			return fmt.Errorf("%s: jobs require a published image", name)

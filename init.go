@@ -15,6 +15,7 @@ import (
 )
 
 type service struct {
+	Connect    []string            `yaml:"connect,omitempty"`
 	Image      string              `yaml:"image,omitempty"`
 	Build      bool                `yaml:"build,omitempty"`
 	Context    string              `yaml:"context,omitempty"`
@@ -140,7 +141,7 @@ func compose(path string) (map[string]service, error) {
 	return projects, nil
 }
 
-func initialize(image, composeFile string, port int, addons []string) error {
+func initialize(image, composeFile string, port int, addons, connect []string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -207,10 +208,23 @@ func initialize(image, composeFile string, port int, addons []string) error {
 		}
 		projects["web"] = service{Image: image, Port: port}
 	}
+	if len(connect) > 0 {
+		if len(projects) != 1 {
+			return errors.New("use --connect with a single project, or set connect on each project in bothy.yaml")
+		}
+		for id, p := range projects {
+			p.Connect = connect
+			cfg := stack.Config{Projects: map[string]*stack.Project{id: {Image: p.Image, Connect: connect, Env: p.Env}}}
+			if err := cfg.Resolve(stack.Options{File: "bothy.yaml"}); err != nil {
+				return err
+			}
+			projects[id] = p
+		}
+	}
 	config := map[string]any{"name": name, "projects": projects}
-	if len(addons) > 0 {
+	if len(addons) > 0 || len(connect) > 0 {
 		seen := map[string]bool{}
-		for _, addon := range addons {
+		for _, addon := range append(addons, connect...) {
 			if _, ok := stack.Services[addon]; !ok {
 				return fmt.Errorf("unknown service add-on %q, run bothy addons", addon)
 			}
@@ -222,7 +236,9 @@ func initialize(image, composeFile string, port int, addons []string) error {
 		if _, ok := projects["postgres"]; ok && seen["unleash"] {
 			return errors.New("unleash requires the postgres add-on, which conflicts with project postgres")
 		}
-		config["addons"] = addons
+		if len(addons) > 0 {
+			config["addons"] = addons
+		}
 	}
 	data, err := yaml.Marshal(config)
 	if err != nil {

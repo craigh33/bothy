@@ -74,3 +74,67 @@ func TestConfigureServices(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkloadConnections(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	if err := os.WriteFile(file, []byte(`projects:
+  api:
+    image: app
+    connect: [mysql, kafka]
+    env: {MODE: local}
+    container:
+      env: [{name: DB_HOST, value: "$(MYSQL_HOST)"}]
+  web: {image: web}
+jobs:
+  seed: {image: seed, connect: [postgis]}
+addons:
+  mysql: {ports: [{port: 3306, localPort: 4306}]}
+  kafka: {ports: []}
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Read(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.Resolve(Options{File: file}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"api", "web", "seed"} {
+		p, job := c.Jobs[name]
+		if !job {
+			p = c.Projects[name]
+		}
+		docs, err := workload(name, p, job, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		container := docs[0]["spec"].(object)["template"].(object)["spec"].(object)["containers"].([]object)[0]
+		env, _ := container["env"].([]any)
+		values := map[string]any{}
+		for _, item := range env {
+			e := item.(object)
+			key := e["name"].(string)
+			if ref, ok := e["valueFrom"].(object); ok {
+				secret := ref["secretKeyRef"].(object)
+				values[key] = secret["name"].(string) + "/" + secret["key"].(string)
+			} else {
+				values[key] = e["value"]
+			}
+		}
+		switch name {
+		case "api":
+			if len(env) != 8 || values["MYSQL_HOST"] != "mysql" || values["MYSQL_PORT"] != "3306" || values["MYSQL_PASSWORD"] != "bothy-mysql/MYSQL_PASSWORD" || values["KAFKA_BOOTSTRAP_SERVERS"] != "kafka:9092" || values["MODE"] != "local" || env[6].(object)["name"] != "DB_HOST" {
+				t.Fatal(env)
+			}
+		case "seed":
+			if len(env) != 5 || values["PGHOST"] != "postgis" || values["PGPASSWORD"] != "bothy-postgis/POSTGRES_PASSWORD" {
+				t.Fatal(env)
+			}
+		case "web":
+			if len(env) != 0 {
+				t.Fatal(env)
+			}
+		}
+	}
+}

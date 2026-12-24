@@ -37,7 +37,7 @@ type Project struct {
 	Port                                               *int
 	Ports                                              []Port
 	Lambda                                             *Function
-	When                                               []string
+	When, Connect                                      []string
 }
 type Addon struct {
 	preset               bool
@@ -208,6 +208,139 @@ func (c *Config) Resolve(o Options) error {
 	if o.Profile != "" && chosen == nil {
 		return fmt.Errorf("unknown profile %s", o.Profile)
 	}
+	for _, secrets := range []map[string]string{c.Secrets, c.AWS.Secrets} {
+		for n, path := range secrets {
+			secrets[n] = resolvePath(base, path)
+		}
+	}
+	connected := map[string]bool{}
+	for _, n := range append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...) {
+		p, job := c.Jobs[n]
+		if !job {
+			p = c.Projects[n]
+		}
+		deploy := job || !o.Checkout
+		if p.Deploy != nil {
+			deploy = *p.Deploy
+		}
+		build := !job && !o.Checkout && p.Image == ""
+		if p.Build != nil {
+			build = *p.Build
+		}
+		if !job {
+			if chosen != nil {
+				deploy = chosen[0] == "*" || slices.Contains(chosen, n)
+			}
+			if o.Checkout && o.Published {
+				deploy = true
+			}
+			choice := o.Sources[n]
+			if len(o.Services) > 0 {
+				choice = ""
+				if slices.Contains(o.Services, n) {
+					choice = "local"
+					deploy = true
+				} else if p.Image != "" {
+					choice = "published"
+				}
+			}
+			if choice != "" {
+				build = choice == "local"
+			}
+			if o.Published {
+				build = false
+			}
+		}
+		if job && p.When != nil {
+			deploy = deploy && slices.ContainsFunc(p.When, func(name string) bool {
+				app := c.Projects[name]
+				return app != nil && *app.Deploy
+			})
+		}
+		p.Build, p.Deploy = &build, &deploy
+		if p.Context == "" {
+			p.Context = "."
+			if !o.Checkout && !job && (p.Repo != "" || build && p.Image != "") {
+				p.Context = "../" + n
+			}
+		}
+		p.Context = resolvePath(base, p.Context)
+		p.Overlay = resolvePath(base, p.Overlay)
+		if p.Lambda != nil && p.Lambda.Artifact != nil {
+			a := p.Lambda.Artifact
+			a.Path = resolvePath(base, a.Path)
+		}
+		if p.Port != nil {
+			if p.Ports != nil {
+				return fmt.Errorf("%s: choose port or ports", n)
+			}
+			local := *p.Port
+			if local < 1024 {
+				local = 8080
+			}
+			p.Ports = []Port{{Port: *p.Port, Local: local}}
+		}
+		if p.HTTPPort != 0 && (job || !slices.ContainsFunc(p.Ports, func(port Port) bool {
+			return port.Port == p.HTTPPort && port.Local > 0 && (port.Protocol == "" || port.Protocol == "TCP")
+		})) {
+			return fmt.Errorf("%s: httpPort must match a forwarded TCP service port", n)
+		}
+		if len(p.Connect) == 0 {
+			continue
+		}
+		if p.Overlay != "" {
+			return fmt.Errorf("%s: configure connections in the custom overlay", n)
+		}
+		existing, ok := p.Container["env"].([]any)
+		if !ok && p.Container["env"] != nil {
+			return fmt.Errorf("%s: container.env must be a list", n)
+		}
+		taken := map[string]bool{}
+		for key := range p.Env {
+			taken[key] = true
+		}
+		for _, entry := range existing {
+			item, _ := entry.(object)
+			key, _ := item["name"].(string)
+			taken[key] = true
+		}
+		var env []any
+		for _, name := range p.Connect {
+			service, ok := Services[name]
+			if !ok || (o.Checkout && service.Image != "") {
+				return fmt.Errorf("%s: unknown service connection %q", n, name)
+			}
+			for _, key := range append(slices.Sorted(maps.Keys(service.Env)), slices.Sorted(maps.Keys(service.SecretKeys))...) {
+				if taken[key] {
+					return fmt.Errorf("%s: connecting to %s would overwrite %s", n, name, key)
+				}
+				taken[key] = true
+				item := object{"name": key}
+				if secretKey, ok := service.SecretKeys[key]; ok {
+					item["valueFrom"] = object{"secretKeyRef": object{"name": service.Secret, "key": secretKey}}
+				} else {
+					item["value"] = service.Env[key]
+				}
+				env = append(env, item)
+			}
+			a := c.Addons[name]
+			if a.File != "" || a.Overlay != "" || a.Image != "" && !a.preset {
+				return fmt.Errorf("%s: connect requires the built-in %s service", n, name)
+			}
+			if !deploy {
+				continue
+			}
+			if c.Addons == nil {
+				c.Addons = map[string]Addon{}
+			}
+			c.Addons[name] = a
+			connected[name] = true
+		}
+		if p.Container == nil {
+			p.Container = object{}
+		}
+		p.Container["env"] = append(env, existing...)
+	}
 	for name, addon := range c.Addons {
 		if !Name.MatchString(name) {
 			return fmt.Errorf("invalid add-on %q", name)
@@ -246,9 +379,11 @@ func (c *Config) Resolve(o Options) error {
 						return fmt.Errorf("%s: invalid preset port %d, see bothy addons", name, port.Port)
 					}
 				}
-				// A host port override must not remove the internal service ports.
+			}
+			// Keep the internal ports needed by apps even if host forwarding is disabled.
+			if defaults.Secret != "" || name == "kafka" || connected[name] {
 				for _, d := range defaults.Ports {
-					if !slices.ContainsFunc(addon.Ports, func(p Port) bool { return p.Port == d.Port }) {
+					if !slices.ContainsFunc(addon.Ports, func(p Port) bool { return p.Port == d.Port && (p.Protocol == "" || p.Protocol == "TCP") }) {
 						addon.Ports = append(addon.Ports, Port{Port: d.Port})
 					}
 				}
@@ -265,77 +400,6 @@ func (c *Config) Resolve(o Options) error {
 		}
 		addon.Overlay = resolvePath(base, addon.Overlay)
 		c.Addons[name] = addon
-	}
-	for _, secrets := range []map[string]string{c.Secrets, c.AWS.Secrets} {
-		for n, path := range secrets {
-			secrets[n] = resolvePath(base, path)
-		}
-	}
-	for _, n := range append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...) {
-		p, job := c.Jobs[n]
-		if !job {
-			p = c.Projects[n]
-		}
-		deploy := job || !o.Checkout
-		if p.Deploy != nil {
-			deploy = *p.Deploy
-		}
-		build := !job && !o.Checkout && p.Image == ""
-		if p.Build != nil {
-			build = *p.Build
-		}
-		if !job {
-			if chosen != nil {
-				deploy = chosen[0] == "*" || slices.Contains(chosen, n)
-			}
-			if o.Checkout && o.Published {
-				deploy = true
-			}
-			choice := o.Sources[n]
-			if len(o.Services) > 0 {
-				choice = ""
-				if slices.Contains(o.Services, n) {
-					choice = "local"
-					deploy = true
-				} else if p.Image != "" {
-					choice = "published"
-				}
-			}
-			if choice != "" {
-				build = choice == "local"
-			}
-			if o.Published {
-				build = false
-			}
-		}
-		p.Build, p.Deploy = &build, &deploy
-		if p.Context == "" {
-			p.Context = "."
-			if !o.Checkout && !job && (p.Repo != "" || build && p.Image != "") {
-				p.Context = "../" + n
-			}
-		}
-		p.Context = resolvePath(base, p.Context)
-		p.Overlay = resolvePath(base, p.Overlay)
-		if p.Lambda != nil && p.Lambda.Artifact != nil {
-			a := p.Lambda.Artifact
-			a.Path = resolvePath(base, a.Path)
-		}
-		if p.Port != nil {
-			if p.Ports != nil {
-				return fmt.Errorf("%s: choose port or ports", n)
-			}
-			local := *p.Port
-			if local < 1024 {
-				local = 8080
-			}
-			p.Ports = []Port{{Port: *p.Port, Local: local}}
-		}
-		if p.HTTPPort != 0 && (job || !slices.ContainsFunc(p.Ports, func(port Port) bool {
-			return port.Port == p.HTTPPort && port.Local > 0 && (port.Protocol == "" || port.Protocol == "TCP")
-		})) {
-			return fmt.Errorf("%s: httpPort must match a forwarded TCP service port", n)
-		}
 	}
 	return nil
 }

@@ -25,7 +25,8 @@ Choose one starting point in a directory without a `bothy.yaml`.
 | --- | --- |
 | Dockerfile here or in each service directory | `bothy init` |
 | Published container | `bothy init --image nginx:stable-alpine --port 80` |
-| An app with a database and broker | `bothy init --addons mysql,rabbitmq` |
+| [Connect one app](dev-config.md#connect-an-application-to-a-service) to a database and broker | `bothy init --connect mysql,rabbitmq` |
+| Start dependencies without supplying credentials to the app | `bothy init --addons mysql,rabbitmq` |
 | [Supported Compose file](dev-config.md#compose-import) | `bothy init --compose compose.yaml` |
 
 With no options, `init` reads numeric `EXPOSE` ports from Dockerfiles and falls back to Nginx if it finds none. Review the generated `bothy.yaml` before running `bothy doctor` and `bothy up`. Only run trusted projects. Local builds can execute commands on your machine.

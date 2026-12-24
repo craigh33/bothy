@@ -6,26 +6,93 @@ import (
 )
 
 type Service struct {
-	Image       string `json:"image,omitempty"`
-	Ports       []Port `json:"ports"`
-	Description string `json:"description"`
-	Secret      string `json:"secret,omitempty"`
+	Image       string            `json:"image,omitempty"`
+	Ports       []Port            `json:"ports"`
+	Description string            `json:"description"`
+	Secret      string            `json:"secret,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
+	SecretKeys  map[string]string `json:"secretKeys,omitempty"`
 	dataDir     string
 }
 
 var Services = map[string]Service{
-	"postgres":  {Description: "PostgreSQL", Ports: []Port{{Port: 5432, Local: 5432}}, Secret: "bothy-database"},
-	"valkey":    {Description: "Persistent cache", Ports: []Port{{Port: 6379, Local: 6379}}},
-	"ministack": {Description: "Local AWS services", Ports: []Port{{Port: 4566, Local: 4566}}},
-	"lgtm":      {Description: "Grafana, logs, traces and metrics", Ports: []Port{{Port: 3000, Local: 3000}, {Port: 4317, Local: 4317}, {Port: 4318, Local: 4318}}},
-	"unleash":   {Description: "Feature flags", Ports: []Port{{Port: 4242, Local: 4242}}},
-	"mailpit":   {Description: "SMTP and inbox", Image: "axllent/mailpit:v1.27.0", Ports: []Port{{Port: 1025}, {Port: 8025, Local: 8025}}},
-	"nats":      {Description: "Messaging", Image: "nats:2.11-alpine", Ports: []Port{{Port: 4222, Local: 4222}}},
-	"redis":     {Description: "Disposable cache", Image: "redis:7.4-alpine", Ports: []Port{{Port: 6379, Local: 6379}}},
-	"mysql":     {Description: "MySQL 8.4", Image: "mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea", Ports: []Port{{Port: 3306, Local: 3306}}, Secret: "bothy-mysql", dataDir: "/var/lib/mysql"},
-	"postgis":   {Description: "PostgreSQL 16 with PostGIS", Image: "imresamu/postgis:16-3.5-alpine@sha256:367f65cee655c1cc7ac2ed17b0c77ca516ab8634c53698eda4a799f23a575e89", Ports: []Port{{Port: 5432, Local: 5432}}, Secret: "bothy-postgis", dataDir: "/var/lib/postgresql/data"},
-	"rabbitmq":  {Description: "AMQP and management UI", Image: "rabbitmq:4-management-alpine@sha256:6d46b6db6905068152b2930d3301ec7a8ab5ed4b287e2c8f57f23c86a338cd5a", Ports: []Port{{Port: 5672, Local: 5672}, {Port: 15672, Local: 15672}}, Secret: "bothy-rabbitmq"},
-	"kafka":     {Description: "Single broker with KRaft", Image: "apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f", Ports: []Port{{Port: 9092}, {Port: 29092, Local: 9092}}},
+	"postgres": {
+		Description: "PostgreSQL",
+		Ports:       []Port{{Port: 5432, Local: 5432}},
+		Secret:      "bothy-database",
+		Env:         map[string]string{"PGHOST": "postgres", "PGPORT": "5432"},
+		SecretKeys:  map[string]string{"PGUSER": "PGUSER", "PGPASSWORD": "PGPASSWORD"},
+	},
+	"valkey": {
+		Description: "Persistent cache",
+		Ports:       []Port{{Port: 6379, Local: 6379}},
+		Env:         map[string]string{"VALKEY_HOST": "valkey", "VALKEY_PORT": "6379"},
+	},
+	"ministack": {
+		Description: "Local AWS services",
+		Ports:       []Port{{Port: 4566, Local: 4566}},
+		Env:         map[string]string{"AWS_ENDPOINT_URL": "http://ministack:4566"},
+	},
+	"lgtm": {
+		Description: "Grafana, logs, traces and metrics",
+		Ports:       []Port{{Port: 3000, Local: 3000}, {Port: 4317, Local: 4317}, {Port: 4318, Local: 4318}},
+		Env:         map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://lgtm:4318", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf"},
+	},
+	"unleash": {
+		Description: "Feature flags",
+		Ports:       []Port{{Port: 4242, Local: 4242}},
+		Env:         map[string]string{"UNLEASH_URL": "http://unleash:4242/api"},
+	},
+	"mailpit": {
+		Description: "SMTP and inbox",
+		Image:       "axllent/mailpit:v1.27.0",
+		Ports:       []Port{{Port: 1025}, {Port: 8025, Local: 8025}},
+		Env:         map[string]string{"SMTP_HOST": "mailpit", "SMTP_PORT": "1025"},
+	},
+	"nats": {
+		Description: "Messaging",
+		Image:       "nats:2.11-alpine",
+		Ports:       []Port{{Port: 4222, Local: 4222}},
+		Env:         map[string]string{"NATS_URL": "nats://nats:4222"},
+	},
+	"redis": {
+		Description: "Disposable cache",
+		Image:       "redis:7.4-alpine",
+		Ports:       []Port{{Port: 6379, Local: 6379}},
+		Env:         map[string]string{"REDIS_HOST": "redis", "REDIS_PORT": "6379"},
+	},
+	"mysql": {
+		Description: "MySQL 8.4",
+		Image:       "mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+		Ports:       []Port{{Port: 3306, Local: 3306}},
+		Secret:      "bothy-mysql",
+		dataDir:     "/var/lib/mysql",
+		Env:         map[string]string{"MYSQL_HOST": "mysql", "MYSQL_PORT": "3306"},
+		SecretKeys:  map[string]string{"MYSQL_USER": "MYSQL_USER", "MYSQL_PASSWORD": "MYSQL_PASSWORD", "MYSQL_DATABASE": "MYSQL_DATABASE"},
+	},
+	"postgis": {
+		Description: "PostgreSQL 16 with PostGIS",
+		Image:       "imresamu/postgis:16-3.5-alpine@sha256:367f65cee655c1cc7ac2ed17b0c77ca516ab8634c53698eda4a799f23a575e89",
+		Ports:       []Port{{Port: 5432, Local: 5432}},
+		Secret:      "bothy-postgis",
+		dataDir:     "/var/lib/postgresql/data",
+		Env:         map[string]string{"PGHOST": "postgis", "PGPORT": "5432"},
+		SecretKeys:  map[string]string{"PGDATABASE": "POSTGRES_DB", "PGUSER": "POSTGRES_USER", "PGPASSWORD": "POSTGRES_PASSWORD"},
+	},
+	"rabbitmq": {
+		Description: "AMQP and management UI",
+		Image:       "rabbitmq:4-management-alpine@sha256:6d46b6db6905068152b2930d3301ec7a8ab5ed4b287e2c8f57f23c86a338cd5a",
+		Ports:       []Port{{Port: 5672, Local: 5672}, {Port: 15672, Local: 15672}},
+		Secret:      "bothy-rabbitmq",
+		Env:         map[string]string{"RABBITMQ_HOST": "rabbitmq", "RABBITMQ_PORT": "5672"},
+		SecretKeys:  map[string]string{"RABBITMQ_USER": "RABBITMQ_DEFAULT_USER", "RABBITMQ_PASSWORD": "RABBITMQ_DEFAULT_PASS"},
+	},
+	"kafka": {
+		Description: "Single broker with KRaft",
+		Image:       "apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+		Ports:       []Port{{Port: 9092}, {Port: 29092, Local: 9092}},
+		Env:         map[string]string{"KAFKA_BOOTSTRAP_SERVERS": "kafka:9092"},
+	},
 }
 
 // Explicit images are custom add-ons and never inherit credentials or storage.

@@ -53,6 +53,39 @@ Named dumps stay under `BOTHY_HOME/stacks/<id>/snapshots/<database>` after `down
 
 Run `bothy init --compose path/to/compose.yaml` from the directory where you want `bothy.yaml`. The importer accepts literal images, local builds with an optional Dockerfile, short TCP port mappings, list-form entrypoints and commands, and string environment mappings. Review any environment values before committing. Bothy never reads your Compose `.env` file. It stops on unsupported settings such as interpolation, volumes, networks and `depends_on` before writing the config.
 
+### Connect an application to a service
+
+For a single project, `bothy init --connect postgres,redis` adds both services and their client settings. With several projects, put `connect` on each project or job that needs access. Only connect trusted images. The PostgreSQL and PostGIS users have administrative access to their local databases.
+
+```yaml
+projects:
+  api:
+    image: example/api:latest
+    connect: [postgres, redis]
+    env: {PGDATABASE: shop}
+  web:
+    image: nginx:stable-alpine
+    port: 80
+addons:
+  postgres:
+    databases: [shop]
+    ports: []
+```
+
+The API can reach `postgres:5432` even with host forwarding disabled. The web server gets no database credentials. Bothy starts Redis when the API is selected. Explicit entries under `addons` start for every profile.
+
+| Service | Variables supplied inside the container |
+| --- | --- |
+| `postgres`, `postgis` | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`. PostGIS also sets `PGDATABASE`. |
+| `mysql` | `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` |
+| `rabbitmq` | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` |
+| `redis`, `valkey`, `mailpit` | `REDIS_HOST` and `REDIS_PORT`, `VALKEY_HOST` and `VALKEY_PORT`, or `SMTP_HOST` and `SMTP_PORT` |
+| `kafka`, `nats` | `KAFKA_BOOTSTRAP_SERVERS` or `NATS_URL` |
+| `lgtm` | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` |
+| `ministack`, `unleash` | `AWS_ENDPOINT_URL` or `UNLEASH_URL` |
+
+Kubernetes supplies credentials through Secret references at runtime. `bothy addons --json` lists defaults and key names. Bothy rejects conflicting variables in `env` or `container.env`, including overlapping PostgreSQL and PostGIS connections. For a different variable name or custom image, [reference individual keys](#managed-services) instead.
+
 ### Managed services
 
 Run `bothy addons` or `bothy addons --json` to browse the catalogue without starting a cluster. In a fresh directory, try `bothy init --addons mysql,postgis,rabbitmq,kafka`. For an existing `bothy.yaml`, add `addons: [mysql, postgis, rabbitmq, kafka]`. Run `bothy up`, then `bothy ports` to see the assigned loopback addresses.
@@ -124,6 +157,7 @@ Send SMTP to `mail:1025` from your applications. Open the forwarded Mailpit port
 | `buildSecrets` | List BuildKit secret mounts by ID and environment variable or source file, e.g. `[{id: npmrc, env: NPMRC}]`. Consume them with `RUN --mount=type=secret,id=npmrc` in the Dockerfile. |
 | `ko`, `custom`, `cgoMain` | Use a Skaffold ko or custom artifact definition in place of a Dockerfile. |
 | `ports` | List container ports. Add `localPort` for a TCP port-forward. Kubernetes Services also support UDP and SCTP. |
+| `connect` | Start [service dependencies](#connect-an-application-to-a-service) and supply client settings to this project or job. |
 | `env` | Map environment variable names to literal values. Quote strings such as `"true"`. |
 | `container`, `pod` | Kubernetes container and PodSpec fields, including command, args, envFrom, probes, resource limits, volumes and imagePullSecrets. |
 | `overlay` | Path to a Kustomize directory for a project that already owns its manifests. Use the project name as the image placeholder. |
