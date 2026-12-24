@@ -1,3 +1,19 @@
+<p align="center">
+  <img
+    src="docs/images/readme-header.jpg"
+    alt="Bothy — a stone shelter overlooking a Scottish loch at sunset"
+    width="100%"
+  />
+</p>
+
+<p align="center">
+  <a href="https://github.com/craigh33/bothy/releases/latest"><img alt="Latest stable release" height="24" src="https://img.shields.io/badge/release-latest-0e7774?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;labelColor=10364a" /></a>
+  <a href="#run-your-first-container"><img alt="Get started with Kind" height="24" src="https://img.shields.io/badge/Kubernetes-Kind-087c9b?style=for-the-badge&amp;logo=kubernetes&amp;logoColor=white&amp;labelColor=10364a" /></a>
+  <a href="#apple-container"><img alt="Get started with Apple Container" height="24" src="https://img.shields.io/badge/Apple-Container-516472?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=10364a" /></a>
+  <a href="docs/dev-config.md"><img alt="Configuration reference for dev.yaml" height="24" src="https://img.shields.io/badge/config-dev.yaml-b64e17?style=for-the-badge&amp;logo=yaml&amp;logoColor=white&amp;labelColor=10364a" /></a>
+  <a href="examples/stack.yaml"><img alt="Example development stack" height="24" src="https://img.shields.io/badge/example-stack-0e7774?style=for-the-badge&amp;logo=docker&amp;logoColor=white&amp;labelColor=10364a" /></a>
+</p>
+
 # Bothy
 
 Run a collection of containers in a local Kubernetes cluster. Use published images for the services you depend on and build the one you’re changing from its Dockerfile. Skaffold watches local source, rebuilds the image and forwards the ports you choose.
