@@ -16,6 +16,8 @@
 
 # Bothy
 
+In the Scottish hills, a bothy is a simple shelter where walkers can get out of the rain and spend the night. We chose the name because Bothy brings your code and the services it depends on under one roof.
+
 Run a collection of containers in a local Kubernetes cluster. Use published images for the services you depend on and build the one you’re changing from its Dockerfile. Skaffold watches local source, rebuilds the image and forwards the ports you choose.
 
 ## Run your first container
