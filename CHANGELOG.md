@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/craigh33/bothy/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* discover sibling repositories and route services across worktrees ([#6](https://github.com/craigh33/bothy/issues/6)) ([96fb371](https://github.com/craigh33/bothy/commit/96fb371f40c283c0044ce8696e0b4df658471dc3))
+
 ## [0.2.0](https://github.com/craigh33/bothy/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
