@@ -25,6 +25,7 @@ type Stack struct {
 	Plan                                                                          Plan
 }
 type Plan struct {
+	Presets    []string            `json:"presets,omitempty"`
 	Build      []string            `json:"build"`
 	Addons     []string            `json:"addons"`
 	Extensions []string            `json:"extensions,omitempty"`

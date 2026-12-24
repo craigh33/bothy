@@ -18,17 +18,11 @@ var Name = regexp.MustCompile("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$")
 var Slug = regexp.MustCompile("^[a-z]([-a-z0-9]{0,38}[a-z0-9])?$")
 var builtins = []string{"inotify", "sealed-secrets", "secrets", "postgres", "databases", "valkey", "unleash", "ministack", "aws-services", "lgtm"}
 
-var presets = map[string]Addon{
-	"mailpit": {Image: "axllent/mailpit:v1.27.0", Ports: []Port{{Port: 1025}, {Port: 8025, Local: 8025}}},
-	"nats":    {Image: "nats:2.11-alpine", Ports: []Port{{Port: 4222, Local: 4222}}},
-	"redis":   {Image: "redis:7.4-alpine", Ports: []Port{{Port: 6379, Local: 6379}}},
-}
-
 type object = map[string]any
 type Port struct {
-	Port     int
-	Local    int    `yaml:"localPort,omitempty"`
-	Protocol string `yaml:",omitempty"`
+	Port     int    `json:"port"`
+	Local    int    `yaml:"localPort,omitempty" json:"localPort,omitempty"`
+	Protocol string `yaml:",omitempty" json:"protocol,omitempty"`
 }
 type Project struct {
 	Deploy, Build                                      *bool
@@ -46,6 +40,7 @@ type Project struct {
 	When                                               []string
 }
 type Addon struct {
+	preset               bool
 	File, Overlay, Image string
 	Databases            []string
 	Images, Patches      []object
@@ -132,7 +127,7 @@ func Read(file string, checkout bool) (Config, error) {
 		if key == "addons" && val.Kind == yaml.SequenceNode {
 			empty := map[string]object{}
 			for _, n := range val.Content {
-				if _, preset := presets[n.Value]; !slices.Contains(builtins, n.Value) && (!preset || checkout) {
+				if !slices.Contains(builtins, n.Value) && (Services[n.Value].Image == "" || checkout) {
 					return cfg, fmt.Errorf("unknown add-on %q", n.Value)
 				}
 				empty[n.Value] = object{}
@@ -233,10 +228,30 @@ func (c *Config) Resolve(o Options) error {
 				return err
 			}
 		}
-		if defaults, ok := presets[name]; ok && addon.Image == "" && !o.Checkout {
+		if defaults := Services[name]; defaults.Image != "" && addon.Image == "" && !o.Checkout {
+			addon.preset = true
 			addon.Image = defaults.Image
 			if addon.Ports == nil {
 				addon.Ports = slices.Clone(defaults.Ports)
+			}
+			if defaults.Secret != "" || name == "kafka" {
+				if addon.Container != nil || addon.Pod != nil || addon.Env != nil {
+					return fmt.Errorf("%s: set an explicit custom image to override the managed container", name)
+				}
+				for i, port := range addon.Ports {
+					if slices.ContainsFunc(addon.Ports[:i], func(other Port) bool { return other.Port == port.Port }) {
+						return fmt.Errorf("%s: duplicate preset port %d", name, port.Port)
+					}
+					if !slices.ContainsFunc(defaults.Ports, func(d Port) bool { return d.Port == port.Port }) || port.Protocol != "" && port.Protocol != "TCP" || (name == "kafka" && port.Port == 9092 && port.Local != 0) {
+						return fmt.Errorf("%s: invalid preset port %d, see bothy addons", name, port.Port)
+					}
+				}
+				// A host port override must not remove the internal service ports.
+				for _, d := range defaults.Ports {
+					if !slices.ContainsFunc(addon.Ports, func(p Port) bool { return p.Port == d.Port }) {
+						addon.Ports = append(addon.Ports, Port{Port: d.Port})
+					}
+				}
 			}
 		}
 		if !builtin && (o.Checkout || c.Projects[name] != nil || c.Jobs[name] != nil || addon.Image == "" || addon.File != "" || addon.Overlay != "" || addon.Patches != nil || addon.Images != nil || addon.Databases != nil) {

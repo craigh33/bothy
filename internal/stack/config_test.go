@@ -73,6 +73,11 @@ func TestReadInvalid(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "bothy.yaml")
 	for _, spec := range []string{
 		"projects: {api: null}",
+		"projects: {api: {image: web}}\naddons: {mysql: {env: {MYSQL_USER: admin}}}",
+		"projects: {api: {image: web}}\naddons: {mysql: {ports: [{port: 3306}, {port: 3306}]}}",
+		"projects: {api: {image: web}}\naddons: {postgis: {ports: [{port: 9000}]}}",
+		"projects: {api: {image: web}}\naddons: {rabbitmq: {ports: [{port: 5672, protocol: UDP}]}}",
+		"projects: {api: {image: web}}\naddons: {kafka: {ports: [{port: 9092, localPort: 9092}]}}",
 		"projects: {api: {ref: missing}}",
 		"projects: {api: {image: a, httpPort: 80}}",
 		"projects: {api: {image: a, port: 8080, httpPort: 80}}",

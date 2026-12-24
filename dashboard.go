@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -15,12 +14,6 @@ import (
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
-
-type deployment struct {
-	Metadata struct{ Name string }
-	Status   struct{ ReadyReplicas int }
-	Spec     struct{ Replicas int }
-}
 
 func (w *workspace) dashboard() error {
 	fd := int(os.Stdin.Fd())
@@ -41,7 +34,7 @@ func (w *workspace) dashboard() error {
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt, unix.SIGTERM)
 	defer signal.Stop(interrupts)
-	var d struct{ Items []deployment }
+	var services []serviceStatus
 	var next time.Time
 	index, message := 0, ""
 	for {
@@ -60,49 +53,32 @@ func (w *workspace) dashboard() error {
 				return err
 			}
 			w.state = current
-			out, err := w.Kube("get", "deployments", "-l", "bothy.dev/workspace="+w.Owner, "--request-timeout=5s", "-o", "json").Output()
+			services, err = w.services()
 			if err != nil {
 				return err
 			}
-			if err = json.Unmarshal(out, &d); err != nil {
-				return err
-			}
-			slices.SortFunc(d.Items, func(a, b deployment) int { return strings.Compare(a.Metadata.Name, b.Metadata.Name) })
 			next = time.Now().Add(3 * time.Second)
 		}
 		width, height, err := term.GetSize(fd)
 		if err != nil {
 			return err
 		}
-		index = max(0, min(index, len(d.Items)-1))
+		index = max(0, min(index, len(services)-1))
 		var view strings.Builder
-		fmt.Fprintf(&view, "\033[H\033[2J\033[1m Bothy / %s · %s · %s\033[0m\r\n\r\n SERVICE              SOURCE     READY   PORTS          NEXT LAUNCH\r\n", w.state, w.Backend, w.Namespace)
+		fmt.Fprintf(&view, "\033[H\033[2J\033[1m Bothy / %s · %s · %s\033[0m\r\n\r\n SERVICE           SOURCE     READY  RESTARTS  STATUS               PORTS        NEXT\r\n", w.state, w.Backend, w.Namespace)
 		start := max(0, index-height+7)
-		for i := start; i < min(len(d.Items), start+height-6); i++ {
-			v := d.Items[i]
-			name := v.Metadata.Name
-			source := "published"
-			if !slices.Contains(w.state.Projects, name) {
-				source = "add-on"
-			} else if slices.Contains(w.state.Builds, name) {
-				source = "local"
-			}
-			var ports []string
-			for _, k := range slices.Sorted(maps.Keys(w.state.Ports)) {
-				if strings.HasPrefix(k, name+":") {
-					ports = append(ports, fmt.Sprint(w.state.Ports[k].Local))
-				}
-			}
+		for i := start; i < min(len(services), start+height-6); i++ {
+			v := services[i]
 			if i == index {
 				view.WriteString("\033[7m")
 			}
-			row := fmt.Sprintf(" %-20.20s %-10s %-7s %-14.14s %s", name, source, fmt.Sprintf("%d/%d", v.Status.ReadyReplicas, v.Spec.Replicas), strings.Join(ports, ", "), w.state.Sources[name])
+			row := fmt.Sprintf(" %-17.17s %-10s %-6s %-9d %-20.20s %-12.12s %s", v.Name, v.Source, fmt.Sprintf("%d/%d", v.Ready, v.Desired), v.Restarts, v.Status, strings.Join(v.Ports, ", "), w.state.Sources[v.Name])
 			fmt.Fprintf(&view, "%.*s\033[0m\r\n", max(width-1, 0), row)
 		}
-		if len(d.Items) == 0 {
+		if len(services) == 0 {
 			view.WriteString(" No deployments. Start with bothy up.")
 		}
-		fmt.Fprintf(&view, "\033[%d;1H %s\r\n ↑↓ select   l logs   s shell   r restart   d psql   b local   p published   q quit", max(1, height-1), message)
+		fmt.Fprintf(&view, "\033[%d;1H %s\r\n ↑↓ select   l logs   s shell   r restart   d db   b local   p published   q quit", max(1, height-1), message)
 		if height < 8 || width < 48 {
 			fmt.Print("\033[H\033[2JEnlarge terminal or press q")
 		} else {
@@ -127,13 +103,13 @@ func (w *workspace) dashboard() error {
 		case 'j', 'B':
 			index++
 		case 'l', 's', 'r', 'b', 'p', 'd':
-			if len(d.Items) == 0 {
+			if len(services) == 0 {
 				continue
 			}
-			name := d.Items[index].Metadata.Name
+			name := services[index].Name
 			args := map[byte][]string{'d': {"db", "connect"}, 'l': {"logs"}, 's': {"shell"}, 'r': {"restart"}, 'b': {"use", "local"}, 'p': {"use", "published"}}[key[0]]
-			if key[0] == 'd' && name != "postgres" {
-				message = "Select postgres first."
+			if key[0] == 'd' && (services[index].Source != "add-on" || !slices.Contains([]string{"postgres", "mysql", "postgis"}, name)) {
+				message = "Select a database add-on first."
 				continue
 			}
 			if args[0] == "use" && !slices.Contains(w.state.Projects, name) {
@@ -142,11 +118,14 @@ func (w *workspace) dashboard() error {
 			}
 			term.Restore(fd, original)
 			fmt.Print("\033[?25h\033[?1049l")
+			message = name + " · " + strings.Join(args, " ")
+			if key[0] == 'd' {
+				args = append(args, "--service")
+			}
 			cmd := exec.Command(exe, append(args, name, "-w", w.Owner)...)
 			cmd.Stdin = os.Stdin
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
-			message = name + " · " + strings.Join(args, " ")
 			if err = cmd.Run(); err != nil {
 				message += " failed"
 			} else {

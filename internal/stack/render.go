@@ -188,7 +188,7 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 	}
 	used := map[int]bool{}
 	forwards := []object{}
-	forward := func(name string, p Port) error {
+	forward := func(name string, p *Port) error {
 		if p.Port < 1 || p.Port > 65535 || p.Local < 1 || p.Local > 65535 || p.Protocol != "" && p.Protocol != "TCP" {
 			return fmt.Errorf("%s: forwarding requires a valid TCP port and localPort", name)
 		}
@@ -236,7 +236,9 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 		if !job && !extra {
 			apps = append(apps, "apps/"+name)
 		}
-		for _, v := range p.Ports {
+		ports := slices.Clone(p.Ports)
+		for i := range ports {
+			v := &ports[i]
 			if v.Port < 1 || v.Port > 65535 || !slices.Contains([]string{"", "TCP", "SCTP", "UDP"}, v.Protocol) {
 				return fmt.Errorf("%s: invalid port or protocol", name)
 			}
@@ -248,6 +250,11 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 					return err
 				}
 			}
+		}
+		if extra && c.Addons[name].preset {
+			plan.Presets = append(plan.Presets, name)
+			p.Ports = ports
+			Services[name].configure(name, p)
 		}
 		stage := filepath.Join(s.Out, group, name)
 		k := overlay(name)
@@ -265,6 +272,11 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 			docs, err := workload(name, p, job, built)
 			if err != nil {
 				return err
+			}
+			if extra && c.Addons[name].preset && Services[name].dataDir != "" {
+				docs[0]["spec"].(object)["strategy"] = object{"type": "Recreate"}
+				docs = append(docs, object{"apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": object{"name": name + "-data"},
+					"spec": object{"accessModes": []string{"ReadWriteOnce"}, "storageClassName": "standard", "resources": object{"requests": object{"storage": "5Gi"}}}})
 			}
 			if err = writeYAML(filepath.Join(stage, "workload.yaml"), docs...); err != nil {
 				return err
@@ -348,9 +360,8 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 			plan.Addons = append(plan.Addons, name)
 		}
 	}
-	defaults := map[string][]int{"postgres": {5432}, "valkey": {6379}, "unleash": {4242}, "ministack": {4566}, "lgtm": {3000, 4317, 4318}}
 	for _, name := range builtins {
-		ports, ok := defaults[name]
+		service, ok := Services[name]
 		if !ok {
 			continue
 		}
@@ -388,12 +399,10 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 		}
 		if enabled[name] {
 			if a.Ports == nil {
-				for _, n := range ports {
-					a.Ports = append(a.Ports, Port{Port: n, Local: n})
-				}
+				a.Ports = service.Ports
 			}
 			for _, p := range a.Ports {
-				if err = forward(name, p); err != nil {
+				if err = forward(name, &p); err != nil {
 					return err
 				}
 			}

@@ -26,11 +26,11 @@ func TestDatabase(t *testing.T) {
 		{"postgres://remote/app", true, "local database"},
 		{"app", true, "custom-format"},
 	} {
-		if err := s.Database("restore", tc.name, file, "", tc.replace); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := s.Database("postgres", "restore", tc.name, file, "", tc.replace); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.Database("snapshot", "app", "", file, false); !os.IsExist(err) {
+	if err := s.Database("postgres", "snapshot", "app", "", file, false); !os.IsExist(err) {
 		t.Fatal(err)
 	}
 }
