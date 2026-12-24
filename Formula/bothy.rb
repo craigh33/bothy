@@ -2,8 +2,8 @@ class Bothy < Formula
   desc "Run and watch local Kubernetes development stacks"
   homepage "https://github.com/craigh33/bothy"
   url "https://github.com/craigh33/bothy.git",
-      tag:      "v0.5.0",
-      revision: "91b35898559690f637fe0747ead0307c543b58b1"
+      tag:      "v0.6.0",
+      revision: "c6950b7c081f2447ba329ef5eceb0222ff838f1f"
   head "https://github.com/craigh33/bothy.git", branch: "main"
 
   depends_on "go" => :build
