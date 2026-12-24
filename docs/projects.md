@@ -1,0 +1,119 @@
+# Project settings
+
+Use this reference for `bothy.yaml` in your application repository. For a first run, follow the [working example](getting-started.md#run-the-welcome-api). The [Make targets](checkout.md) in Bothy’s own checkout read `dev.yaml` and have different defaults.
+
+## Files and overrides
+
+Bothy looks in the current directory, then each parent, for `bothy.yaml`. Use `bothy up -f path/to/team.yaml` to choose another file. The directory containing that file is the base for relative paths, even when you run commands from a subdirectory.
+
+| File | What goes there | Commit it? |
+| --- | --- | --- |
+| `bothy.yaml` | Shared projects, build paths, ports and dependencies | Yes |
+| `bothy.local.yaml` | Personal paths and port preferences | No, add it to `.gitignore` |
+| `Dockerfile` and `.dockerignore` | Build steps and files excluded from the build context | Yes, for local Docker builds |
+
+For `team.yaml`, the override is `team.local.yaml`. Bothy merges mappings recursively and replaces lists. For example, if `api` uses `port: 8080`, the following local file builds a sibling checkout without changing the shared settings.
+
+```yaml
+# bothy.local.yaml
+projects:
+  api:
+    build: true
+    context: ../my-api
+```
+
+If the shared project uses `ports`, repeat the full list in your override to change a host port. Keep credentials out of both files. Builds and custom commands can run code on your machine, so review configurations before launching them.
+
+## Top-level keys
+
+`projects` is required. Give each project or job a unique lowercase name starting with a letter, using letters, digits and internal hyphens, up to 63 characters. A project name becomes its Kubernetes workload name and, when it exposes ports, its service address.
+
+| Key | Value and default |
+| --- | --- |
+| `name` | Workspace name for `bothy list` and `-w`. Defaults to `bothy`. Same naming rules, up to 40 characters. The config path and optional environment determine isolation. |
+| `projects` | Map of service names to the [project settings below](#project-fields). At least one project must be enabled. |
+| `profiles` | Map of names to project lists. Use `profiles: {frontend: [web, api], full: ["*"]}` and `bothy up --profile frontend`. |
+| `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets. Explicit entries start in every profile. |
+| `jobs` | Named [one-off tasks](#jobs) that run before the applications. |
+| `databases` | PostgreSQL database names to create. Use this or `addons.postgres.databases` once. |
+| `flags` | Map of flag names to initial booleans for [Unleash](dev-config.md#infrastructure). |
+| `secrets` | Map of Secret names to local environment files for [sealed secrets](dev-config.md#infrastructure). |
+| `aws` | [MiniStack configuration](dev-config.md#local-aws-and-lambda) for buckets, queues, topics, subscriptions and secrets. |
+
+## Project fields
+
+Every field in the following tables goes under `projects.<name>`. The keys are case-sensitive. Start with one source and a port if you need host access.
+
+```yaml
+projects:
+  api:
+    context: ./api
+    port: 8080
+  cache:
+    image: valkey/valkey:8-alpine
+    ports: [{port: 6379}]
+```
+
+### Source and selection
+
+| Field | Type | Behaviour when set or omitted |
+| --- | --- | --- |
+| `deploy` | boolean | Defaults to `true`. A selected profile replaces this choice. A service named in `bothy dev NAME` is enabled. |
+| `image` | string | Published image with optional tag or digest. Without it, Bothy builds the project locally. With it, Bothy pulls the image unless a local build is selected. |
+| `tag` | string | Overrides the tag on a published image. The default is the embedded tag or `latest`. Incompatible with a digest. |
+| `build` | boolean | Set `true` to build locally even with an image. Set `false` to require an image. |
+| `context` | path | Directory sent to the builder, relative to the config. Defaults to `.` for a source-only app. With `repo` or a local build of an image-backed project it defaults to `../<name>`. [Path examples](getting-started.md#choose-the-build-context). |
+| `repo` | URL | Optional HTTPS or `ssh://git@host/path` URL for `bothy discover NAME --clone`. Clone targets must be visible sibling directories. Existing directories are left alone. |
+| `ref` | string | Optional branch or tag for that clone. Requires `repo`. Defaults to the repository’s default branch. |
+| `platform` | string | Optional platform for a published image, such as `linux/amd64`. Omit for normal image selection. Foreign binaries need emulation on the node. |
+
+`bothy use local api` and `bothy use published api` remember a source per workspace. `bothy use default api` clears the choice. For a single run, `bothy dev api` builds the API and source-only projects, using published images for other projects that have them. `--published` requires an image for every selected application.
+
+### Build options
+
+| Field | Type | Behaviour when set or omitted |
+| --- | --- | --- |
+| `dockerfile` | path | Defaults to `Dockerfile` inside `context`. For a root context, `dockerfile: services/api/Dockerfile` can copy files from elsewhere in the repository. |
+| `buildArgs` | string map | Docker build arguments, for example `buildArgs: {MODE: debug}`. Use strings for numbers and booleans. |
+| `buildSecrets` | list of maps | Each entry needs `id` and exactly one of `env` or `src`. Example `[{id: npmrc, env: NPMRC}]`. Read it with `RUN --mount=type=secret,id=npmrc` in the Dockerfile. |
+| `cgoMain` | path | Go main package directory under `context` for the [libvips builder](dev-config.md#builds-and-disk-usage). |
+| `ko` | map | Skaffold ko build definition, such as `ko: {main: ./cmd/server}`. Requires Go. |
+| `custom` | map | Skaffold custom build definition including the build command and dependencies. |
+
+Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and otherwise uses the Dockerfile.
+
+### Network and runtime
+
+| Field | Type | Behaviour when set or omitted |
+| --- | --- | --- |
+| `port` | integer | One TCP container port, 1–65535. Bothy prefers the same loopback port, or 8080 for ports below 1024. |
+| `ports` | list | Use instead of `port`. Each entry needs `port`. Optional `protocol` is `TCP` (default), `UDP` or `SCTP`. Set `localPort` for a TCP forward. Without it, the port is internal. Omit both fields for a worker. |
+| `httpPort` | integer | Opt into [HTTP proxy routing](dev-config.md#finding-running-services). Must match a forwarded TCP **service** port. |
+| `connect` | list of names | Start [built-in dependencies](dev-config.md#connect-an-application-to-a-service) for this project and provide their client variables. Overlapping variable names cause an error. |
+| `env` | string map | Environment variables for the running app. For example, `env: {LOG_LEVEL: debug, FEATURE_X: "true"}`. |
+| `container` | map | Kubernetes container fields such as `command`, `args`, `envFrom`, `readinessProbe`, `resources` and `volumeMounts`. Bothy owns the name and image. |
+| `pod` | map | Kubernetes PodSpec fields such as `volumes`, `securityContext` or `imagePullSecrets`. Bothy supplies `containers`. |
+| `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests or a rendered Helm chart](manifests.md). Define runtime settings there. `connect` is unavailable on overlays. |
+| `lambda` | map | Register a [local Lambda](dev-config.md#local-aws-and-lambda). Accepts `port` (8080), `timeout` (60 seconds), `architecture` (`arm64`), `bucket` (`bothy-lambda-artifacts`), `artifact`, `buckets`, `queues` and `routes`. |
+
+For example, `ports: [{port: 80, localPort: 8088}, {port: 9090}]` exposes both ports to other containers. Only port 80 gets a host forward. Set `httpPort: 80` for the proxy. Use `bothy ports` for actual addresses because Bothy can substitute a free port.
+
+## Jobs
+
+Jobs use the same workload fields under `jobs.<name>` and need a published `image`. Omit local builds, repository discovery, `httpPort` and host forwards. Use `deploy: false` to disable the job.
+
+| Job-only field | Type | Behaviour |
+| --- | --- | --- |
+| `when` | list of project names | Run when any listed project is selected. Omit to run on every launch. |
+
+```yaml
+jobs:
+  check-db:
+    image: postgres:16-alpine
+    when: [api]
+    connect: [postgres]
+    container:
+      command: [psql, -v, ON_ERROR_STOP=1, -c, "SELECT 1"]
+```
+
+Add this block beside `projects`. Bothy starts infrastructure first, then runs jobs in declaration order. A failure or five-minute timeout stops deployment. See the [application guide](getting-started.md) to run and inspect the result.

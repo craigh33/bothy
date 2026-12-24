@@ -121,6 +121,30 @@ func TestKind(t *testing.T) {
 	run(root, binary, "down", "-w", ids[dirs[0]])
 	check(addresses[1])
 	run(dirs[1], binary, "down")
+	welcome := filepath.Join(root, "examples", "welcome")
+	run(welcome, binary, "up", "--runtime", "kind")
+	var demo map[string]string
+	if err := json.Unmarshal([]byte(run(welcome, binary, "ports", "--json")), &demo); err != nil {
+		t.Fatal(err)
+	}
+	sent, err := client.Post("http://"+demo["api:8080"]+"/welcome", "text/plain", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent.Body.Close()
+	if sent.StatusCode != http.StatusOK {
+		t.Fatal(sent.Status)
+	}
+	inbox, err := client.Get("http://" + demo["mailpit:8025"] + "/api/v1/messages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := io.ReadAll(inbox.Body)
+	inbox.Body.Close()
+	if err != nil || !strings.Contains(string(messages), "Welcome to Bothy") {
+		t.Fatalf("welcome inbox: %s, %v", messages, err)
+	}
+	run(welcome, binary, "down")
 	t.Setenv("KUBECONFIG", filepath.Join(root, ".bothy/kind-bothy-local.kubeconfig"))
 	run(root, "make", "setup", "DEV_CONFIG=examples/smoke.yaml")
 	run(root, "make", "run", "DEV_CONFIG=examples/smoke.yaml")

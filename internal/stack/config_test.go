@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -168,6 +169,28 @@ addons: {redis: {ports: []}}
 		_, pg := c.Addons["postgres"]
 		if len(c.Addons) != 3 || !pg || !c.Addons["rabbitmq"].preset || !*c.Jobs["seed"].Deploy || !reflect.DeepEqual(c.Addons["redis"].Ports, []Port{{Port: 6379}}) {
 			t.Fatal(c.Addons)
+		}
+	}
+}
+
+func TestProjectDocumentation(t *testing.T) {
+	data, err := os.ReadFile("../../docs/projects.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, schema := range []reflect.Type{reflect.TypeOf(Project{}), reflect.TypeOf(Config{})} {
+		for i := 0; i < schema.NumField(); i++ {
+			field := schema.Field(i)
+			key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+			if key == "-" {
+				continue
+			}
+			if key == "" {
+				key = strings.ToLower(field.Name)
+			}
+			if !strings.Contains(string(data), "\n| `"+key+"` |") {
+				t.Errorf("document %s.%s in docs/projects.md", schema.Name(), key)
+			}
 		}
 	}
 }

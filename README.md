@@ -8,7 +8,9 @@
 
 # Bothy
 
-Run a project and its dependencies in a local Kubernetes cluster. Build the service you’re changing from its Dockerfile and use published images for the rest. Each project or Git worktree gets its own namespace and host ports.
+Run a project and its dependencies in a local Kubernetes cluster. Build the service you’re changing from its Dockerfile and use published images for the rest. Each workspace gets its own namespace and host ports.
+
+[Use Bothy in your project](docs/getting-started.md) · [Project settings](docs/projects.md) · [Helm and Kustomize](docs/manifests.md)
 
 ## Quick start
 
@@ -19,7 +21,7 @@ brew tap craigh33/bothy https://github.com/craigh33/bothy
 brew install craigh33/bothy/bothy
 ```
 
-Start Docker or [Apple Container](docs/getting-started.md#apple-container), then run these commands in your project. In an empty directory, you’ll get a working Nginx example.
+Start Docker or [Apple Container](docs/getting-started.md#apple-container). In a project with a Dockerfile, run `bothy init` once and commit the generated `bothy.yaml`. In an empty directory, you’ll get an Nginx example.
 
 ```sh
 bothy init
@@ -30,7 +32,7 @@ Open the address Bothy prints. Run `bothy ui` to inspect services and logs. When
 
 ## Next steps
 
-- [Work across repositories](docs/getting-started.md#work-across-repositories) and switch between local builds and published images.
+- [Run the welcome API](docs/getting-started.md#run-the-welcome-api), send a test email and watch a code change rebuild.
 - [Add databases and brokers](docs/dev-config.md#managed-services) or [import a Compose file](docs/dev-config.md#compose-import).
 - [Run a second environment](docs/dev-config.md#named-environments) with its own database and ports.
 
