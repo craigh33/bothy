@@ -51,7 +51,9 @@ bothy ports
 
 `init` looks for a Dockerfile here or in immediate subdirectories and reads numeric `EXPOSE` ports. In an empty directory it creates an Nginx example. You can also start with `bothy init --image nginx:stable-alpine --port 80`. Review the generated `bothy.yaml` before launching. Bothy sets up PyYAML in a private environment on first use if needed.
 
-Open the printed address. Run `bothy dev` to watch local files in the foreground. Stop the watch with Ctrl-C. `bothy down` stops the workspace and keeps database volumes and secrets.
+Open the printed address. Run `bothy ui` to see readiness, ports and logs. Use `bothy dev` to watch local files in the foreground. Stop the watch with Ctrl-C. `bothy down` stops the workspace and keeps database volumes and secrets.
+
+Already using Compose? Try `bothy init --compose compose.yaml`. See [supported Compose settings](docs/dev-config.md#compose-import).
 
 ## Work across repositories
 
@@ -79,6 +81,7 @@ addons:
 
 ```sh
 bothy doctor                     # check the configuration, runtime and tools
+bothy discover                   # find Dockerfiles in this checkout and sibling repos
 bothy up --profile frontend       # start the web app and published API
 bothy dev api                     # build and watch the API and source-only services
 bothy use local api               # remember this choice for future launches
@@ -88,6 +91,8 @@ bothy list                        # list known workspaces
 ```
 
 Use `bothy status`, `bothy logs api`, `bothy shell api` and `bothy restart api` to inspect services. Run `bothy db connect shop` or `bothy db snapshot shop --output shop.pgc` for PostgreSQL.
+
+In `bothy ui`, select a service with the arrow keys. Press `l` for logs, `s` for a shell or `r` to restart. Press `b` to build locally or `p` to use a published image on the next launch. Press `q` to quit.
 
 Each config path gets its own namespace, including separate Git worktrees. Bothy shares a local cluster and picks an available loopback port if the requested one is busy. Use `bothy up --cluster demo` for a separate cluster. See [workspace settings](docs/dev-config.md#cli-workspaces) for overrides and runtime selection.
 

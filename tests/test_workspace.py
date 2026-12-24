@@ -119,3 +119,58 @@ addons: {postgres: {databases: [orders]}}
             with self.assertRaisesRegex(ValueError, "unowned"):
                 stack.operate(self.args)
             run.assert_not_called()
+
+    def test_custom_addon(self):
+        self.config.with_name("mail.yaml").write_text("""
+image: axllent/mailpit:v1.27.0
+ports: [{port: 1025}, {port: 8025, localPort: 8025}]
+""")
+        self.config.with_suffix(".local.yaml").write_text("addons: {mail: {file: mail.yaml}}")
+        stack = workspace.Workspace(self.config, self.args)
+        _, settings = workspace.resolve(self.config, self.args, {})
+        configure_dev.configure(settings, owner=stack.key)
+        target = configure_dev.OUT / "addons/mail"
+        resources = list(yaml.safe_load_all(subprocess.check_output(["kubectl", "kustomize", target], text=True)))
+        service, deployment = resources
+        self.assertEqual(len(service["spec"]["ports"]), 2)
+        container = deployment["spec"]["template"]["spec"]["containers"][0]
+        self.assertEqual(container["image"], "axllent/mailpit:v1.27.0")
+        self.assertEqual(deployment["metadata"]["labels"]["bothy.dev/workspace"], stack.key)
+        config = yaml.safe_load((configure_dev.OUT / "skaffold.yaml").read_text())
+        self.assertIn(8025, [p["localPort"] for p in config["portForward"]])
+
+    def test_custom_addon_names(self):
+        _, settings = workspace.resolve(self.config, self.args, {})
+        for key in ("api", "bad/name", "../bad"):
+            settings["addons"] = {key: {"image": "nginx"}}
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "conflicting add-on"):
+                configure_dev.configure(settings, owner="example")
+
+    def test_restore_requires_confirmation_and_archive(self):
+        stack = workspace.Workspace(self.config, self.args)
+        stack.state.update(namespace=stack.namespace)
+        self.args.action = "db"
+        self.args.operation = "restore"
+        self.args.database = "demo"
+        self.args.input = self.root / "snapshot.pgc"
+        self.args.input.write_text("plain text")
+        self.args.replace = False
+        with patch("subprocess.run") as run:
+            with self.assertRaisesRegex(ValueError, "--replace"):
+                stack.operate(self.args)
+            self.args.replace = True
+            with self.assertRaisesRegex(ValueError, "custom-format"):
+                stack.operate(self.args)
+            run.assert_not_called()
+
+    def test_discover_uses_local_overrides(self):
+        self.config.with_suffix(".local.yaml").write_text("projects: {api: {context: ./checkout}}")
+        directory = self.config.parent / "checkout"
+        directory.mkdir()
+        (directory / "Dockerfile").write_text("FROM scratch\n")
+        self.args.file = self.config
+        self.args.action = "discover"
+        with patch("builtins.print") as output:
+            workspace.run(self.args)
+        self.assertIn("found", output.call_args_list[0].args[0])
+        self.assertIn(str(directory), output.call_args_list[0].args[0])

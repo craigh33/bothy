@@ -27,3 +27,7 @@ addons="$(jq -r '.addons[]' "$DEV_SELECTION")"
 while IFS= read -r addon; do
   if [[ -n "$addon" ]]; then bash scripts/setup_addon.sh "$addon"; fi
 done <<< "$addons"
+while IFS= read -r addon; do
+  kubectl --context "$EXPECTED_K8S_CONTEXT" -n "$K8S_NAMESPACE" apply -k "$(dirname "$DEV_SELECTION")/addons/$addon"
+  kubectl --context "$EXPECTED_K8S_CONTEXT" -n "$K8S_NAMESPACE" rollout status "deployment/$addon" --timeout=300s
+done < <(jq -r '.extensions[]?' "$DEV_SELECTION")
