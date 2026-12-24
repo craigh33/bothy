@@ -33,7 +33,7 @@ brew tap craigh33/bothy https://github.com/craigh33/bothy
 brew install --HEAD craigh33/bothy/bothy
 ```
 
-Alternatively, build from source with Go 1.23+, Python 3.11+ with venv, Bash, jq, kubectl, Kustomize and Skaffold 2.25.
+Alternatively, build from source with Go 1.23+, kubectl, Kustomize and Skaffold 2.25.
 
 ```sh
 git clone https://github.com/craigh33/bothy.git
@@ -49,7 +49,7 @@ bothy up
 bothy ports
 ```
 
-`init` looks for a Dockerfile here or in immediate subdirectories and reads numeric `EXPOSE` ports. In an empty directory it creates an Nginx example. You can also start with `bothy init --image nginx:stable-alpine --port 80`. Review the generated `bothy.yaml` before launching. Bothy sets up PyYAML in a private environment on first use if needed.
+`init` looks for a Dockerfile here or in immediate subdirectories and reads numeric `EXPOSE` ports. In an empty directory it creates an Nginx example. You can also start with `bothy init --image nginx:stable-alpine --port 80`. Review the generated `bothy.yaml` before launching.
 
 Open the printed address. Run `bothy ui` to see readiness, ports and logs. Use `bothy dev` to watch local files in the foreground. Stop the watch with Ctrl-C. `bothy down` stops the workspace and keeps database volumes and secrets.
 
@@ -98,7 +98,7 @@ Each config path gets its own namespace, including separate Git worktrees. Bothy
 
 ## Run from the Bothy checkout
 
-The original Make workflow also works. Install Python 3.11+, Make, jq, kubectl, Kustomize, Skaffold 2.25 and Kind. On macOS, `make install` installs the CLI tools with Homebrew and creates the Python environment. Use `make python-deps` when the tools are already installed.
+The Make targets use the same Go code as the CLI. Install Go 1.23+, Make, kubectl, Kustomize, Skaffold 2.25 and Kind. On macOS, `make install` installs the tools with Homebrew and builds Bothy.
 
 ```sh
 make dev-config

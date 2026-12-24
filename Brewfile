@@ -1,5 +1,4 @@
-brew "python"
-brew "jq"
+brew "go"
 brew "kind"
 brew "kubectl"
 brew "kustomize"

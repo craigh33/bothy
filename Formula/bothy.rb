@@ -4,11 +4,9 @@ class Bothy < Formula
   head "https://github.com/craigh33/bothy.git", branch: "main"
 
   depends_on "go" => :build
-  depends_on "jq"
   depends_on "kind"
   depends_on "kubernetes-cli"
   depends_on "kustomize"
-  depends_on "python@3.14"
   depends_on "skaffold"
 
   def install
