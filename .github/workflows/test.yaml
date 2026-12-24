@@ -1,16 +1,26 @@
 name: Test
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
 permissions:
   contents: read
 jobs:
   kind:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 22
+    env:
+      CLUSTER_NAME: bothy-local
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
       - name: Install tools
         run: |
           set -eu
@@ -21,18 +31,37 @@ jobs:
           make python-deps
       - name: Test scripts and render all examples
         run: |
+          go test ./...
+          go build -o "$RUNNER_TEMP/bothy" .
           make test
           git ls-files -z '*.sh' | xargs -0 -n1 bash -n
           make render
           make render DEV_CONFIG=examples/overlay.yaml
           make render DEV_CONFIG=examples/stack.yaml
+      - name: Start two workspaces outside the checkout
+        env:
+          BOTHY_HOME: ${{ runner.temp }}/bothy-state
+        run: |
+          set -eu
+          export PATH="$RUNNER_TEMP:$PATH"
+          for project in first second; do
+            mkdir "$RUNNER_TEMP/$project"
+            cd "$RUNNER_TEMP/$project"
+            bothy init
+            bothy up --runtime kind
+            url=$(bothy ports | awk '/^web:80 / {print $2}')
+            curl -fsS --retry 5 "http://$url/" | grep 'Welcome to nginx'
+          done
+          bothy down -f "$RUNNER_TEMP/first/bothy.yaml"
+          curl -fsS "http://$url/" | grep 'Welcome to nginx'
+          bothy down
       - name: Run published and locally built containers
         env:
           DEV_CONFIG: examples/smoke.yaml
         run: |
           make setup
           make run
-          export KUBECONFIG="$PWD/.bothy/kind-bothy.kubeconfig"
+          export KUBECONFIG="$PWD/.bothy/kind-bothy-local.kubeconfig"
           kubectl -n bothy wait --for=condition=complete job/prepare --timeout=60s
           kubectl -n bothy port-forward service/site 18081:80 &
           pid=$!
@@ -41,7 +70,7 @@ jobs:
       - name: Build and run a CGO service with libvips
         run: |
           make run DEV_CONFIG=examples/cgo.yaml
-          export KUBECONFIG="$PWD/.bothy/kind-bothy.kubeconfig"
+          export KUBECONFIG="$PWD/.bothy/kind-bothy-local.kubeconfig"
           kubectl -n bothy exec deployment/site -- wget -qO- http://vips:8080 | grep -E '^libvips [0-9]+\.[0-9]+\.[0-9]+$'
       - if: always()
         run: make delete-cluster
@@ -53,9 +82,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
       - name: Record or promote the tested source
         shell: bash
         env:
@@ -77,5 +110,69 @@ jobs:
             gh release download "$tag" --pattern release-manifest.json --output existing.json
             jq -e --slurpfile expected release-manifest.json '(.source == $expected[0].source) and (.candidate.tag == $expected[0].candidate.tag) and (.release.tag == $expected[0].release.tag)' existing.json
           else
-            gh release create "$tag" release-manifest.json "${opts[@]}"
+            bash scripts/package.sh "$tag" dist
+            gh release create "$tag" release-manifest.json dist/*.tar.gz dist/checksums.txt "${opts[@]}"
           fi
+
+  release-please:
+    needs: kind
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: release-please
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Verify the reviewed release tree
+        id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=.release-please-manifest.json
+          version=$(jq -er '.["."]' "$file")
+          previous=$(git show "HEAD^:$file" 2>/dev/null | jq -er '.["."]' || true)
+          if [[ -z "$previous" || "$version" == "$previous" ]]; then exit 0; fi
+          tag="v$version"
+          candidate="$tag-pre.$GITHUB_RUN_NUMBER"
+          GITHUB_REF_NAME="$candidate" python3 scripts/release_manifest.py release-manifest.json
+          if ! gh release view "$candidate" >/dev/null 2>&1; then
+            gh release create "$candidate" release-manifest.json \
+              --target "$GITHUB_SHA" --prerelease --generate-notes
+          fi
+          gh release download "$candidate" -p release-manifest.json -O verified.json
+          GITHUB_REF_NAME="$tag" python3 scripts/release_manifest.py --candidate verified.json release-manifest.json
+          bash scripts/package.sh "$tag" dist
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: ${{ !steps.package.outputs.tag }}
+      - name: Attach verified archives to the stable release
+        if: steps.package.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease' | grep -Fx false
+          git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git rev-parse "$TAG^{commit}")" = "$GITHUB_SHA"
+          for file in release-manifest.json dist/*.tar.gz dist/checksums.txt; do
+            if gh release download "$TAG" -p "${file##*/}" -O existing.asset --clobber; then
+              cmp "$file" existing.asset
+            else
+              gh release upload "$TAG" "$file"
+            fi
+          done

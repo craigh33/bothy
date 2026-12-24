@@ -121,7 +121,7 @@ def workload(name, project, job, built):
     return docs
 
 
-def configure(settings, *, published=False, runtime=False):
+def configure(settings, *, published=False, runtime=False, allocate_port=None, owner=None):
     if not isinstance(settings, dict) or not isinstance(settings.get("projects"), dict):
         raise ValueError("Expected a projects mapping")
     unknown = settings.keys() - {"projects", "jobs", "addons", "flags", "secrets", "databases", "aws"}
@@ -130,6 +130,9 @@ def configure(settings, *, published=False, runtime=False):
     namespace = os.environ.get("K8S_NAMESPACE", "bothy")
     if not NAME.fullmatch(namespace):
         raise ValueError(f"Invalid namespace {namespace}")
+    common = {**KUSTOMIZATION, "namespace": namespace}
+    if owner:
+        common["labels"] = [{"pairs": {"bothy.dev/workspace": owner}}]
     context = os.environ.get("EXPECTED_K8S_CONTEXT", "kind-bothy")
     apple = os.environ.get("BOTHY_IMAGE_BACKEND") == "apple"
     config = yaml.safe_load((ROOT / "skaffold.yaml").read_text())
@@ -152,6 +155,8 @@ def configure(settings, *, published=False, runtime=False):
     artifacts, forwards, modules = [], [], []
     used_ports = set()
     def forward(name, port, local):
+        if allocate_port and type(local) is int and 1 <= local <= 65535:
+            local = allocate_port(name, port, local)
         if type(local) is not int or not 1 <= local <= 65535 or local in used_ports:
             raise ValueError(f"{name}: invalid or duplicate localPort {local}")
         used_ports.add(local)
@@ -192,7 +197,9 @@ def configure(settings, *, published=False, runtime=False):
                 if job or p.get("protocol", "TCP") != "TCP":
                     raise ValueError(f"{name}: port forwarding requires a TCP service")
                 forward(name, p["port"], p["localPort"])
-        overlay = dict(KUSTOMIZATION, namespace=namespace)
+        overlay = dict(common)
+        if owner:
+            overlay["labels"] = [{"pairs": {"bothy.dev/workspace": owner, "bothy.dev/project": name}}]
         if "overlay" in project:
             source = ROOT / project["overlay"]
             if not (source / "kustomization.yaml").is_file():
@@ -253,13 +260,18 @@ def configure(settings, *, published=False, runtime=False):
         options = overrides.get(addon) or {}
         source = ROOT / options["overlay"] if "overlay" in options else LOCAL / addon
         target = OUT / "addons" / addon
-        addon_overlay = {**KUSTOMIZATION, "namespace": namespace,
+        addon_overlay = {**common,
                          "resources": [os.path.relpath(source, target)]}
         if addon == "lgtm" and "ministack" in requested:
             addon_overlay["resources"].append(os.path.relpath(LOCAL / "vector", target))
         for key in ("patches", "images"):
             if key in options:
                 addon_overlay[key] = options[key]
+        if owner and addon == "lgtm" and "ministack" in requested:
+            addon_overlay["patches"] = [*addon_overlay.get("patches", []), {
+                "target": {"kind": "ClusterRoleBinding", "name": "bothy-vector"},
+                "patch": f"- op: replace\n  path: /metadata/name\n  value: bothy-vector-{owner}",
+            }]
         if addon in requested:
             for port in options.get("ports", [{"port": p, "localPort": p} for p in ports]):
                 forward(addon, port["port"], port["localPort"])
