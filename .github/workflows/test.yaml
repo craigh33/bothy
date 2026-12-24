@@ -4,10 +4,53 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  schedule:
+    - cron: '23 5 * * 1'
 permissions:
   contents: read
 jobs:
+  codeql:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            mode: manual
+          - language: actions
+            mode: none
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        if: matrix.language == 'go'
+        with:
+          go-version: stable
+      - name: Install libvips for the CGO example
+        if: matrix.language == 'go'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvips-dev
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.mode }}
+      - name: Build Bothy and its examples
+        if: matrix.language == 'go'
+        run: |
+          go build -tags integration ./...
+          (cd examples/function && go build ./...)
+          (cd examples/cgo && go build ./...)
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
+
   kind:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 22
     env:
@@ -28,7 +71,8 @@ jobs:
       - name: Test Go packages and render examples
         run: |
           go vet ./...
-          go build -o "$RUNNER_TEMP/bothy" .
+          GOBIN="$RUNNER_TEMP" go install .
+          "$RUNNER_TEMP/bothy" version
           make test
           make render
           make render DEV_CONFIG=examples/overlay.yaml
@@ -41,7 +85,7 @@ jobs:
         run: make delete-cluster
 
   release:
-    needs: kind
+    needs: [kind, codeql]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref_name != 'v0.0.0'
     runs-on: ubuntu-latest
     permissions:
@@ -60,7 +104,7 @@ jobs:
         run: go run ./internal/release tag
 
   release-please:
-    needs: kind
+    needs: [kind, codeql]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: release-please
