@@ -1,0 +1,4 @@
+replicaCount: 2
+ui:
+  color: "#235061"
+  message: Shared defaults

@@ -1,0 +1,3 @@
+replicaCount: 1
+ui:
+  message: Bothy over HTTPS

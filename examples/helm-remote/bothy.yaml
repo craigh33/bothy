@@ -1,0 +1,15 @@
+name: remote-demo
+projects:
+  api:
+    port: 9898
+    helm:
+      repo: https://stefanprodan.github.io/podinfo
+      chart: podinfo
+      version: "6.7.1"
+      values: [values/shared.yaml, values/api.yaml]
+  preview:
+    ports: [{port: 9898, localPort: 19898}]
+    helm:
+      chart: oci://ghcr.io/stefanprodan/charts/podinfo
+      version: "6.7.1"
+      values: [values/shared.yaml, values/preview.yaml]

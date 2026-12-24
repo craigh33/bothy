@@ -94,7 +94,7 @@ Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and 
 | `container` | map | Kubernetes container fields such as `command`, `args`, `envFrom`, `readinessProbe`, `resources` and `volumeMounts`. Bothy owns the name and image. |
 | `pod` | map | Kubernetes PodSpec fields such as `volumes`, `securityContext` or `imagePullSecrets`. Bothy supplies `containers`. |
 | `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests](manifests.md#kustomize). Define runtime settings there. `connect` is unavailable on overlays. |
-| `helm` | map | [Install an existing local chart](manifests.md#helm) with ordered values files. [Fields below](#helm-settings). |
+| `helm` | map | [Install a local or remote chart](manifests.md#helm) with ordered values files. [Fields below](#helm-settings). |
 | `lambda` | map | Register a [local Lambda](dev-config.md#local-aws-and-lambda). Accepts `port` (8080), `timeout` (60 seconds), `architecture` (`arm64`), `bucket` (`bothy-lambda-artifacts`), `artifact`, `buckets`, `queues` and `routes`. |
 
 For example, `ports: [{port: 80, localPort: 8088}, {port: 9090}]` exposes both ports to other containers. Only port 80 gets a host forward. Set `httpPort: 80` for the proxy. Use `bothy ports` for actual addresses because Bothy can substitute a free port.
@@ -105,7 +105,9 @@ Put these fields under `projects.<name>.helm`. A chart supplies its own workload
 
 | Field | Type | Behaviour when set or omitted |
 | --- | --- | --- |
-| `chart` | path | Required directory containing `Chart.yaml`. Relative paths start beside `bothy.yaml`. |
+| `chart` | string | Required. A local directory containing `Chart.yaml`, a chart name with `repo`, a configured `alias/chart`, a direct HTTPS `.tgz` URL or `oci://host/path/chart`. |
+| `repo` | HTTPS URL | Helm repository containing `index.yaml`. Use with a bare chart name. Omit for other sources. This is separate from `projects.<name>.repo`, which points to Git. |
+| `version` | string | Exact chart version, required for remote sources. Use `"1.2.3"`, without a range or `latest`. Omit for local directories. A path like `team/web` is a repository alias and chart when versioned, a local directory otherwise. |
 | `values` | list of paths | Optional additional files relative to `bothy.yaml`, applied left to right after the chart’s `values.yaml`. A local override replaces the entire list. |
 | `release` | string | Defaults to the project name. Unique in the workspace. Use a lowercase DNS label of at most 53 characters. |
 | `deployment` | string | Deployment used for status, logs, shells and restarts. Set its rendered name when ambiguous. |
@@ -113,6 +115,8 @@ Put these fields under `projects.<name>.helm`. A chart supplies its own workload
 | `repositoryKey` | string | Chart value for the image repository. Defaults to `image.repository`. |
 | `tagKey` | string | Chart value for the image tag. Defaults to `image.tag`. |
 | `imageKey` | string | Single chart value for the full image reference. Use in place of `repositoryKey` and `tagKey`. |
+
+See [remote charts and OCI](manifests.md#remote-charts-and-oci) for a runnable example with two local values files. Only chart packages can be remote. Values files stay on disk beside your project or at another local path.
 
 Bothy looks first for a resource matching the project name, then the release name, then a single resource of that kind. The chart controls the actual DNS name. For example, if `web` renders a Service named `web-site`, another container connects to `web-site:80`.
 
