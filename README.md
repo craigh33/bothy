@@ -26,20 +26,21 @@ Run a collection of containers in a local Kubernetes cluster. Use published imag
 
 ## Run your first container
 
-Install the CLI from main on macOS or Linux with Homebrew.
+Install the [stable release](https://github.com/craigh33/bothy/releases/latest) on macOS or Linux with Homebrew.
 
 ```sh
 brew tap craigh33/bothy https://github.com/craigh33/bothy
-brew install --HEAD craigh33/bothy/bothy
+brew install craigh33/bothy/bothy
 ```
 
 Alternatively, build from source with Go 1.23+, kubectl, Kustomize and Skaffold 2.25.
 
 ```sh
-git clone https://github.com/craigh33/bothy.git
-(cd bothy && go install .)
+go install github.com/craigh33/bothy@latest
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
+
+For unreleased features, use `go install github.com/craigh33/bothy@main` or `brew install --HEAD craigh33/bothy/bothy`.
 
 Start Docker with Kind installed or [Apple Container](#apple-container). Then run these commands in your project directory.
 
@@ -95,6 +96,12 @@ Use `bothy status`, `bothy logs api`, `bothy shell api` and `bothy restart api` 
 In `bothy ui`, select a service with the arrow keys. Press `l` for logs, `s` for a shell or `r` to restart. Press `b` to build locally or `p` to use a published image on the next launch. Press `q` to quit.
 
 Each config path gets its own namespace, including separate Git worktrees. Bothy shares a local cluster and picks an available loopback port if the requested one is busy. Use `bothy up --cluster demo` for a separate cluster. See [workspace settings](docs/dev-config.md#cli-workspaces) for overrides and runtime selection.
+
+### On the main branch
+
+The development build shows live service counts in `bothy list`. Use `bothy ports -w shop --json` from any directory. When names collide, use the workspace ID in place of `shop`. Press `d` on PostgreSQL in `bothy ui` to open psql.
+
+Add `repo: https://github.com/acme/api.git` under `api` to enable `bothy discover api --clone`. For a stable address, set `httpPort: 8080` alongside `port: 8080`, run `bothy up` and start `bothy proxy`. Visit `http://api.shop.localhost:8888` or `http://api.shop.<id>.localhost:8888`. See [repository discovery](docs/dev-config.md#repository-discovery) and [service addresses](docs/dev-config.md#finding-running-services).
 
 ## Run from the Bothy checkout
 

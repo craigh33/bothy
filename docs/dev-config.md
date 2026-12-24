@@ -12,11 +12,23 @@ By default Bothy uses a running Apple Container installation on macOS or Kind wi
 
 `up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster, secrets and persistent volumes. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
 
+### Repository discovery
+
+`bothy discover` checks local paths without downloading anything. To fetch a missing checkout, add `repo: https://github.com/acme/api.git` to the project and run `bothy discover api --clone`. Bothy clones into `../api` by default. Set `context` to choose another visible sibling directory. An optional `ref` selects a branch or tag. Use HTTPS or `ssh://git@host/path` with credentials managed by Git. Existing paths are left alone. Review the repository and build files before running `bothy dev api`.
+
+### Finding running services
+
+Use `bothy list --json` for workspace IDs, paths and live deployment counts. Select a saved workspace with `-w NAME` or `-w ID` instead of `-f`. For example, `bothy ports -w shop --json` prints addresses keyed by service and port. Stopped and unreachable workspaces have no readiness counts.
+
+For a stable HTTP address, set `httpPort` to a forwarded TCP service port, run `bothy up` and leave `bothy proxy` running in another terminal. It listens on `127.0.0.1:8888` by default. Use `--port` to change it. For service `api` in workspace `shop`, visit `http://api.shop.localhost:8888`. When two copies are running, use `http://api.shop.<id>.localhost:8888` for each. For clients without wildcard localhost resolution, use `curl --resolve api.shop.localhost:8888:127.0.0.1 http://api.shop.localhost:8888/`.
+
 ### Compose import
 
 Run `bothy init --compose path/to/compose.yaml` from the directory where you want `bothy.yaml`. The importer accepts literal images, local builds with an optional Dockerfile, short TCP port mappings, list-form entrypoints and commands, and string environment mappings. Review any environment values before committing. Bothy never reads your Compose `.env` file. It stops on unsupported settings such as interpolation, volumes, networks and `depends_on` before writing the config.
 
 ### Custom add-ons
+
+For disposable services use `addons: [redis, nats, mailpit]`. Applications connect to `redis:6379`, `nats:4222` and `mailpit:1025` (SMTP). Run `bothy ports` for the Redis, NATS and Mailpit web addresses. These presets have no persistent storage. Use `valkey` for a persistent cache.
 
 For a shared local service, add a published image alongside the built-in add-ons. Bothy waits for each add-on before running jobs and starting the application.
 

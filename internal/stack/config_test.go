@@ -13,7 +13,7 @@ func TestResolve(t *testing.T) {
 		"bothy.yaml": `name: shop
 projects:
   api: {image: ghcr.io/example/api, context: ../src, port: 80}
-  worker: {image: busybox}
+  worker: {image: busybox, repo: https://example.org/worker.git, ref: main}
   other: {image: redis, deploy: false}
 profiles: {quick: [api], full: ["*"]}
 addons:
@@ -21,7 +21,7 @@ addons:
   mail: {file: mail.yaml}
 secrets: {one: secret.env}
 `,
-		"bothy.local.yaml": "projects: {api: {port: 9090}}",
+		"bothy.local.yaml": "projects: {api: {port: 9090, httpPort: 9090}}",
 		"mail.yaml":        "image: axllent/mailpit:v1.27.0\nports: [{port: 8025, localPort: 8025}]",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(contents), 0600); err != nil {
@@ -59,7 +59,7 @@ secrets: {one: secret.env}
 			if *api.Build != tc.local || *c.Projects["worker"].Deploy != tc.worker || *c.Projects["other"].Deploy != tc.other {
 				t.Fatal(c.Projects)
 			}
-			if api.Context != filepath.Join(dir, "../src") || api.Ports[0].Local != 9090 || api.Image == "" {
+			if api.Context != filepath.Join(dir, "../src") || api.HTTPPort != 9090 || c.Projects["worker"].Context != filepath.Join(dir, "../worker") || api.Ports[0].Local != 9090 || api.Image == "" {
 				t.Fatal(api)
 			}
 			if c.Secrets["one"] != filepath.Join(dir, "secret.env") || !reflect.DeepEqual(c.Databases, []string{"orders"}) || c.Addons["mail"].Ports[0].Port != 8025 {
@@ -73,6 +73,11 @@ func TestReadInvalid(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "bothy.yaml")
 	for _, spec := range []string{
 		"projects: {api: null}",
+		"projects: {api: {ref: missing}}",
+		"projects: {api: {image: a, httpPort: 80}}",
+		"projects: {api: {image: a, port: 8080, httpPort: 80}}",
+		"projects: {api: {image: a, ports: [{port: 80}], httpPort: 80}}",
+		"projects: {api: {image: a, ports: [{port: 80, localPort: 8080, protocol: UDP}], httpPort: 80}}",
 		"projects: {api: {build: 1}}",
 		"projects: {api: {bogus: true}}",
 		"projects: {api: {image: test}}\njobs: {api: {image: test}}",
@@ -88,6 +93,32 @@ func TestReadInvalid(t *testing.T) {
 		c, err := Read(file, false)
 		if err == nil && c.Resolve(Options{File: file}) == nil {
 			t.Errorf("accepted %s", spec)
+		}
+	}
+}
+
+func TestResolvePresets(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	for _, spec := range []string{"[redis, nats, mailpit]", "{redis: {ports: []}, nats: {image: my-nats}, mailpit: {}}"} {
+		if err := os.WriteFile(file, []byte("projects: {web: {image: web}}\naddons: "+spec), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Read(file, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = c.Resolve(Options{File: file}); err != nil {
+			t.Fatal(err)
+		}
+		if c.Addons["mailpit"].Ports[1].Local != 8025 || c.Addons["mailpit"].Ports[0].Local != 0 {
+			t.Fatal(c.Addons)
+		}
+		if spec[0] == '[' {
+			if c.Addons["redis"].Ports[0].Port != 6379 || c.Addons["nats"].Ports[0].Port != 4222 {
+				t.Fatal(c.Addons)
+			}
+		} else if len(c.Addons["redis"].Ports) != 0 || c.Addons["nats"].Image != "my-nats" || c.Addons["nats"].Ports != nil {
+			t.Fatal(c.Addons)
 		}
 	}
 }

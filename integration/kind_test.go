@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -65,7 +66,27 @@ func TestKind(t *testing.T) {
 	if addresses[0] == addresses[1] {
 		t.Fatal("workspace ports collided")
 	}
-	run(dirs[0], binary, "down")
+	var list []struct {
+		ID, Path, Phase string
+		Ready, Total    int
+	}
+	if err := json.Unmarshal([]byte(run(root, binary, "list", "--json")), &list); err != nil || len(list) != len(dirs) {
+		t.Fatalf("workspaces: %+v, %v", list, err)
+	}
+	ids := map[string]string{}
+	for _, row := range list {
+		if row.ID == "" || row.Phase != "running" || row.Ready != 1 || row.Total != 1 {
+			t.Fatalf("unexpected readiness: %+v", row)
+		}
+		ids[filepath.Dir(row.Path)] = row.ID
+	}
+	for i, dir := range dirs {
+		var ports map[string]string
+		if err := json.Unmarshal([]byte(run(root, binary, "ports", "-w", ids[dir], "--json")), &ports); err != nil || ports["web:80"] != addresses[i] {
+			t.Fatalf("ports for %s: %v, %v", dir, ports, err)
+		}
+	}
+	run(root, binary, "down", "-w", ids[dirs[0]])
 	check(addresses[1])
 	run(dirs[1], binary, "down")
 	t.Setenv("KUBECONFIG", filepath.Join(root, ".bothy/kind-bothy-local.kubeconfig"))
