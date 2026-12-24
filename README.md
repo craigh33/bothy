@@ -16,6 +16,10 @@
 
 # Bothy
 
+> He saw a bothy of wicker woof<br>With bracken and heather for its roof, …
+
+— John Campbell Shairp, [*Glen Desseray*](https://upload.wikimedia.org/wikipedia/commons/b/be/Glen_Desseray_and_other_poems%2C_lyrical_and_elegaic_%28IA_glendesserayothe00shai%29.pdf#page=73), Canto III (Macmillan, 1888), p. 41
+
 In the Scottish hills, a bothy is a simple shelter where walkers can get out of the rain and spend the night. We chose the name because Bothy brings your code and the services it depends on under one roof.
 
 Run a collection of containers in a local Kubernetes cluster. Use published images for the services you depend on and build the one you’re changing from its Dockerfile. Skaffold watches local source, rebuilds the image and forwards the ports you choose.
