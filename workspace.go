@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ type binding struct {
 	PID       int `json:"pid,omitempty"`
 }
 type state struct {
+	HTTP      map[string]int     `json:"http,omitempty"`
 	Name      string             `json:"name"`
 	Path      string             `json:"path"`
 	Namespace string             `json:"namespace"`
@@ -204,6 +206,7 @@ func (w *workspace) operate(action string, args []string) error {
 		if err := stack.Run(w.Kube("delete", "deployment,daemonset,job,service", "-l", "bothy.dev/workspace="+w.Owner, "--ignore-not-found", "--wait=true")); err != nil {
 			return err
 		}
+		w.state.HTTP = nil
 		w.state.Phase = "stopped"
 		w.state.Ports = nil
 		if err := stack.Save(w.path, w.state); err != nil {
@@ -237,7 +240,7 @@ func (w *workspace) operate(action string, args []string) error {
 	return nil
 }
 
-func (w *workspace) check() error {
+func (w *workspace) check(diagnostics bool) error {
 	tools := []string{"kubectl", "kustomize", "skaffold"}
 	probe := exec.Command("docker", "info")
 	if w.Backend == "kind" {
@@ -282,6 +285,36 @@ func (w *workspace) check() error {
 		return err
 	}
 	fmt.Printf("Runtime: %s  Cluster: %s  Namespace: %s  Free: %.1f GiB\n", w.Backend, w.Cluster, w.Namespace, float64(stat.Bavail)*float64(stat.Bsize)/(1<<30))
+	if diagnostics {
+		fmt.Printf("Host: %s/%s", runtime.GOOS, runtime.GOARCH)
+		var memory uint64
+		switch runtime.GOOS {
+		case "darwin":
+			if value, err := exec.Command("sysctl", "-n", "hw.memsize").Output(); err == nil {
+				memory, _ = strconv.ParseUint(strings.TrimSpace(string(value)), 10, 64)
+			}
+		case "linux":
+			if info, err := os.ReadFile("/proc/meminfo"); err == nil {
+				if n, _ := fmt.Sscanf(string(info), "MemTotal: %d kB", &memory); n == 1 {
+					memory *= 1024
+				}
+			}
+		}
+		if memory > 0 {
+			fmt.Printf("  RAM: %.1f GiB", float64(memory)/(1<<30))
+		}
+		fmt.Println()
+		for _, preload := range w.Plan.Preload {
+			if preload.Platform != "linux/"+runtime.GOARCH {
+				fmt.Printf("Check support for %s on this host before launching %s.\n", preload.Platform, preload.Image["newName"])
+			}
+		}
+		for _, key := range slices.Sorted(maps.Keys(w.ports)) {
+			if b := w.ports[key]; b.Requested != b.Local {
+				fmt.Printf("%s prefers %d, using host port %d.\n", key, b.Requested, b.Local)
+			}
+		}
+	}
 	builds := strings.Join(w.Plan.Build, ", ")
 	if builds == "" {
 		builds = "published images only"
@@ -337,7 +370,7 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 	if action == "render" {
 		return w.Skaffold("render")
 	}
-	if err = w.check(); err != nil || !live {
+	if err = w.check(!live); err != nil || !live {
 		return err
 	}
 	w.stop(w.state.Ports)
@@ -367,6 +400,12 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 			if err = stack.Run(w.Kube("delete", "deployment,service", "-l", "bothy.dev/workspace="+w.Owner+",bothy.dev/project="+n)); err != nil {
 				return err
 			}
+		}
+	}
+	w.state.HTTP = map[string]int{}
+	for name, p := range c.Projects {
+		if *p.Deploy && p.HTTPPort != 0 {
+			w.state.HTTP[name] = p.HTTPPort
 		}
 	}
 	w.state.Selected = selected

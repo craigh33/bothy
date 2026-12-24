@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,11 +36,12 @@ func main() {
 const usage = `Usage: bothy COMMAND [options]
 
   init                 Create bothy.yaml from Dockerfiles, Compose or an image
-  discover             Find sibling checkouts
+  discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
   doctor | render      Check dependencies or print manifests
   up | dev [SERVICE…]  Start a workspace or watch local services
   use MODE SERVICE…    Save local, published or default sources
-  list                 List known workspaces
+  list                 Show workspace IDs, service readiness and configuration paths
+  proxy                Serve opted-in HTTP projects on *.localhost
   ui | status | ports  Inspect a workspace
   logs | shell | restart SERVICE
   db connect | snapshot | restore [DATABASE]
@@ -72,13 +72,22 @@ func run(args []string) error {
 	var opt stack.Options
 	var image, composeFile, backend, cluster, input, output string
 	var port int
-	var replace bool
+	var replace, clone, asJSON bool
+	var selector string
 	flags := pflag.NewFlagSet("bothy "+action, pflag.ContinueOnError)
 	flags.Usage = func() { fmt.Println("Usage: bothy " + action + " [options]"); flags.PrintDefaults() }
-	if action != "init" && action != "list" {
+	if action != "init" && action != "list" && action != "proxy" {
 		flags.StringVarP(&opt.File, "file", "f", "", "path to bothy.yaml")
+		flags.StringVarP(&selector, "workspace", "w", "", "workspace name or ID from bothy list")
+	}
+	if action == "list" || action == "ports" {
+		flags.BoolVar(&asJSON, "json", false, "machine-readable output")
 	}
 	switch action {
+	case "proxy":
+		flags.IntVar(&port, "port", 8888, "loopback HTTP port")
+	case "discover":
+		flags.BoolVar(&clone, "clone", false, "clone missing sibling repos from trusted configuration")
 	case "init":
 		flags.StringVar(&image, "image", "", "published image")
 		flags.StringVar(&composeFile, "compose", "", "import a Compose file")
@@ -92,7 +101,7 @@ func run(args []string) error {
 		flags.StringVar(&input, "input", "", "snapshot to restore")
 		flags.StringVar(&output, "output", "", "new snapshot path")
 		flags.BoolVar(&replace, "replace", false, "replace archived objects in the local database")
-	case "status", "ui", "list", "logs", "shell", "restart", "ports", "use", "discover", "down":
+	case "status", "ui", "list", "logs", "shell", "restart", "ports", "use", "down":
 	default:
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}
@@ -108,7 +117,7 @@ func run(args []string) error {
 		if len(args) != 1 || !stack.Name.MatchString(args[0]) {
 			return fmt.Errorf("usage: bothy %s SERVICE", action)
 		}
-	case "dev":
+	case "dev", "discover":
 		opt.Services = args
 	case "use":
 		if len(args) < 2 || !slices.Contains([]string{"published", "local", "default"}, args[0]) {
@@ -148,17 +157,24 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if action == "list" {
+	if action == "proxy" {
+		return serveProxy(home, port)
+	}
+	if action == "list" || selector != "" {
+		if selector != "" && opt.File != "" {
+			return errors.New("choose --workspace or --file")
+		}
 		states, err := workspaces(home)
 		if err != nil {
 			return err
 		}
-		for _, s := range states {
-			if s.Namespace != "" {
-				fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\n", s.Name, s.Runtime, s.Cluster, s.Namespace, s.Phase, s.Path)
-			}
+		if action == "list" {
+			return listWorkspaces(home, states, asJSON)
 		}
-		return nil
+		opt.File, err = selectWorkspace(states, selector)
+		if err != nil {
+			return err
+		}
 	}
 	if opt.File == "" {
 		dir, err := os.Getwd()
@@ -212,26 +228,7 @@ func run(args []string) error {
 			return err
 		}
 		if action == "discover" {
-			for _, name := range slices.Sorted(maps.Keys(c.Projects)) {
-				p := c.Projects[name]
-				dir := p.Context
-				if dir == "" && p.Image != "" {
-					dir = "../" + name
-				}
-				if !filepath.IsAbs(dir) {
-					dir = filepath.Join(filepath.Dir(w.file), dir)
-				}
-				file := p.Dockerfile
-				if file == "" {
-					file = "Dockerfile"
-				}
-				status := "missing"
-				if info, err := os.Stat(filepath.Join(dir, file)); err == nil && info.Mode().IsRegular() {
-					status = "found"
-				}
-				fmt.Printf("%-22s %-9s %s\n", name, status, dir)
-			}
-			return nil
+			return discover(w.file, c.Projects, opt.Services, clone)
 		}
 		if w.state.Sources == nil {
 			w.state.Sources = map[string]string{}
@@ -290,6 +287,13 @@ func run(args []string) error {
 	}
 	if w.state.Namespace != w.Namespace {
 		return errors.New("start this workspace with bothy up first")
+	}
+	if action == "ports" && asJSON {
+		ports := map[string]string{}
+		for key, b := range w.state.Ports {
+			ports[key] = fmt.Sprintf("127.0.0.1:%d", b.Local)
+		}
+		return json.NewEncoder(os.Stdout).Encode(ports)
 	}
 	if err = w.Bind(); err != nil {
 		return err

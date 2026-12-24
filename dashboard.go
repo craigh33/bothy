@@ -102,7 +102,7 @@ func (w *workspace) dashboard() error {
 		if len(d.Items) == 0 {
 			view.WriteString(" No deployments. Start with bothy up.")
 		}
-		fmt.Fprintf(&view, "\033[%d;1H %s\r\n ↑↓ select   l logs   s shell   r restart   b local   p published   q quit", max(1, height-1), message)
+		fmt.Fprintf(&view, "\033[%d;1H %s\r\n ↑↓ select   l logs   s shell   r restart   d psql   b local   p published   q quit", max(1, height-1), message)
 		if height < 8 || width < 48 {
 			fmt.Print("\033[H\033[2JEnlarge terminal or press q")
 		} else {
@@ -126,12 +126,16 @@ func (w *workspace) dashboard() error {
 			index--
 		case 'j', 'B':
 			index++
-		case 'l', 's', 'r', 'b', 'p':
+		case 'l', 's', 'r', 'b', 'p', 'd':
 			if len(d.Items) == 0 {
 				continue
 			}
 			name := d.Items[index].Metadata.Name
-			args := map[byte][]string{'l': {"logs"}, 's': {"shell"}, 'r': {"restart"}, 'b': {"use", "local"}, 'p': {"use", "published"}}[key[0]]
+			args := map[byte][]string{'d': {"db", "connect"}, 'l': {"logs"}, 's': {"shell"}, 'r': {"restart"}, 'b': {"use", "local"}, 'p': {"use", "published"}}[key[0]]
+			if key[0] == 'd' && name != "postgres" {
+				message = "Select postgres first."
+				continue
+			}
 			if args[0] == "use" && !slices.Contains(w.state.Projects, name) {
 				message = "Select an application first."
 				continue

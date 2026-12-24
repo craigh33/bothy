@@ -18,6 +18,12 @@ var Name = regexp.MustCompile("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$")
 var Slug = regexp.MustCompile("^[a-z]([-a-z0-9]{0,38}[a-z0-9])?$")
 var builtins = []string{"inotify", "sealed-secrets", "secrets", "postgres", "databases", "valkey", "unleash", "ministack", "aws-services", "lgtm"}
 
+var presets = map[string]Addon{
+	"mailpit": {Image: "axllent/mailpit:v1.27.0", Ports: []Port{{Port: 1025}, {Port: 8025, Local: 8025}}},
+	"nats":    {Image: "nats:2.11-alpine", Ports: []Port{{Port: 4222, Local: 4222}}},
+	"redis":   {Image: "redis:7.4-alpine", Ports: []Port{{Port: 6379, Local: 6379}}},
+}
+
 type object = map[string]any
 type Port struct {
 	Port     int
@@ -26,6 +32,8 @@ type Port struct {
 }
 type Project struct {
 	Deploy, Build                                      *bool
+	Repo, Ref                                          string
+	HTTPPort                                           int `yaml:"httpPort"`
 	Image, Tag, Context, Dockerfile, Overlay, Platform string
 	CGOMain                                            string              `yaml:"cgoMain"`
 	BuildArgs                                          map[string]string   `yaml:"buildArgs"`
@@ -124,7 +132,7 @@ func Read(file string, checkout bool) (Config, error) {
 		if key == "addons" && val.Kind == yaml.SequenceNode {
 			empty := map[string]object{}
 			for _, n := range val.Content {
-				if !slices.Contains(builtins, n.Value) {
+				if _, preset := presets[n.Value]; !slices.Contains(builtins, n.Value) && (!preset || checkout) {
 					return cfg, fmt.Errorf("unknown add-on %q", n.Value)
 				}
 				empty[n.Value] = object{}
@@ -156,6 +164,12 @@ func Read(file string, checkout bool) (Config, error) {
 		for n, p := range projects {
 			if !Name.MatchString(n) || p == nil {
 				return cfg, fmt.Errorf("invalid project or job %q", n)
+			}
+			if p.Repo != "" && (checkout || cfg.Jobs[n] != nil) {
+				return cfg, fmt.Errorf("%s: repo is only supported for CLI projects", n)
+			}
+			if p.Ref != "" && p.Repo == "" {
+				return cfg, fmt.Errorf("%s: ref requires repo", n)
 			}
 			if cfg.Jobs[n] != nil && cfg.Projects[n] != nil {
 				return cfg, fmt.Errorf("duplicate job and project %s", n)
@@ -219,6 +233,12 @@ func (c *Config) Resolve(o Options) error {
 				return err
 			}
 		}
+		if defaults, ok := presets[name]; ok && addon.Image == "" && !o.Checkout {
+			addon.Image = defaults.Image
+			if addon.Ports == nil {
+				addon.Ports = slices.Clone(defaults.Ports)
+			}
+		}
 		if !builtin && (o.Checkout || c.Projects[name] != nil || c.Jobs[name] != nil || addon.Image == "" || addon.File != "" || addon.Overlay != "" || addon.Patches != nil || addon.Images != nil || addon.Databases != nil) {
 			return fmt.Errorf("invalid or conflicting add-on %s", name)
 		}
@@ -276,7 +296,7 @@ func (c *Config) Resolve(o Options) error {
 		p.Build, p.Deploy = &build, &deploy
 		if p.Context == "" {
 			p.Context = "."
-			if !o.Checkout && build && p.Image != "" {
+			if !o.Checkout && !job && (p.Repo != "" || build && p.Image != "") {
 				p.Context = "../" + n
 			}
 		}
@@ -295,6 +315,11 @@ func (c *Config) Resolve(o Options) error {
 				local = 8080
 			}
 			p.Ports = []Port{{Port: *p.Port, Local: local}}
+		}
+		if p.HTTPPort != 0 && (job || !slices.ContainsFunc(p.Ports, func(port Port) bool {
+			return port.Port == p.HTTPPort && port.Local > 0 && (port.Protocol == "" || port.Protocol == "TCP")
+		})) {
+			return fmt.Errorf("%s: httpPort must match a forwarded TCP service port", n)
 		}
 	}
 	return nil
