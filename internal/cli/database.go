@@ -1,0 +1,166 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/postgres"
+	"github.com/craigh33/bothy/internal/workspace"
+)
+
+type databaseCommand struct {
+	service                   string
+	name, from, input, output string
+	replace, asJSON           bool
+}
+
+func (c databaseCommand) run(w *workspace.Workspace, args []string) error {
+	op, db := args[0], "postgres"
+	switch c.service {
+	case "":
+		c.service = "postgres"
+	case "postgres":
+	case "postgis":
+		db = "app"
+	case "mysql":
+		if op != "connect" {
+			return errors.New("mysql supports db connect only")
+		}
+		db = "app"
+	default:
+		return errors.New("choose postgres, postgis or mysql")
+	}
+	if len(args) == 2 {
+		db = args[1]
+	}
+	if !postgres.DatabaseName.MatchString(db) {
+		return errors.New("expected a local database name")
+	}
+	if c.name != "" && !config.Slug.MatchString(c.name) {
+		return errors.New("choose a lowercase snapshot name up to 40 characters using letters, digits and hyphens")
+	}
+	if c.name != "" && (op != "snapshot" && op != "restore" || c.input != "" || c.output != "") {
+		return errors.New("use --name instead of a file path for snapshot or restore")
+	}
+	if (c.input != "" && op != "seed" && op != "restore") ||
+		(c.output != "" && op != "snapshot") || (c.replace && op != "restore") ||
+		(c.asJSON && op != "snapshots") {
+		return fmt.Errorf("unexpected flags for db %s", op)
+	}
+	root := w.DataDir
+	if c.from != "" {
+		if op != "restore" || c.name == "" {
+			return errors.New("--from requires restore with --name")
+		}
+		states, err := workspace.List(w.Home)
+		if err != nil {
+			return err
+		}
+		source, err := workspace.Select(states, c.from)
+		if err != nil {
+			return err
+		}
+		if !regexp.MustCompile("^bothy-[a-f0-9]{12}$").MatchString(source.Namespace) {
+			return errors.New("invalid source namespace")
+		}
+		root = filepath.Join(w.Home, "stacks", strings.TrimPrefix(source.Namespace, "bothy-"))
+	}
+	dir := filepath.Join(root, "snapshots", db)
+	if c.service == "postgis" {
+		dir = filepath.Join(root, "postgis-snapshots", db)
+	}
+	switch op {
+	case "snapshots":
+		entries, err := os.ReadDir(dir)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		type snapshot struct {
+			Name     string    `json:"name"`
+			Size     int64     `json:"bytes"`
+			Modified time.Time `json:"modified"`
+		}
+		rows := []snapshot{}
+		for _, file := range entries {
+			name, ok := strings.CutSuffix(file.Name(), ".pgc")
+			if !ok || !config.Slug.MatchString(name) || !file.Type().IsRegular() {
+				continue
+			}
+			info, err := file.Info()
+			if err != nil {
+				return err
+			}
+			rows = append(rows, snapshot{name, info.Size(), info.ModTime().UTC()})
+		}
+		if c.asJSON {
+			return json.NewEncoder(os.Stdout).Encode(rows)
+		}
+		if len(rows) == 0 {
+			fmt.Println("No snapshots saved for", db)
+		}
+		for _, row := range rows {
+			fmt.Printf("%-40s %9d bytes  %s\n", row.Name, row.Size, row.Modified.Format(time.RFC3339))
+		}
+		return nil
+	case "snapshot":
+		if c.output != "" {
+			return postgres.Run(&w.Target, c.service, op, db, "", c.output, false)
+		}
+		if c.name == "" {
+			c.name = time.Now().UTC().Format("snapshot-20060102-150405")
+		}
+		target := filepath.Join(dir, c.name+".pgc")
+		if _, err := os.Lstat(target); err == nil {
+			return fmt.Errorf("snapshot %s already exists", c.name)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+		tmp, err := os.MkdirTemp(dir, ".pending-")
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := os.RemoveAll(tmp); err != nil {
+				fmt.Fprintln(os.Stderr, "bothy cleanup:", err)
+			}
+		}()
+		file := filepath.Join(tmp, "dump")
+		if err = postgres.Run(&w.Target, c.service, op, db, "", file, false); err != nil {
+			return err
+		}
+		// Publish complete dumps without replacing a concurrent snapshot.
+		if err = os.Link(file, target); err != nil {
+			return err
+		}
+		fmt.Println("Saved snapshot", c.name)
+		return nil
+	case "restore":
+		if c.name != "" {
+			c.input = filepath.Join(dir, c.name+".pgc")
+		}
+		if !c.replace || c.input == "" {
+			return errors.New("restore requires --replace and either --name or --input")
+		}
+		return postgres.Run(&w.Target, c.service, op, db, c.input, "", true)
+	case "seed":
+		if c.input == "" {
+			return errors.New("seed requires --input FILE.sql")
+		}
+		if err := w.Verify(); err != nil {
+			return err
+		}
+		return postgres.Run(&w.Target, c.service, op, db, "", c.input, false)
+	default:
+		return postgres.Run(&w.Target, c.service, op, db, "", "", false)
+	}
+}

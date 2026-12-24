@@ -75,8 +75,8 @@ jobs:
           sudo install /tmp/linux-amd64/helm /usr/local/bin/helm
       - name: Test Go packages and render examples
         run: |
-          go vet ./...
-          GOBIN="$RUNNER_TEMP" go install .
+          go vet -tags integration ./...
+          go build -o "$RUNNER_TEMP/bothy" ./cmd
           "$RUNNER_TEMP/bothy" version
           make test
           make render
@@ -85,7 +85,7 @@ jobs:
       - name: Exercise workspaces, Docker builds, jobs and libvips on Kind
         env:
           BOTHY_HOME: ${{ runner.temp }}/bothy-state
-        run: go test -v -tags integration -timeout 18m ./integration
+        run: go test -v -tags integration -timeout 18m ./tests/integration
       - if: always()
         run: make delete-cluster
 
@@ -106,7 +106,7 @@ jobs:
       - name: Record or promote the tested source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go run ./internal/release tag
+        run: go run ./cmd/release tag
 
   release-please:
     needs: [kind, codeql]
@@ -131,7 +131,7 @@ jobs:
         id: package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go run ./internal/release prepare
+        run: go run ./cmd/release prepare
       - uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
@@ -142,4 +142,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.package.outputs.tag }}
-        run: go run ./internal/release attach
+        run: go run ./cmd/release attach

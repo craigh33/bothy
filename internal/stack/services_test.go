@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/config"
 )
 
 func TestConfigureServices(t *testing.T) {
@@ -34,14 +37,16 @@ func TestConfigureServices(t *testing.T) {
 			if err := os.WriteFile(file, []byte("projects: {web: {image: nginx}}\naddons: "+tc.spec), 0600); err != nil {
 				t.Fatal(err)
 			}
-			c, err := Read(file, false)
+			c, err := config.Read(file, false)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = c.Resolve(Options{File: file}); err != nil {
+			if err = c.Resolve(config.Options{File: file}); err != nil {
 				t.Fatal(err)
 			}
-			s := Stack{Root: root, Out: filepath.Join(dir, tc.name), Namespace: "bothy-test", Owner: "test"}
+			s := Stack{
+				Target: cluster.Target{Root: root, Out: filepath.Join(dir, tc.name), Namespace: "bothy-test", Owner: "test"},
+			}
 			if err = s.Configure(c, false, func(name string, port, local int) (int, error) {
 				if name == "kafka" {
 					return 19092, nil
@@ -64,10 +69,12 @@ func TestConfigureServices(t *testing.T) {
 				if strings.Contains(text, "MYSQL_PWD") || strings.Contains(text, "kind: Secret") {
 					t.Error("unexpected credentials in workload")
 				}
-				if tc.name == "ports" && name == "kafka" && (strings.Contains(text, "HOST://") || strings.Contains(text, "containerPort: 29092")) {
+				if tc.name == "ports" && name == "kafka" &&
+					(strings.Contains(text, "HOST://") || strings.Contains(text, "containerPort: 29092")) {
 					t.Error("host listener enabled without a forward")
 				}
-				if tc.name == "custom" && (slices.Contains(s.Plan.Presets, name) || strings.Contains(text, "secretKeyRef") || strings.Contains(text, "PersistentVolumeClaim")) {
+				if tc.name == "custom" &&
+					(slices.Contains(s.Plan.Presets, name) || strings.Contains(text, "secretKeyRef") || strings.Contains(text, "PersistentVolumeClaim")) {
 					t.Error("custom service acquired managed resources")
 				}
 			}
@@ -95,11 +102,11 @@ addons:
 `), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Read(file, false)
+	c, err := config.Read(file, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = c.Resolve(Options{File: file}); err != nil {
+	if err = c.Resolve(config.Options{File: file}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"api", "web", "seed", "frontend", "worker"} {
@@ -126,7 +133,11 @@ addons:
 		}
 		switch name {
 		case "api":
-			if len(env) != 8 || values["MYSQL_HOST"] != "mysql" || values["MYSQL_PORT"] != "3306" || values["MYSQL_PASSWORD"] != "bothy-mysql/MYSQL_PASSWORD" || values["KAFKA_BOOTSTRAP_SERVERS"] != "kafka:9092" || values["MODE"] != "local" || env[6].(object)["name"] != "DB_HOST" {
+			if len(env) != 8 || values["MYSQL_HOST"] != "mysql" || values["MYSQL_PORT"] != "3306" ||
+				values["MYSQL_PASSWORD"] != "bothy-mysql/MYSQL_PASSWORD" ||
+				values["KAFKA_BOOTSTRAP_SERVERS"] != "kafka:9092" ||
+				values["MODE"] != "local" ||
+				env[6].(object)["name"] != "DB_HOST" {
 				t.Fatal(env)
 			}
 		case "seed":
@@ -138,7 +149,9 @@ addons:
 			if name == "worker" {
 				service = "queue"
 			}
-			if len(env) != 3 || values["OTEL_SERVICE_NAME"] != service || values["OTEL_EXPORTER_OTLP_ENDPOINT"] != "http://lgtm:4318" || values["OTEL_EXPORTER_OTLP_PROTOCOL"] != "http/protobuf" {
+			if len(env) != 3 || values["OTEL_SERVICE_NAME"] != service ||
+				values["OTEL_EXPORTER_OTLP_ENDPOINT"] != "http://lgtm:4318" ||
+				values["OTEL_EXPORTER_OTLP_PROTOCOL"] != "http/protobuf" {
 				t.Fatal(env)
 			}
 		case "web":

@@ -36,7 +36,7 @@ Open the address Bothy prints. Run `bothy ui` to [inspect logs, events and metri
 - [Add databases and brokers](docs/dev-config.md#managed-services) or [import a Compose file](docs/dev-config.md#compose-import).
 - [Run a second environment](docs/dev-config.md#named-environments) with its own database and ports.
 
-[Configuration reference](docs/dev-config.md) · [Checkout examples](docs/checkout.md) · [Releases](https://github.com/craigh33/bothy/releases)
+[Configuration reference](docs/dev-config.md) · [Checkout examples](docs/checkout.md) · [Development](docs/development.md) · [Releases](https://github.com/craigh33/bothy/releases)
 
 ## Why Bothy?
 

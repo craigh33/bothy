@@ -14,14 +14,17 @@ On Apple silicon with macOS 26+ and Apple Container 1.7.1+, run `container syste
 
 ## Install with Go
 
-Install Go 1.23+, kubectl, Kustomize and Skaffold 2.25. For Docker, install Kind too.
+Install Go 1.23+, kubectl, Kustomize and Skaffold 2.25. For Docker, install Kind too. Build from the repository root to install the CLI as `bothy`.
 
 ```sh
-go install github.com/craigh33/bothy@latest
+git clone https://github.com/craigh33/bothy.git
+cd bothy
+make install-cli
 export PATH="$(go env GOPATH)/bin:$PATH"
+bothy version
 ```
 
-For the development build, use `go install github.com/craigh33/bothy@main` or `brew install --HEAD craigh33/bothy/bothy` after adding the tap.
+If you set `GOBIN`, add that directory to `PATH` instead. To build without installing, run `go build -o ./bothy ./cmd`. For Homebrew’s development build, use `brew install --HEAD craigh33/bothy/bothy` after adding the tap.
 
 ## Run the welcome API
 
