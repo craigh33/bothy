@@ -1,6 +1,6 @@
 # Project settings
 
-Use this reference for `bothy.yaml` in your application repository. For a first run, follow the [working example](getting-started.md#run-the-welcome-api). The [Make targets](checkout.md) in Bothy’s own checkout read `dev.yaml` and have different defaults.
+Use this reference for `bothy.yaml` in your application repository. For a first run, follow the [working example](getting-started.md#run-the-welcome-api). The [Make targets](checkout.md) in Bothy’s own checkout read `configs/dev.yaml` and have different defaults.
 
 ## Files and overrides
 

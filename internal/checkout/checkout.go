@@ -75,17 +75,31 @@ func Run(args []string) error {
 		s.DiskUsage()
 		return nil
 	}
+	const defaultConfig = "configs/dev.yaml"
 	file := os.Getenv("DEV_CONFIG")
-	if file == "" {
-		file = "dev.yaml"
-	}
-	if _, err = os.Stat(file); file == "dev.yaml" && errors.Is(err, os.ErrNotExist) {
-		b, err := os.ReadFile("dev.yaml.example")
-		if err != nil {
-			return err
-		}
-		if err = os.WriteFile(file, b, 0600); err != nil {
-			return err
+	if file == "" || file == defaultConfig {
+		_, currentErr := os.Lstat(defaultConfig)
+		_, legacyErr := os.Lstat("dev.yaml")
+		switch {
+		case !errors.Is(currentErr, os.ErrNotExist):
+			file = defaultConfig
+		case file == "" && !errors.Is(legacyErr, os.ErrNotExist):
+			// Use existing settings until the developer moves them to configs/.
+			file = "dev.yaml"
+		default:
+			file = defaultConfig
+			data, err := os.ReadFile(file + ".example")
+			if err != nil {
+				return err
+			}
+			f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if err != nil {
+				return err
+			}
+			_, err = f.Write(data)
+			if err = errors.Join(err, f.Close()); err != nil {
+				return err
+			}
 		}
 	}
 	c, err := config.Read(file, true)

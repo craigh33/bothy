@@ -143,7 +143,7 @@ Send SMTP to `mail:1025` from your applications. Open the forwarded Mailpit port
 
 ## Projects and jobs
 
-See the [complete field reference](projects.md#project-fields), [jobs](projects.md#jobs) and [custom manifests](manifests.md). For `dev.yaml` defaults, use the [checkout guide](checkout.md).
+See the [complete field reference](projects.md#project-fields), [jobs](projects.md#jobs) and [custom manifests](manifests.md). For `configs/dev.yaml` defaults, use the [checkout guide](checkout.md).
 
 ## Infrastructure
 

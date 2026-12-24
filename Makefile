@@ -1,5 +1,4 @@
 GOBIN ?= $(or $(shell go env GOBIN),$(shell go env GOPATH)/bin)
-DEV_CONFIG ?= dev.yaml
 K8S_NAMESPACE ?= bothy
 export DEV_CONFIG K8S_NAMESPACE
 
@@ -9,7 +8,7 @@ help:
 	@echo 'make install, install-cli, setup, render, dev, run, build, disk-usage or delete-cluster'
 
 install:
-	brew bundle
+	brew bundle --file=configs/Brewfile
 	$(MAKE) install-cli
 
 install-cli:
