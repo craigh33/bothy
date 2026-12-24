@@ -198,7 +198,11 @@ func (s *Stack) Addon(name string) error {
 	if err := Run(s.Kube("apply", "-k", filepath.Join(s.Out, "addons", name))); err != nil {
 		return err
 	}
-	if err := Run(s.Kube("rollout", "status", "deployment/"+name, "--timeout=300s")); err != nil {
+	timeout := "--timeout=300s"
+	if name == "lgtm" {
+		timeout = "--timeout=900s"
+	}
+	if err := Run(s.Kube("rollout", "status", "deployment/"+name, timeout)); err != nil {
 		return err
 	}
 	if name == "lgtm" {

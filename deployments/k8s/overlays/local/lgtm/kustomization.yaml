@@ -15,6 +15,7 @@ configMapGenerator:
   - name: lgtm-dashboards
     files:
       - resources/dashboards/k6-load-tests.json
+      - resources/dashboards/services.json
   - name: alloy-config
     files:
       - resources/config.alloy

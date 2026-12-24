@@ -1,10 +1,7 @@
-# Grafana dashboard provider for the local otel-lgtm stack. Mounted into the
-# container's provisioning dir by docker-compose; loads every dashboard JSON in
-# the dashboards/ folder next to this file.
 apiVersion: 1
 
 providers:
-  - name: "Bothy load tests"
+  - name: "Bothy"
     type: file
     options:
       path: /var/lib/grafana/dashboards/bothy

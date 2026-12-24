@@ -1,0 +1,55 @@
+# Inspect a running service
+
+Start the [welcome API](getting-started.md#run-the-welcome-api) with `bothy up`. Run `bothy ui` in the same directory and select `api` with ↑ or ↓. The overview shows its pods, readiness and actual host address. In a second terminal, send a request using the port shown for `api:8080`.
+
+```sh
+curl -fsS -X POST http://127.0.0.1:8080/welcome
+```
+
+Press `l` to see `Sent welcome email`. Type `/welcome` and press Enter to keep matching lines. Esc clears the filter. The panel refreshes every three seconds. Space pauses automatic updates so you can scroll with PgUp and PgDn.
+
+## When a service fails
+
+| What you see | In the UI | From a terminal |
+| --- | --- | --- |
+| Pod stuck starting | `e` shows events for the service and its current pods. `E` shows warnings across the workspace. | `bothy events --warnings` |
+| Restart count rising | `v` shows the previous container’s logs. | `bothy logs api --previous` |
+| Requests failing | `l` shows recent logs. `L` follows the stream until Ctrl-C. | `bothy logs api` |
+| `PortOffline` | `1` shows the repair command. | `bothy ports --repair` |
+| Slow responses | `m` shows CPU and memory samples. | `bothy status --metrics` |
+
+Use `w` and Enter to switch projects or environments. Outside a project, `bothy ui` opens the workspace picker. Use `bothy ui -w welcome` to jump to a known workspace. Tab cycles through the five views. Press `?` for help or `q` to quit.
+
+Press `s` for a container shell if the image includes one. On a database add-on, `d` opens the database client. Press `r` then `y` to restart the selected deployment. For projects with both sources, `b` selects a local build and `p` selects the published image for the next launch.
+
+## Read CPU and memory
+
+Bothy requests node summaries from the local Kubernetes API only when you open Metrics or pass `--metrics`. This requires permission to read the node proxy. You can use it without Metrics Server or Grafana. Bothy matches the namespace and current pod IDs, then adds up usage across replicas. A dash means at least one sample is missing. Try again after startup.
+
+CPU is in millicores (1,000 equals one core). Memory is the working set in MiB. The two graphs scale independently and keep up to 60 samples per service while you view metrics in this workspace. For scripts, `bothy status --metrics --json` returns `usage.cpuMillicores` and `usage.workingSetBytes`. Missing samples omit `usage`.
+
+## Add Grafana to the welcome API
+
+In `examples/welcome/`, create `bothy.local.yaml` next to `bothy.yaml`. This [local override](projects.md#files-and-overrides) replaces the connection list, so keep Mailpit.
+
+```yaml
+projects:
+  api:
+    connect: [mailpit, lgtm]
+```
+
+Run `bothy up` again. The first image download can take several minutes. Repeat the POST above, run `bothy ui`, select `api` and press `g`. Open the displayed URL. It uses the host port assigned to `lgtm:3000` and filters **Bothy Services** to `api`. Allow a few seconds for the first logs to arrive. You can also find the dashboard through Grafana’s dashboard search.
+
+Alloy sends pod logs to Loki. The welcome API writes to stderr, so you should see the email log and a log rate. Its metric and trace panels stay empty until you instrument the application.
+
+For your own service, `connect: [lgtm]` starts the stack and supplies these settings to an OpenTelemetry SDK that supports environment configuration.
+
+| Variable | Value for the API |
+| --- | --- |
+| `OTEL_SERVICE_NAME` | `api` by default. Keep it aligned with the project name to see logs and telemetry under the same filter. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://lgtm:4318` inside the cluster |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` |
+
+Export metrics to see active series in Prometheus and spans to see traces in Tempo. For a process running on your laptop, use the address from `bothy ports` for `lgtm:4318` (HTTP) or `lgtm:4317` (gRPC). To collect workspace logs without changing application settings, add `addons: [lgtm]` at the top level instead.
+
+The telemetry store is temporary. Replacing the LGTM pod discards its data. To go back to the example, remove the local override and run `bothy down` followed by `bothy up`.

@@ -20,7 +20,7 @@ Use `bothy list --json` for workspace IDs, paths and live deployment counts. Sel
 
 For a stable HTTP address, set `httpPort` to a forwarded TCP service port, run `bothy up` and leave `bothy proxy` running in another terminal. It listens on `127.0.0.1:8888` by default. Use `--port` to change it. For service `api` in workspace `shop`, visit `http://api.shop.localhost:8888`. When two copies are running, use `http://api.shop.<id>.localhost:8888` for each. For clients without wildcard localhost resolution, use `curl --resolve api.shop.localhost:8888:127.0.0.1 http://api.shop.localhost:8888/`.
 
-`bothy status` shows each service's source, ready replicas, restarts, current status and host ports. Use `--json` in scripts or `--pods` for the Kubernetes listing. If a container keeps restarting, try `bothy events --warnings` and `bothy logs api --previous`. To print recent logs and exit, use `bothy logs api --tail 20 --follow=false`.
+`bothy status` shows each service's source, ready replicas, restarts, current status and host ports. Add [`--metrics` for CPU and memory](observability.md#read-cpu-and-memory). Use `--json` in scripts or `--pods` for the Kubernetes listing. If a container keeps restarting, try `bothy events --warnings` and `bothy logs api --previous`. To print recent logs and exit, use `bothy logs api --tail 20 --follow=false`.
 
 ### Named environments
 
@@ -77,7 +77,7 @@ The API can reach `postgres:5432` even with host forwarding disabled. The web se
 | `rabbitmq` | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` |
 | `redis`, `valkey`, `mailpit` | `REDIS_HOST` and `REDIS_PORT`, `VALKEY_HOST` and `VALKEY_PORT`, or `SMTP_HOST` and `SMTP_PORT` |
 | `kafka`, `nats` | `KAFKA_BOOTSTRAP_SERVERS` or `NATS_URL` |
-| `lgtm` | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` |
+| `lgtm` | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and, unless already set, `OTEL_SERVICE_NAME` |
 | `ministack`, `unleash` | `AWS_ENDPOINT_URL` or `UNLEASH_URL` |
 
 Kubernetes supplies credentials through Secret references at runtime. `bothy addons --json` lists defaults and key names. Bothy rejects conflicting variables in `env` or `container.env`, including overlapping PostgreSQL and PostGIS connections. For a different variable name or custom image, [reference individual keys](#managed-services) instead.
@@ -157,7 +157,7 @@ Select optional services in `addons`. `make setup` brings them up and leaves the
 | `valkey` | Persistent Valkey service on port 6379. |
 | `unleash` | Creates its database and seeds the flags in `flags`. Set a flag to true to enable it on first creation. Later runs preserve changes made in the UI. The instance uses local development authentication settings. |
 | `ministack`, `aws-services` | Persistent AWS emulator on port 4566. AWS resources and Lambda registration require AWS CLI v2. |
-| `lgtm` | Grafana, Loki, Tempo and Prometheus in one service, Alloy pod log collection, and a k6 dashboard. Vector forwards Lambda logs to MiniStack when both add-ons are enabled. Point applications at `http://lgtm:4318` for OTLP/HTTP. |
+| `lgtm` | Grafana, Loki, Tempo and Prometheus in one service, Alloy pod log collection, a [service dashboard](observability.md#add-grafana-to-the-welcome-api) and a k6 dashboard. Vector forwards Lambda logs to MiniStack when both add-ons are enabled. Point applications at `http://lgtm:4318` for OTLP/HTTP. |
 
 For a different add-on image, local port, or configuration, use a mapping. The `images` and `patches` fields are standard Kustomize lists. Set `ports: []` to disable that add-on’s host forwards.
 
