@@ -23,7 +23,7 @@ func TestInstall(t *testing.T) {
 	if len(dirs) != 1 {
 		t.Fatal(dirs)
 	}
-	if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+	if err := filepath.WalkDir(root, func(path string, _ os.DirEntry, err error) error {
 		if strings.HasSuffix(path, ".py") || strings.HasSuffix(path, ".sh") {
 			t.Error(path)
 		}

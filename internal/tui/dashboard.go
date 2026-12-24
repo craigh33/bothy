@@ -124,8 +124,8 @@ func Run(w workspace.Workspace) error {
 			if d.view == metrics {
 				for _, row := range d.rows {
 					if row.Usage != nil {
-						h := append(d.history[row.Name], *row.Usage)
-						d.history[row.Name] = h[max(0, len(h)-60):]
+						history := d.history[row.Name]
+						d.history[row.Name] = append(history[max(0, len(history)-59):], *row.Usage)
 					}
 				}
 			}

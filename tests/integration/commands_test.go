@@ -13,6 +13,7 @@ import (
 	"github.com/craigh33/bothy/internal/images"
 	"github.com/craigh33/bothy/internal/ministack"
 	"github.com/craigh33/bothy/internal/stack"
+	"github.com/craigh33/bothy/internal/workspace"
 )
 
 // Stand-ins for the command-line tools record the exact calls made by the
@@ -84,6 +85,7 @@ func TestCommands(t *testing.T) {
 		fail         bool
 		want, forbid string
 	}{
+		{"forwardExit", true, "port-forward", "delete"},
 		{"unowned", true, "get namespace", "delete"},
 		{"foreign", true, "config view", "cluster create"},
 		{"reclaim", false, "container exec node-a sync -f /\ncontainer clean node-a", "restart kubelet"},
@@ -97,6 +99,18 @@ func TestCommands(t *testing.T) {
 			t.Setenv("BOTHY_FIXTURE", file)
 			var err error
 			switch tc.name {
+			case "forwardExit":
+				w := workspace.Workspace{
+					Stack: s, DataDir: dir,
+					State: workspace.State{
+						Phase: "running",
+						Ports: map[string]workspace.Binding{"api:80": {Local: 8080}},
+					},
+				}
+				err = w.Operate("restart", []string{"api"})
+				if err == nil || !strings.Contains(err.Error(), "exited before api:80 was ready") {
+					t.Fatalf("early exit: %v", err)
+				}
 			case "unowned":
 				err = s.Verify()
 			case "foreign":

@@ -28,7 +28,7 @@ type Release struct {
 }
 
 // Chart preflights the chart and returns its Skaffold settings and resource names.
-func Chart(s *cluster.Target, name string, p *config.Project, image map[string]string) (object, Release, error) {
+func Chart(s *cluster.Target, name string, p *config.Project, image map[string]string) (map[string]any, Release, error) {
 	h := p.Helm
 	target := Release{Name: h.Release, Deployment: h.Deployment, Service: h.Service}
 	if _, err := exec.LookPath("helm"); err != nil {

@@ -47,7 +47,7 @@ func TestConfigureServices(t *testing.T) {
 			s := Stack{
 				Target: cluster.Target{Root: root, Out: filepath.Join(dir, tc.name), Namespace: "bothy-test", Owner: "test"},
 			}
-			if err = s.Configure(c, false, func(name string, port, local int) (int, error) {
+			if err = s.Configure(c, false, func(name string, _, local int) (int, error) {
 				if name == "kafka" {
 					return 19092, nil
 				}

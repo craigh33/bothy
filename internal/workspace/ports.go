@@ -195,7 +195,10 @@ func (w *Workspace) forward(ports map[string]Binding) (err error) {
 			}
 			select {
 			case e := <-done:
-				return fmt.Errorf("port forward failed (%v), see %s", e, path)
+				if e == nil {
+					return fmt.Errorf("port forward exited before %s was ready, see %s", key, path)
+				}
+				return fmt.Errorf("port forward failed for %s, see %s: %w", key, path, e)
 			case <-time.After(100 * time.Millisecond):
 			}
 		}

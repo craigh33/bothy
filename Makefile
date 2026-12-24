@@ -15,7 +15,7 @@ install-cli:
 	go build -o "$(GOBIN)/bothy" ./cmd
 
 dev-config dev-prepare setup delete-cluster disk-usage render build dev run namespace sealed-secrets secrets inotify postgres databases restore seed api-keys valkey unleash ministack aws-services lambdas lgtm:
-	@go run ./cmd _make $@
+	@go run ./tools/checkout $@
 
 test:
 	go test ./...

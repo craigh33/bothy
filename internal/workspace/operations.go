@@ -65,7 +65,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 		}
 		if w.State.Phase == "running" {
 			subset := maps.Clone(w.State.Ports)
-			maps.DeleteFunc(subset, func(k string, v Binding) bool { return !strings.HasPrefix(k, args[0]+":") })
+			maps.DeleteFunc(subset, func(k string, _ Binding) bool { return !strings.HasPrefix(k, args[0]+":") })
 			w.stop(subset)
 			return w.forward(subset)
 		}
