@@ -28,7 +28,7 @@ bothy init
 bothy up
 ```
 
-Open the address Bothy prints. Run `bothy ui` to inspect services and logs. When you’re done, `bothy down` stops the workspace and keeps its data volumes.
+Open the address Bothy prints. Run `bothy ui` to [inspect logs, events and metrics](docs/observability.md). When you’re done, `bothy down` stops the workspace and keeps its data volumes.
 
 ## Next steps
 

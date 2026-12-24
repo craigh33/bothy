@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/craigh33/bothy/internal/stack"
 	"github.com/spf13/pflag"
@@ -81,7 +83,7 @@ func run(args []string) error {
 	var image, composeFile, backend, cluster string
 	var db databaseCommand
 	var port, tail int
-	var previous, follow, warnings, pods bool
+	var previous, follow, warnings, pods, metrics bool
 	var clone, asJSON, repair bool
 	var selector, environment string
 	flags := pflag.NewFlagSet("bothy "+action, pflag.ContinueOnError)
@@ -97,6 +99,7 @@ func run(args []string) error {
 	switch action {
 	case "status":
 		flags.BoolVar(&pods, "pods", false, "show Kubernetes deployment and pod details")
+		flags.BoolVar(&metrics, "metrics", false, "include service CPU and memory from local node summaries")
 	case "events":
 		flags.BoolVar(&warnings, "warnings", false, "show warning events only")
 	case "logs":
@@ -251,6 +254,9 @@ func run(args []string) error {
 				break
 			}
 			if dir == filepath.Dir(dir) {
+				if action == "ui" && environment == "" {
+					return (&workspace{home: home}).dashboard()
+				}
 				return errors.New("no bothy.yaml found, run bothy init or specify -f FILE")
 			}
 			dir = filepath.Dir(dir)
@@ -360,6 +366,9 @@ func run(args []string) error {
 		return w.launch(action, cfg)
 	}
 	if w.state.Namespace != w.Namespace {
+		if action == "ui" && selector == "" && environment == "" && !flags.Changed("file") {
+			return (&workspace{home: home}).dashboard()
+		}
 		return errors.New("start this workspace with bothy up first")
 	}
 	if !listSnapshots && (action != "ports" || !asJSON || repair) {
@@ -399,8 +408,8 @@ func run(args []string) error {
 		return stack.Run(w.Kube(opts...))
 	case "status":
 		if pods {
-			if asJSON {
-				return errors.New("choose --pods or --json")
+			if asJSON || metrics {
+				return errors.New("use --pods separately from --json and --metrics")
 			}
 			if err := stack.Run(w.Kube("get", "deployments,pods")); err != nil {
 				return err
@@ -408,7 +417,12 @@ func run(args []string) error {
 			printPorts(w.state.Ports)
 			return nil
 		}
-		rows, err := w.services()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		rows, err := w.services(ctx)
+		if err == nil && metrics {
+			err = w.measure(ctx, rows)
+		}
 		if err != nil {
 			return err
 		}
@@ -420,9 +434,21 @@ func run(args []string) error {
 			return nil
 		}
 		table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(table, "SERVICE\tSOURCE\tREADY\tRESTARTS\tSTATUS\tHOST PORTS")
+		fmt.Fprint(table, "SERVICE\tSOURCE\tREADY\tRESTARTS\tSTATUS\tHOST PORTS")
+		if metrics {
+			fmt.Fprint(table, "\tCPU (m)\tRAM (MiB)")
+		}
+		fmt.Fprintln(table)
 		for _, row := range rows {
-			fmt.Fprintf(table, "%s\t%s\t%d/%d\t%d\t%s\t%s\n", row.Name, row.Source, row.Ready, row.Desired, row.Restarts, row.Status, strings.Join(row.Ports, ", "))
+			fmt.Fprintf(table, "%s\t%s\t%d/%d\t%d\t%s\t%s", row.Name, row.Source, row.Ready, row.Desired, row.Restarts, row.Status, strings.Join(row.Ports, ", "))
+			if metrics {
+				if row.Usage == nil {
+					fmt.Fprint(table, "\t-\t-")
+				} else {
+					fmt.Fprintf(table, "\t%.1f\t%.1f", row.Usage.CPU, float64(row.Usage.Memory)/(1<<20))
+				}
+			}
+			fmt.Fprintln(table)
 		}
 		return table.Flush()
 	}

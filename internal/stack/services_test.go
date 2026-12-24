@@ -85,6 +85,8 @@ func TestWorkloadConnections(t *testing.T) {
     container:
       env: [{name: DB_HOST, value: "$(MYSQL_HOST)"}]
   web: {image: web}
+  frontend: {image: web, connect: [lgtm]}
+  worker: {image: web, connect: [lgtm], env: {OTEL_SERVICE_NAME: queue}}
 jobs:
   seed: {image: seed, connect: [postgis]}
 addons:
@@ -100,7 +102,7 @@ addons:
 	if err = c.Resolve(Options{File: file}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"api", "web", "seed"} {
+	for _, name := range []string{"api", "web", "seed", "frontend", "worker"} {
 		p, job := c.Jobs[name]
 		if !job {
 			p = c.Projects[name]
@@ -129,6 +131,14 @@ addons:
 			}
 		case "seed":
 			if len(env) != 5 || values["PGHOST"] != "postgis" || values["PGPASSWORD"] != "bothy-postgis/POSTGRES_PASSWORD" {
+				t.Fatal(env)
+			}
+		case "frontend", "worker":
+			service := name
+			if name == "worker" {
+				service = "queue"
+			}
+			if len(env) != 3 || values["OTEL_SERVICE_NAME"] != service || values["OTEL_EXPORTER_OTLP_ENDPOINT"] != "http://lgtm:4318" || values["OTEL_EXPORTER_OTLP_PROTOCOL"] != "http/protobuf" {
 				t.Fatal(env)
 			}
 		case "web":

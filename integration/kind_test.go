@@ -93,6 +93,10 @@ func TestKind(t *testing.T) {
 	var services []struct {
 		Name, Source, Status string
 		Ready, Restarts      int
+		Usage                *struct {
+			CPUMillicores   *float64
+			WorkingSetBytes uint64
+		}
 	}
 	if err := json.Unmarshal([]byte(run(dirs[0], binary, "status", "-e", "preview", "--json")), &services); err != nil || len(services) != 2 {
 		t.Fatalf("connected services: %+v, %v", services, err)
@@ -102,6 +106,22 @@ func TestKind(t *testing.T) {
 	}
 	if web := services[1]; web.Name != "web" || web.Ready != 1 {
 		t.Fatalf("connected application startup: %+v", web)
+	}
+	if services[1].Usage != nil {
+		t.Fatal("ordinary status should not query metrics")
+	}
+	for attempt := 1; ; attempt++ {
+		services = nil
+		if err := json.Unmarshal([]byte(run(dirs[0], binary, "status", "-e", "preview", "--metrics", "--json")), &services); err != nil || len(services) != 2 {
+			t.Fatalf("metrics: %+v, %v", services, err)
+		}
+		if sample := services[1].Usage; sample != nil && sample.CPUMillicores != nil && sample.WorkingSetBytes > 0 {
+			break
+		}
+		if attempt == 30 {
+			t.Fatal("no sample for web")
+		}
+		time.Sleep(time.Second)
 	}
 	var preview map[string]string
 	if err := json.Unmarshal([]byte(run(dirs[0], binary, "ports", "-e", "preview", "--repair", "--json")), &preview); err != nil {

@@ -310,6 +310,10 @@ func (c *Config) Resolve(o Options) error {
 			if !ok || (o.Checkout && service.Image != "") {
 				return fmt.Errorf("%s: unknown service connection %q", n, name)
 			}
+			if name == "lgtm" && !taken["OTEL_SERVICE_NAME"] {
+				env = append(env, object{"name": "OTEL_SERVICE_NAME", "value": n})
+				taken["OTEL_SERVICE_NAME"] = true
+			}
 			for _, key := range append(slices.Sorted(maps.Keys(service.Env)), slices.Sorted(maps.Keys(service.SecretKeys))...) {
 				if taken[key] {
 					return fmt.Errorf("%s: connecting to %s would overwrite %s", n, name, key)

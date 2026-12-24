@@ -143,8 +143,6 @@ projects:
 
 ## Inspect services
 
-In `bothy ui`, use the arrow keys to select a service. Press `l` for logs, `s` for a shell, `r` to restart or `d` to connect to a database. Use `b` for a local build or `p` for a published image on the next launch. Press `q` to quit.
-
-In a terminal, try `bothy status`, `bothy logs api`, `bothy shell api` or `bothy restart api`. See [service addresses and diagnostics](dev-config.md#finding-running-services) for stable hostnames, warning events and previous logs.
+Run `bothy ui` and select `api`. Press `l` to see the welcome email log, `e` for Kubernetes events or `m` for CPU and memory. Press `w` to switch workspaces or `q` to quit. See [inspect a running service](observability.md) to investigate a failure or add Grafana to the example.
 
 [Project settings](projects.md) · [Helm and Kustomize](manifests.md) · [Operations](dev-config.md)
