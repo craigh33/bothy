@@ -9,7 +9,20 @@ if [[ "$BOTHY_CLUSTER" = apple ]]; then
   bash scripts/cluster_lifecycle.sh reclamation
   bash scripts/cluster_lifecycle.sh storage
 fi
-bash scripts/setup_addon.sh namespace
+if [[ -n "${BOTHY_WORKSPACE:-}" ]]; then
+  kube=(kubectl --context "$EXPECTED_K8S_CONTEXT")
+  owner="$("${kube[@]}" get namespace "$K8S_NAMESPACE" --ignore-not-found -o 'jsonpath={.metadata.labels.bothy\.dev/workspace}')"
+  if [[ -z "$owner" ]]; then
+    "${kube[@]}" create namespace "$K8S_NAMESPACE" --dry-run=client -o json |
+      jq --arg owner "$BOTHY_WORKSPACE" '.metadata.labels["bothy.dev/workspace"] = $owner' |
+      "${kube[@]}" create -f -
+  elif [[ "$owner" != "$BOTHY_WORKSPACE" ]]; then
+    echo "Another workspace owns $K8S_NAMESPACE" >&2
+    exit 1
+  fi
+else
+  bash scripts/setup_addon.sh namespace
+fi
 addons="$(jq -r '.addons[]' "$DEV_SELECTION")"
 while IFS= read -r addon; do
   if [[ -n "$addon" ]]; then bash scripts/setup_addon.sh "$addon"; fi

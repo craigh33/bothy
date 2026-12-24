@@ -1,5 +1,17 @@
 # Configuration and operations
 
+## CLI workspaces
+
+The CLI finds the nearest `bothy.yaml` in the current directory or its parents. Pass `-f path/to/file.yaml` to select another file. For machine-specific paths and ports, add a gitignored `bothy.local.yaml` next to `bothy.yaml`. Mappings merge recursively. Lists replace existing lists. Keep credentials out of both files and use the secrets settings below. Only launch configurations you trust. A project can run build commands on your machine.
+
+Projects default to enabled. An image takes precedence over a local context unless you set `build: true` or choose `bothy dev NAME`. If no context is specified for an image, selecting local development looks for a sibling directory named after the project. A bare `port` is forwarded to the same host port, or 8080 for privileged ports. Use `ports` for multiple ports or to specify a preferred host port. Run `bothy ports` for actual assignments.
+
+Use `--profile NAME` to select a set of projects. Jobs with matching `when` entries and configured infrastructure start automatically. `bothy up --published` requires an image for every selected service. `bothy render` prints the manifests without starting a cluster.
+
+By default Bothy uses a running Apple Container installation on macOS or Kind with Docker. Use `--runtime apple` or `--runtime kind` to choose. The default cluster is `bothy-local`. A named cluster uses `bothy-<name>`. Stop the workspace before switching. Runtime, cluster, selected sources, kubeconfigs and generated files live under `~/.local/share/bothy` or `BOTHY_HOME`. The state directory must be writable and private.
+
+`up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster, secrets and persistent volumes. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
+
 ## Projects and jobs
 
 `make dev-config` creates an ignored `dev.yaml` from the example if it is missing. It writes the selected Skaffold modules and Kustomize overlays to `deployments/k8s/overlays/.local-dev/` for inspection. Each setup, render or watch invocation uses its own overlay directory. `make render` works offline once the tools are installed.
@@ -103,4 +115,8 @@ Zot keeps the five most recently pushed tags per image and every tag pushed with
 
 ## GitHub releases
 
-Push a candidate tag such as `v0.1.0-pre.1` to run the Kind test and create a private GitHub prerelease. Its `release-manifest.json` records the repository, commit, Git tree and test run. Push the corresponding stable tag on the same source tree to promote the highest numbered candidate of that version. Bothy distributes source through the tagged repository. Registry images and release assets supplied by applications belong to their respective projects.
+After CI passes on main, Release Please uses Conventional Commits to open or update a release PR. Review the changelog and version before merging. If GitHub asks for workflow approval on a bot-created PR, approve the checks before merging.
+
+On the version change, CI records a prerelease candidate for the tested tree, verifies its manifest and builds the stable CLI. Release Please creates the stable GitHub release. The same workflow verifies the tag and attaches the release manifest, macOS and Linux archives for ARM64 and AMD64, and `checksums.txt`.
+
+Manual tags still work. Push a candidate such as `v0.2.0-pre.1` to publish a prerelease. A manual stable tag must match the candidate’s repository, version and Git tree.

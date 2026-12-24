@@ -26,7 +26,68 @@ Run a collection of containers in a local Kubernetes cluster. Use published imag
 
 ## Run your first container
 
-Install Python 3.11+, Make, jq, kubectl, Kustomize, Skaffold 2.25 and Kind. Start a Docker-compatible daemon for Kind. On macOS, `make install` installs the CLI tools with Homebrew and creates the Python environment. Use `make python-deps` when the tools are already installed.
+Install the CLI from main on macOS or Linux with Homebrew.
+
+```sh
+brew tap craigh33/bothy https://github.com/craigh33/bothy
+brew install --HEAD craigh33/bothy/bothy
+```
+
+Alternatively, run `go install github.com/craigh33/bothy@main` with Go 1.23+, Python 3.11+ with venv, Bash, jq, kubectl, Kustomize and Skaffold 2.25. Start Docker with Kind installed or [Apple Container](#apple-container).
+
+In your own project, run
+
+```sh
+bothy init
+bothy up
+bothy ports
+```
+
+`init` looks for a Dockerfile here or in immediate subdirectories and reads numeric `EXPOSE` ports. In an empty directory it creates an Nginx example. You can also start with `bothy init --image nginx:stable-alpine --port 80`. Review the generated `bothy.yaml` before launching. Bothy sets up PyYAML in a private environment on first use if needed.
+
+Open the printed address. Run `bothy dev` to watch local files in the foreground. Stop the watch with Ctrl-C. `bothy down` stops the workspace and keeps database volumes and secrets.
+
+## Work across repositories
+
+Commit `bothy.yaml` with the project. Paths are relative to that file. A published image lets teammates run a service without checking out its source.
+
+```yaml
+name: shop
+projects:
+  api:
+    image: ghcr.io/acme/api:1.2.0
+    context: ../api
+    port: 8080
+  web:
+    context: ./web
+    port: 3000
+  worker:
+    image: ghcr.io/acme/worker:1.2.0
+profiles:
+  frontend: [web, api]
+  full: ["*"]
+addons:
+  postgres:
+    databases: [shop]
+```
+
+```sh
+bothy doctor                     # check the configuration, runtime and tools
+bothy up --profile frontend       # start the web app and published API
+bothy dev api                     # build and watch the API and source-only services
+bothy use local api               # remember this choice for future launches
+bothy use published api           # go back to the image
+bothy use default api             # follow the YAML again
+bothy list                        # list known workspaces
+```
+
+Use `bothy status`, `bothy logs api`, `bothy shell api` and `bothy restart api` to inspect services. Run `bothy db connect shop` or `bothy db snapshot shop --output shop.pgc` for PostgreSQL.
+
+Each config path gets its own namespace, including separate Git worktrees. Bothy shares a local cluster and picks an available loopback port if the requested one is busy. Use `bothy up --cluster demo` for a separate cluster. See [workspace settings](docs/dev-config.md#cli-workspaces) for overrides and runtime selection.
+
+## Run from the Bothy checkout
+
+The original Make workflow also works. Install Python 3.11+, Make, jq, kubectl, Kustomize, Skaffold 2.25 and Kind. On macOS, `make install` installs the CLI tools with Homebrew and creates the Python environment. Use `make python-deps` when the tools are already installed.
 
 ```sh
 make dev-config
@@ -66,7 +127,7 @@ Paths are relative to this checkout. Set `context: ../my-app` to watch a sibling
 
 ## Apple Container
 
-On Apple silicon with macOS 26+ and Apple Container 1.7.1+, start the runtime and select it during setup.
+On Apple silicon with macOS 26+ and Apple Container 1.7.1+, start the runtime with `container system start`. Run `bothy up --runtime apple` in your project or use Make from the Bothy checkout.
 
 ```sh
 container system start

@@ -4,7 +4,7 @@ kube=(kubectl --context "$EXPECTED_K8S_CONTEXT" -n "$K8S_NAMESPACE")
 if [[ "$1" = postgres ]]; then
   if [[ -z "$("${kube[@]}" get secret bothy-database --ignore-not-found -o name)" ]]; then
     # Keep the generated local password off the process command line and terminal.
-    ${PYTHON:-python3} -c 'import secrets; print("PGUSER=postgres\nPGPASSWORD=" + secrets.token_urlsafe(36))' |
+    "${PYTHON:-python3}" -c 'import secrets; print("PGUSER=postgres\nPGPASSWORD=" + secrets.token_urlsafe(36))' |
       "${kube[@]}" create secret generic bothy-database --from-env-file=/dev/stdin
   fi
   "${kube[@]}" apply -f "$(dirname "$0")/../postgres/resources/pvc.yaml"
