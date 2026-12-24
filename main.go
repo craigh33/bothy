@@ -399,7 +399,11 @@ func run(args []string) error {
 		} else if follow {
 			opts = append(opts, "--follow")
 		}
-		return stack.Run(w.Kube(append(opts, "deployment/"+args[0])...))
+		name := args[0]
+		if r, ok := w.state.Releases[name]; ok {
+			name = r.Deployment
+		}
+		return stack.Run(w.Kube(append(opts, "deployment/"+name)...))
 	case "events":
 		opts := []string{"get", "events", "--sort-by=.metadata.creationTimestamp"}
 		if warnings {

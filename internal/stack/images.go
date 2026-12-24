@@ -321,6 +321,11 @@ func (s *Stack) preload(item Preload) (string, error) {
 func (s *Stack) load(input io.Reader) error {
 	dec := yaml.NewDecoder(input)
 	refs := map[string]string{}
+	for _, name := range s.Plan.Build {
+		if _, chart := s.Plan.Releases[name]; !chart {
+			refs[name] = ""
+		}
+	}
 	for {
 		var d struct {
 			Kind     string
@@ -342,12 +347,16 @@ func (s *Stack) load(input io.Reader) error {
 		}
 		if d.Kind == "Deployment" {
 			for _, c := range d.Spec.Template.Spec.Containers {
-				if c.Name == d.Metadata.Name {
+				if _, built := refs[c.Name]; built && c.Name == d.Metadata.Name {
 					refs[c.Name] = c.Image
 				}
 			}
 		}
 	}
+	return s.loadImages(refs)
+}
+
+func (s *Stack) loadImages(refs map[string]string) error {
 	nodes, err := s.nodes()
 	if err != nil {
 		return err
@@ -357,8 +366,7 @@ func (s *Stack) load(input io.Reader) error {
 		if err != nil {
 			return err
 		}
-		for _, name := range s.Plan.Build {
-			ref := refs[name]
+		for name, ref := range refs {
 			if ref == "" || ref == name {
 				return fmt.Errorf("missing built image for %s", name)
 			}

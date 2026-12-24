@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -165,6 +166,102 @@ func TestKind(t *testing.T) {
 		t.Fatalf("welcome inbox: %s, %v", messages, err)
 	}
 	run(welcome, binary, "down")
+	t.Run("helm", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, os.DirFS(filepath.Join(root, "examples", "helm"))); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.CopyFS(filepath.Join(dir, "site"), os.DirFS(filepath.Join(root, "examples", "site"))); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "bothy.local.yaml"), []byte("projects: {web: {context: ./site}}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		run(dir, binary, "up", "--runtime", "kind")
+		var ports map[string]string
+		if err := json.Unmarshal([]byte(run(dir, binary, "ports", "--json")), &ports); err != nil {
+			t.Fatal(err)
+		}
+		check(ports["web:80"])
+		if err := json.Unmarshal([]byte(run(dir, binary, "list", "--json")), &list); err != nil {
+			t.Fatal(err)
+		}
+		var namespace string
+		for _, row := range list {
+			if filepath.Dir(row.Path) == dir {
+				namespace = "bothy-" + row.ID
+			}
+		}
+		if namespace == "" {
+			t.Fatal("missing Helm workspace")
+		}
+		t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
+		if names := run(dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "web" {
+			t.Fatal(names)
+		}
+		run(dir, binary, "up")
+		if revision := run(dir, "helm", "list", "-n", namespace, "-o", "json"); !strings.Contains(revision, `"revision":"2"`) {
+			t.Fatal(revision)
+		}
+		watch := exec.Command(binary, "dev", "web")
+		watch.Dir = dir
+		watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		log, err := os.Create(filepath.Join(t.TempDir(), "dev.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer log.Close()
+		watch.Stdout, watch.Stderr = log, log
+		if err := watch.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if watch.ProcessState == nil {
+				syscall.Kill(-watch.Process.Pid, syscall.SIGINT)
+				watch.Wait()
+			}
+		}()
+		for attempt := 0; ; attempt++ {
+			resp, err := client.Get("http://" + ports["web:80"] + "/")
+			if err == nil {
+				body, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				out, _ := os.ReadFile(log.Name())
+				if strings.Contains(string(body), "Hello from Bothy") && strings.Contains(string(out), "Watching for changes") {
+					break
+				}
+			}
+			if attempt == 90 {
+				out, _ := os.ReadFile(log.Name())
+				t.Fatalf("web did not switch to the local image: %s", out)
+			}
+			time.Sleep(time.Second)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "values/local.yaml"), []byte("replicaCount: 2\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for attempt := 0; ; attempt++ {
+			replicas := run(dir, "kubectl", "-n", namespace, "get", "deployment", "web-site", "-o", "jsonpath={.status.readyReplicas}")
+			if replicas == "2" {
+				break
+			}
+			if attempt == 40 {
+				out, _ := os.ReadFile(log.Name())
+				t.Fatalf("values change did not scale web-site: %s", out)
+			}
+			time.Sleep(time.Second)
+		}
+		if err := syscall.Kill(-watch.Process.Pid, syscall.SIGINT); err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		run(dir, binary, "down")
+		if names := run(dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "" {
+			t.Fatal(names)
+		}
+	})
 	t.Setenv("KUBECONFIG", filepath.Join(root, ".bothy/kind-bothy-local.kubeconfig"))
 	run(root, "make", "setup", "DEV_CONFIG=examples/smoke.yaml")
 	run(root, "make", "run", "DEV_CONFIG=examples/smoke.yaml")

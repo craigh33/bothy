@@ -50,15 +50,16 @@ type resourceUsage struct {
 }
 
 type serviceStatus struct {
-	pods     []pod
-	Usage    *resourceUsage `json:"usage,omitempty"`
-	Name     string         `json:"name"`
-	Source   string         `json:"source"`
-	Ready    int            `json:"ready"`
-	Desired  int            `json:"desired"`
-	Restarts int            `json:"restarts"`
-	Status   string         `json:"status"`
-	Ports    []string       `json:"ports"`
+	deployment, service string
+	pods                []pod
+	Usage               *resourceUsage `json:"usage,omitempty"`
+	Name                string         `json:"name"`
+	Source              string         `json:"source"`
+	Ready               int            `json:"ready"`
+	Desired             int            `json:"desired"`
+	Restarts            int            `json:"restarts"`
+	Status              string         `json:"status"`
+	Ports               []string       `json:"ports"`
 }
 
 func (w *workspace) observe(ctx context.Context, args ...string) ([]byte, error) {
@@ -94,6 +95,13 @@ func (w *workspace) serviceStatus(items []resource) []serviceStatus {
 			continue
 		}
 		row := serviceStatus{Name: d.Metadata.Name, Source: "published", Ready: d.Status.ReadyReplicas, Desired: d.Spec.Replicas, Status: "Starting", Ports: []string{}}
+		row.deployment, row.service = row.Name, row.Name
+		for name, r := range w.state.Releases {
+			if r.Deployment == d.Metadata.Name {
+				row.Name, row.service = name, r.Service
+				break
+			}
+		}
 		if !slices.Contains(w.state.Projects, row.Name) {
 			row.Source = "add-on"
 		} else if slices.Contains(w.state.Builds, row.Name) {

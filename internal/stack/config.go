@@ -37,6 +37,7 @@ type Project struct {
 	Port                                               *int
 	Ports                                              []Port
 	Lambda                                             *Function
+	Helm                                               *Helm
 	When, Connect                                      []string
 }
 type Addon struct {
@@ -223,7 +224,8 @@ func (c *Config) Resolve(o Options) error {
 		if p.Deploy != nil {
 			deploy = *p.Deploy
 		}
-		build := !job && !o.Checkout && p.Image == ""
+		chartOnly := p.Helm != nil && p.Context == "" && p.Repo == "" && p.Dockerfile == "" && p.Ko == nil && p.Custom == nil && p.CGOMain == "" && (p.Build == nil || !*p.Build)
+		build := !job && !o.Checkout && p.Image == "" && !chartOnly
 		if p.Build != nil {
 			build = *p.Build
 		}
@@ -238,7 +240,9 @@ func (c *Config) Resolve(o Options) error {
 			if len(o.Services) > 0 {
 				choice = ""
 				if slices.Contains(o.Services, n) {
-					choice = "local"
+					if !chartOnly {
+						choice = "local"
+					}
 					deploy = true
 				} else if p.Image != "" {
 					choice = "published"
@@ -256,6 +260,55 @@ func (c *Config) Resolve(o Options) error {
 				app := c.Projects[name]
 				return app != nil && *app.Deploy
 			})
+		}
+		if h := p.Helm; h != nil {
+			if job || o.Checkout {
+				return fmt.Errorf("%s: helm is only supported for projects in bothy.yaml", n)
+			}
+			if p.Overlay != "" || p.Lambda != nil || p.Platform != "" {
+				return fmt.Errorf("%s: helm cannot be combined with overlay, lambda or platform", n)
+			}
+			if p.Env != nil || p.Pod != nil || p.Container != nil || len(p.Connect) > 0 {
+				return fmt.Errorf("%s: configure env, pod, container and connections in helm.values", n)
+			}
+			if h.Chart == "" {
+				return fmt.Errorf("%s: helm.chart is required", n)
+			}
+			if h.Release == "" {
+				h.Release = n
+			}
+			if !Name.MatchString(h.Release) || len(h.Release) > 53 {
+				return fmt.Errorf("%s: helm.release must be a lowercase DNS label up to 53 characters", n)
+			}
+			if h.ImageKey != "" && (h.RepositoryKey != "" || h.TagKey != "") {
+				return fmt.Errorf("%s: use helm.imageKey or separate helm.repositoryKey and helm.tagKey", n)
+			}
+			if h.ImageKey == "" {
+				if h.RepositoryKey == "" {
+					h.RepositoryKey = "image.repository"
+				}
+				if h.TagKey == "" {
+					h.TagKey = "image.tag"
+				}
+				if h.TagKey == h.RepositoryKey {
+					return fmt.Errorf("%s: helm.tagKey and helm.repositoryKey must differ", n)
+				}
+			}
+			for _, key := range []string{h.ImageKey, h.RepositoryKey, h.TagKey} {
+				if key != "" && !helmKey.MatchString(key) {
+					return fmt.Errorf("%s: invalid helm image value key %q", n, key)
+				}
+			}
+			if p.Tag != "" && p.Image == "" {
+				return fmt.Errorf("%s: tag requires image", n)
+			}
+			h.Chart = resolvePath(base, h.Chart)
+			for i, path := range h.Values {
+				if path == "" {
+					return fmt.Errorf("%s: helm.values[%d] must be a file", n, i)
+				}
+				h.Values[i] = resolvePath(base, path)
+			}
 		}
 		p.Build, p.Deploy = &build, &deploy
 		if p.Context == "" {

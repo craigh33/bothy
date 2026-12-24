@@ -210,6 +210,9 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 	modules := []object{}
 	artifacts := []object{}
 	var apps []string
+	var releases []object
+	plan.Releases = map[string]Release{}
+	var loadManifests bool
 	for _, name := range append(append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...), plan.Extensions...) {
 		p, job := c.Jobs[name]
 		group := "apps"
@@ -230,9 +233,10 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 		if job && built {
 			return fmt.Errorf("%s: jobs require a published image", name)
 		}
-		if !job && !extra {
+		if !job && !extra && p.Helm == nil {
 			apps = append(apps, "apps/"+name)
 		}
+		firstForward := len(forwards)
 		ports := slices.Clone(p.Ports)
 		for i := range ports {
 			v := &ports[i]
@@ -255,6 +259,66 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 		}
 		stage := filepath.Join(s.Out, group, name)
 		k := overlay(name)
+		var image map[string]string
+		if built {
+			plan.Build = append(plan.Build, name)
+			a, err := s.artifact(name, p)
+			if err != nil {
+				return err
+			}
+			if p.Helm != nil && live && s.Native {
+				a["hooks"] = object{"after": []object{{"command": []string{s.Binary, "_hook", "load-helm", name}}}}
+			} else {
+				loadManifests = true
+			}
+			artifacts = append(artifacts, a)
+		} else if p.Helm == nil || p.Image != "" {
+			if p.Image == "" || strings.ContainsAny(p.Image, " \t\r\n") {
+				return fmt.Errorf("%s: specify a published image", name)
+			}
+			repo, digest, _ := strings.Cut(p.Image, "@")
+			tag := p.Tag
+			if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
+				if tag == "" {
+					tag = repo[i+1:]
+				}
+				repo = repo[:i]
+			}
+			image = map[string]string{"name": name, "newName": repo}
+			if digest != "" {
+				if p.Tag != "" {
+					return fmt.Errorf("%s: choose a tag or digest", name)
+				}
+				image["digest"] = digest
+			} else {
+				if tag == "" {
+					tag = "latest"
+				}
+				image["newTag"] = tag
+			}
+			k["images"] = []map[string]string{image}
+			if p.Platform != "" {
+				plan.Preload = append(plan.Preload, Preload{p.Platform, stage, image})
+			}
+		}
+
+		if p.Helm != nil {
+			release, target, err := s.chart(name, p, image)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			for project, other := range plan.Releases {
+				if other.Name == target.Name || other.Deployment == target.Deployment || target.Service != "" && other.Service == target.Service {
+					return fmt.Errorf("%s and %s share a Helm release, Deployment or Service", project, name)
+				}
+			}
+			for _, f := range forwards[firstForward:] {
+				f["resourceName"] = target.Service
+			}
+			plan.Releases[name] = target
+			releases = append(releases, release)
+			continue
+		}
 		if p.Overlay != "" {
 			source := resolvePath(s.Root, p.Overlay)
 			if _, err = os.Stat(filepath.Join(source, "kustomization.yaml")); err != nil {
@@ -280,42 +344,6 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 			}
 			k["resources"] = []string{"workload.yaml"}
 		}
-		if built {
-			plan.Build = append(plan.Build, name)
-			a, err := s.artifact(name, p)
-			if err != nil {
-				return err
-			}
-			artifacts = append(artifacts, a)
-		} else {
-			if p.Image == "" || strings.ContainsAny(p.Image, " \t\r\n") {
-				return fmt.Errorf("%s: specify a published image", name)
-			}
-			repo, digest, _ := strings.Cut(p.Image, "@")
-			tag := p.Tag
-			if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
-				if tag == "" {
-					tag = repo[i+1:]
-				}
-				repo = repo[:i]
-			}
-			image := map[string]string{"name": name, "newName": repo}
-			if digest != "" {
-				if p.Tag != "" {
-					return fmt.Errorf("%s: choose a tag or digest", name)
-				}
-				image["digest"] = digest
-			} else {
-				if tag == "" {
-					tag = "latest"
-				}
-				image["newTag"] = tag
-			}
-			k["images"] = []map[string]string{image}
-			if p.Platform != "" {
-				plan.Preload = append(plan.Preload, Preload{p.Platform, stage, image})
-			}
-		}
 		if p.Lambda != nil {
 			enabled["aws-services"] = true
 			f := *p.Lambda
@@ -340,7 +368,7 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 			plan.Stages = append(plan.Stages, group)
 		}
 	}
-	if len(apps) == 0 {
+	if len(apps) == 0 && len(releases) == 0 {
 		return errors.New("enable at least one project")
 	}
 	if c.AWS.configured() {
@@ -351,7 +379,7 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 	}
 	for _, name := range builtins {
 		if enabled[name] {
-			if slices.Contains(apps, "apps/"+name) {
+			if _, chart := plan.Releases[name]; chart || slices.Contains(apps, "apps/"+name) {
 				return fmt.Errorf("project conflicts with add-on %s", name)
 			}
 			plan.Addons = append(plan.Addons, name)
@@ -425,7 +453,7 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 			build["local"] = object{"push": true}
 			build["insecureRegistries"] = []string{s.Registry}
 		}
-		if live && s.Backend == "apple" {
+		if live && s.Backend == "apple" && loadManifests {
 			manifests["hooks"] = object{"after": hook(s.Binary, "_hook", "load")}
 		}
 	} else {
@@ -435,8 +463,18 @@ func (s *Stack) Configure(c Config, live bool, allocate func(string, int, int) (
 	if _, err = os.Stat(s.functionState()); len(plan.Functions) > 0 || err == nil && enabled["ministack"] {
 		kubectl["hooks"] = object{"after": hook(s.Binary, "_hook", "lambdas")}
 	}
-	app["deploy"] = object{"kubeContext": s.Context, "kubectl": kubectl}
-	app["manifests"] = manifests
+	deploy := object{"kubeContext": s.Context}
+	if len(apps) > 0 {
+		deploy["kubectl"] = kubectl
+		app["manifests"] = manifests
+	} else {
+		delete(app, "manifests")
+	}
+	if len(releases) > 0 {
+		flags := []string{"--labels", "bothy.dev/workspace=" + s.Owner, "--hide-notes", "--skip-crds"}
+		deploy["helm"] = object{"releases": releases, "flags": object{"install": flags, "upgrade": flags}}
+	}
+	app["deploy"] = deploy
 	app["portForward"] = forwards
 	if err = writeYAML(filepath.Join(s.Out, "skaffold.yaml"), append(modules, app)...); err != nil {
 		return err

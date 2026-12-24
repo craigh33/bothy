@@ -10,7 +10,7 @@
 
 Run a project and its dependencies in a local Kubernetes cluster. Build the service you’re changing from its Dockerfile and use published images for the rest. Each workspace gets its own namespace and host ports.
 
-[Use Bothy in your project](docs/getting-started.md) · [Project settings](docs/projects.md) · [Helm and Kustomize](docs/manifests.md)
+[Use Bothy in your project](docs/getting-started.md) · [Project settings](docs/projects.md) · [Helm](docs/manifests.md#helm) · [Kustomize](docs/manifests.md#kustomize)
 
 ## Quick start
 
@@ -28,7 +28,7 @@ bothy init
 bothy up
 ```
 
-Open the address Bothy prints. Run `bothy ui` to [inspect logs, events and metrics](docs/observability.md). When you’re done, `bothy down` stops the workspace and keeps its data volumes.
+Open the address Bothy prints. Run `bothy ui` to [inspect logs, events and metrics](docs/observability.md). When you’re done, `bothy down` stops the workspace and uninstalls its Helm releases.
 
 ## Next steps
 

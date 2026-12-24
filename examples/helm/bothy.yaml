@@ -1,0 +1,11 @@
+name: shop
+projects:
+  web:
+    context: ../site
+    build: false
+    port: 80
+    helm:
+      chart: ./chart
+      values:
+        - ./values/common.yaml
+        - ./values/local.yaml

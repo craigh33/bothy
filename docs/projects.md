@@ -59,15 +59,15 @@ projects:
 | Field | Type | Behaviour when set or omitted |
 | --- | --- | --- |
 | `deploy` | boolean | Defaults to `true`. A selected profile replaces this choice. A service named in `bothy dev NAME` is enabled. |
-| `image` | string | Published image with optional tag or digest. Without it, Bothy builds the project locally. With it, Bothy pulls the image unless a local build is selected. |
+| `image` | string | Published image with optional tag or digest. Without it, Bothy builds locally unless a [Helm chart](#helm-settings) supplies the image. With it, Bothy pulls the image unless a local build is selected. |
 | `tag` | string | Overrides the tag on a published image. The default is the embedded tag or `latest`. Incompatible with a digest. |
-| `build` | boolean | Set `true` to build locally even with an image. Set `false` to require an image. |
+| `build` | boolean | Set `true` to build locally even with an image. Set `false` to use a published image or the chart’s default. |
 | `context` | path | Directory sent to the builder, relative to the config. Defaults to `.` for a source-only app. With `repo` or a local build of an image-backed project it defaults to `../<name>`. [Path examples](getting-started.md#choose-the-build-context). |
 | `repo` | URL | Optional HTTPS or `ssh://git@host/path` URL for `bothy discover NAME --clone`. Clone targets must be visible sibling directories. Existing directories are left alone. |
 | `ref` | string | Optional branch or tag for that clone. Requires `repo`. Defaults to the repository’s default branch. |
 | `platform` | string | Optional platform for a published image, such as `linux/amd64`. Omit for normal image selection. Foreign binaries need emulation on the node. |
 
-`bothy use local api` and `bothy use published api` remember a source per workspace. `bothy use default api` clears the choice. For a single run, `bothy dev api` builds the API and source-only projects, using published images for other projects that have them. `--published` requires an image for every selected application.
+`bothy use local api` and `bothy use published api` remember a source per workspace. `bothy use default api` clears the choice. For a single run, `bothy dev api` builds the API and source-only projects, using published images for other projects that have them. `--published` requires an image for each selected application unless supplied by a chart.
 
 ### Build options
 
@@ -93,14 +93,34 @@ Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and 
 | `env` | string map | Environment variables for the running app. For example, `env: {LOG_LEVEL: debug, FEATURE_X: "true"}`. |
 | `container` | map | Kubernetes container fields such as `command`, `args`, `envFrom`, `readinessProbe`, `resources` and `volumeMounts`. Bothy owns the name and image. |
 | `pod` | map | Kubernetes PodSpec fields such as `volumes`, `securityContext` or `imagePullSecrets`. Bothy supplies `containers`. |
-| `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests or a rendered Helm chart](manifests.md). Define runtime settings there. `connect` is unavailable on overlays. |
+| `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests](manifests.md#kustomize). Define runtime settings there. `connect` is unavailable on overlays. |
+| `helm` | map | [Install an existing local chart](manifests.md#helm) with ordered values files. [Fields below](#helm-settings). |
 | `lambda` | map | Register a [local Lambda](dev-config.md#local-aws-and-lambda). Accepts `port` (8080), `timeout` (60 seconds), `architecture` (`arm64`), `bucket` (`bothy-lambda-artifacts`), `artifact`, `buckets`, `queues` and `routes`. |
 
 For example, `ports: [{port: 80, localPort: 8088}, {port: 9090}]` exposes both ports to other containers. Only port 80 gets a host forward. Set `httpPort: 80` for the proxy. Use `bothy ports` for actual addresses because Bothy can substitute a free port.
 
+## Helm settings
+
+Put these fields under `projects.<name>.helm`. A chart supplies its own workload, so configure the pod, container, environment and service connections through chart values. Omit `overlay`, `lambda`, `platform`, `connect`, `container`, `pod` and `env` on the project. Use `port` or `ports` to forward existing Service ports.
+
+| Field | Type | Behaviour when set or omitted |
+| --- | --- | --- |
+| `chart` | path | Required directory containing `Chart.yaml`. Relative paths start beside `bothy.yaml`. |
+| `values` | list of paths | Optional additional files relative to `bothy.yaml`, applied left to right after the chart’s `values.yaml`. A local override replaces the entire list. |
+| `release` | string | Defaults to the project name. Unique in the workspace. Use a lowercase DNS label of at most 53 characters. |
+| `deployment` | string | Deployment used for status, logs, shells and restarts. Set its rendered name when ambiguous. |
+| `service` | string | Service used for forwarded ports. Set its rendered name when ambiguous. |
+| `repositoryKey` | string | Chart value for the image repository. Defaults to `image.repository`. |
+| `tagKey` | string | Chart value for the image tag. Defaults to `image.tag`. |
+| `imageKey` | string | Single chart value for the full image reference. Use in place of `repositoryKey` and `tagKey`. |
+
+Bothy looks first for a resource matching the project name, then the release name, then a single resource of that kind. The chart controls the actual DNS name. For example, if `web` renders a Service named `web-site`, another container connects to `web-site:80`.
+
+With just `helm`, `up` and `dev` use the chart’s image. Add `context` to build locally, or set `image` to override the published image. `context` with `build: false` keeps the chart image for `up` and enables a local build with `bothy dev NAME`. Image overrides take precedence over the values files. [Run the example](manifests.md#try-the-working-example).
+
 ## Jobs
 
-Jobs use the same workload fields under `jobs.<name>` and need a published `image`. Omit local builds, repository discovery, `httpPort` and host forwards. Use `deploy: false` to disable the job.
+Jobs use the same non-Helm workload fields under `jobs.<name>` and need a published `image`. Omit local builds, repository discovery, `httpPort` and host forwards. Use `deploy: false` to disable the job.
 
 | Job-only field | Type | Behaviour |
 | --- | --- | --- |

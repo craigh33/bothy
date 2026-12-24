@@ -111,7 +111,7 @@ func (w workspace) inspect(ctx context.Context, selected string, view pane) (s s
 			s.lines = []string{"No restarts in the current pods."}
 			return
 		}
-		args := []string{"logs", "deployment/" + row.Name, "--timestamps", "--tail=200", "--limit-bytes=65536", "--pod-running-timeout=2s"}
+		args := []string{"logs", "deployment/" + row.deployment, "--timestamps", "--tail=200", "--limit-bytes=65536", "--pod-running-timeout=2s"}
 		if view == previous {
 			args = append(args, "--previous")
 		}
@@ -188,7 +188,7 @@ func (r serviceStatus) events(data []byte, warningsOnly bool) ([]string, error) 
 			if e.Type != "Warning" {
 				continue
 			}
-		} else if !((obj.Kind == "Deployment" || obj.Kind == "Service") && obj.Name == r.Name) &&
+		} else if !(obj.Kind == "Deployment" && obj.Name == r.deployment || obj.Kind == "Service" && obj.Name == r.service) &&
 			!(obj.Kind == "Pod" && slices.ContainsFunc(r.pods, func(p pod) bool { return p.Name == obj.Name && (obj.UID == "" || p.UID == obj.UID) })) {
 			continue
 		}

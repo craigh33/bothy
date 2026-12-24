@@ -2,7 +2,7 @@
 
 If your app already builds from a Dockerfile, add **one file**, `bothy.yaml`, at the root of your repository. Commit it with the Dockerfile. Bothy generates the local Kubernetes resources and Skaffold configuration. You can keep your existing CI and deployment files.
 
-New to Bothy? Run the [welcome API](#run-the-welcome-api) first. Already have an app? [Configure your own project](#configure-your-own-project) or [use existing manifests or Helm](manifests.md).
+New to Bothy? Run the [welcome API](#run-the-welcome-api) first. Already have an app? [Configure your own project](#configure-your-own-project) or [use existing manifests](manifests.md#kustomize). If you have a Helm chart, [point Bothy at the chart and values files](manifests.md#helm).
 
 ## Install
 
