@@ -122,7 +122,7 @@ func Run(action string) error {
 	sha, repo := os.Getenv("GITHUB_SHA"), os.Getenv("GITHUB_REPOSITORY")
 	runURL := os.Getenv("GITHUB_SERVER_URL") + "/" + repo + "/actions/runs/" + os.Getenv("GITHUB_RUN_ID")
 	if action == "prepare" {
-		const file = ".release-please-manifest.json"
+		const file = ".github/release-please-manifest.json"
 		var previous, current map[string]string
 		data, err := os.ReadFile(file)
 		if err != nil {
@@ -132,6 +132,10 @@ func Run(action string) error {
 			return err
 		}
 		data, err = exec.Command("git", "show", "HEAD^:"+file).Output()
+		if err != nil {
+			// The parent of the layout migration still stores the manifest at the root.
+			data, err = exec.Command("git", "show", "HEAD^:.release-please-manifest.json").Output()
+		}
 		if err != nil {
 			return err
 		}

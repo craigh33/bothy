@@ -134,8 +134,8 @@ jobs:
         run: go run ./cmd/release prepare
       - uses: googleapis/release-please-action@v5
         with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+          config-file: .github/release-please-config.json
+          manifest-file: .github/release-please-manifest.json
           skip-github-release: ${{ !steps.package.outputs.tag }}
       - name: Attach verified archives to the stable release
         if: steps.package.outputs.tag
