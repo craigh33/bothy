@@ -97,11 +97,22 @@ In `bothy ui`, select a service with the arrow keys. Press `l` for logs, `s` for
 
 Each config path gets its own namespace, including separate Git worktrees. Bothy shares a local cluster and picks an available loopback port if the requested one is busy. Use `bothy up --cluster demo` for a separate cluster. See [workspace settings](docs/dev-config.md#cli-workspaces) for overrides and runtime selection.
 
-### On the main branch
-
-The development build shows live service counts in `bothy list`. Use `bothy ports -w shop --json` from any directory. When names collide, use the workspace ID in place of `shop`. Press `d` on PostgreSQL in `bothy ui` to open psql.
+`bothy list` shows how many services are ready. Use `bothy ports -w shop --json` from any directory. When names collide, use the workspace ID in place of `shop`. Press `d` on PostgreSQL in `bothy ui` to open psql.
 
 Add `repo: https://github.com/acme/api.git` under `api` to enable `bothy discover api --clone`. For a stable address, set `httpPort: 8080` alongside `port: 8080`, run `bothy up` and start `bothy proxy`. Visit `http://api.shop.localhost:8888` or `http://api.shop.<id>.localhost:8888`. See [repository discovery](docs/dev-config.md#repository-discovery) and [service addresses](docs/dev-config.md#finding-running-services).
+
+### Try a second environment on main
+
+In the development build, start another copy of the same checkout with its own database, ports and service choices.
+
+```sh
+bothy up -e preview
+bothy list
+bothy ports -w shop@preview
+bothy down -w shop@preview
+```
+
+See [named environments](docs/dev-config.md#named-environments) for port repair and [PostgreSQL snapshots](docs/dev-config.md#postgresql-snapshots) for copying data into a preview.
 
 ## Run from the Bothy checkout
 

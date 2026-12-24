@@ -170,3 +170,38 @@ func TestInstall(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvironment(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("BOTHY_HOME", home)
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	if err := os.WriteFile(file, []byte("name: shop\nprojects: {web: {image: nginx}}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"use", "local", "web", "-f", file},
+		{"use", "published", "web", "-e", "preview", "-f", file},
+		{"use", "local", "web", "-e", "default", "-f", file},
+	} {
+		if err := run(args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	states, err := workspaces(home)
+	if err != nil || len(states) != 2 {
+		t.Fatal(states, err)
+	}
+	for _, st := range states {
+		if want := map[string]string{"": "local", "preview": "published"}[st.Environment]; want == "" || st.Sources["web"] != want {
+			t.Fatal(st.Sources)
+		}
+	}
+	for _, args := range [][]string{
+		{"ports", "-e", "../shop"}, {"ports", "-e", "abcdef123456"}, {"ports", "-e", ""},
+		{"ports", "-e", "preview", "-w", "shop"}, {"ports", "-f", file, "-w", "shop"},
+	} {
+		if err := run(args); err == nil || (!strings.Contains(err.Error(), "environment") && !strings.Contains(err.Error(), "--workspace")) {
+			t.Fatal(args, err)
+		}
+	}
+}

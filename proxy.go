@@ -23,7 +23,7 @@ func routes(states []state) map[string]route {
 	counts := map[string]int{}
 	for _, st := range states {
 		if st.Phase == "running" {
-			counts[st.Name]++
+			counts[st.String()]++
 		}
 	}
 	for _, st := range states {
@@ -33,8 +33,12 @@ func routes(states []state) map[string]route {
 		for name := range st.HTTP {
 			dest := route{st, name}
 			result[name+"."+st.Name+"."+strings.TrimPrefix(st.Namespace, "bothy-")+".localhost"] = dest
-			if counts[st.Name] == 1 {
-				result[name+"."+st.Name+".localhost"] = dest
+			if counts[st.String()] == 1 {
+				alias := st.Name
+				if st.Environment != "" {
+					alias += "." + st.Environment
+				}
+				result[name+"."+alias+".localhost"] = dest
 			}
 		}
 	}
@@ -93,7 +97,7 @@ func serveProxy(home string, port int) error {
 			ws.Context = "kind-" + st.Cluster
 		}
 		if forward.Local < 1 || forward.Local > 65535 || forward.Local == port || !ws.owns(key, forward) {
-			http.Error(w, "Forward offline. Run bothy up.", http.StatusBadGateway)
+			http.Error(w, "Forward offline. Run bothy ports --repair.", http.StatusBadGateway)
 			return
 		}
 		target := url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", forward.Local)}

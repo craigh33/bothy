@@ -26,18 +26,26 @@ type binding struct {
 	PID       int `json:"pid,omitempty"`
 }
 type state struct {
-	HTTP      map[string]int     `json:"http,omitempty"`
-	Name      string             `json:"name"`
-	Path      string             `json:"path"`
-	Namespace string             `json:"namespace"`
-	Runtime   string             `json:"runtime"`
-	Cluster   string             `json:"cluster"`
-	Phase     string             `json:"phase"`
-	Ports     map[string]binding `json:"ports"`
-	Projects  []string           `json:"projects"`
-	Builds    []string           `json:"builds"`
-	Selected  []string           `json:"selected"`
-	Sources   map[string]string  `json:"sources"`
+	Environment string             `json:"environment,omitempty"`
+	HTTP        map[string]int     `json:"http,omitempty"`
+	Name        string             `json:"name"`
+	Path        string             `json:"path"`
+	Namespace   string             `json:"namespace"`
+	Runtime     string             `json:"runtime"`
+	Cluster     string             `json:"cluster"`
+	Phase       string             `json:"phase"`
+	Ports       map[string]binding `json:"ports"`
+	Projects    []string           `json:"projects"`
+	Builds      []string           `json:"builds"`
+	Selected    []string           `json:"selected"`
+	Sources     map[string]string  `json:"sources"`
+}
+
+func (s state) String() string {
+	if s.Environment == "" {
+		return s.Name
+	}
+	return s.Name + "@" + s.Environment
 }
 
 type workspace struct {
@@ -84,6 +92,58 @@ func (w *workspace) owns(key string, b binding) bool {
 	actual := strings.TrimSpace(string(cmd))
 	want := strings.Join(w.forwardCommand(key, b).Args, " ")
 	return actual == want || strings.HasSuffix(actual, "/"+want)
+}
+
+func (w *workspace) reservePorts() error {
+	list, err := workspaces(w.home)
+	if err != nil {
+		return err
+	}
+	for _, st := range list {
+		if st.Namespace != w.Namespace && slices.Contains([]string{"starting", "running", "watching"}, st.Phase) {
+			for _, b := range st.Ports {
+				w.reserved[b.Local] = true
+			}
+		}
+	}
+	return nil
+}
+
+func (w *workspace) repair() error {
+	if w.state.Phase != "running" {
+		return errors.New("port repair requires a workspace started with bothy up")
+	}
+	if err := w.Verify(); err != nil {
+		return err
+	}
+	setup, err := stack.Lock(filepath.Join(w.home, "setup.lock"), false)
+	if err != nil {
+		return err
+	}
+	defer setup.Close()
+	w.ports = map[string]binding{}
+	w.reserved = map[int]bool{}
+	if err = w.reservePorts(); err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(w.state.Ports)) {
+		b := w.state.Ports[key]
+		if w.owns(key, b) {
+			continue
+		}
+		name, raw, _ := strings.Cut(key, ":")
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < 1 || port > 65535 || !stack.Name.MatchString(name) {
+			return fmt.Errorf("invalid saved service port %q", key)
+		}
+		if _, err = w.allocate(name, port, b.Requested); err != nil {
+			return err
+		}
+	}
+	if len(w.ports) == 0 {
+		return nil
+	}
+	return w.forward(w.ports)
 }
 
 func (w *workspace) allocate(name string, port, preferred int) (int, error) {
@@ -334,7 +394,7 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 	if live && slices.Contains([]string{"running", "starting", "watching"}, w.state.Phase) && (w.Backend != w.state.Runtime || w.Cluster != w.state.Cluster) {
 		return errors.New("run bothy down before changing cluster or runtime")
 	}
-	fmt.Fprintln(os.Stderr, "Bothy ·", c.Name)
+	fmt.Fprintln(os.Stderr, "Bothy ·", state{Name: c.Name, Environment: w.state.Environment})
 	w.Out, err = os.MkdirTemp(filepath.Join(w.Root, "deployments/k8s/overlays"), ".bothy-")
 	if err != nil {
 		return err
@@ -352,16 +412,8 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 			return err
 		}
 		defer setup.Close()
-		list, err := workspaces(w.home)
-		if err != nil {
+		if err = w.reservePorts(); err != nil {
 			return err
-		}
-		for _, st := range list {
-			if st.Path != w.file && slices.Contains([]string{"starting", "running", "watching"}, st.Phase) {
-				for _, b := range st.Ports {
-					w.reserved[b.Local] = true
-				}
-			}
 		}
 	}
 	if err = w.Configure(c, live, w.allocate); err != nil {
@@ -375,7 +427,7 @@ func (w *workspace) launch(action string, c stack.Config) (err error) {
 	}
 	w.stop(w.state.Ports)
 	previous := w.state.Selected
-	w.state = state{Name: c.Name, Path: w.file, Runtime: w.Backend, Cluster: w.Cluster, Namespace: w.Namespace, Phase: "starting", Ports: w.ports, Sources: w.state.Sources, Selected: previous}
+	w.state = state{Name: c.Name, Environment: w.state.Environment, Path: w.file, Runtime: w.Backend, Cluster: w.Cluster, Namespace: w.Namespace, Phase: "starting", Ports: w.ports, Sources: w.state.Sources, Selected: previous}
 	if err = stack.Save(w.path, w.state); err != nil {
 		return err
 	}

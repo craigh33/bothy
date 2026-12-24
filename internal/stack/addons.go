@@ -191,8 +191,10 @@ func (s *Stack) Addon(name string) error {
 	return nil
 }
 
+var DatabaseName = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_-]*$")
+
 func (s *Stack) Database(op, db, input, file string, replace bool) error {
-	if !regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_-]*$").MatchString(db) {
+	if !DatabaseName.MatchString(db) {
 		return errors.New("expected a local database name")
 	}
 	if op == "restore" {
