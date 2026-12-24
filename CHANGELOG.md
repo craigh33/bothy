@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/craigh33/bothy/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### Features
+
+* add managed databases, message brokers and service diagnostics ([#10](https://github.com/craigh33/bothy/issues/10)) ([63eae1f](https://github.com/craigh33/bothy/commit/63eae1f6713b094752644a86d3cf44bb56d534ab))
+* isolate named environments and copy PostgreSQL snapshots between them ([#8](https://github.com/craigh33/bothy/issues/8)) ([f9ff07c](https://github.com/craigh33/bothy/commit/f9ff07c1adaf249abdba3a62f435fcf8029fe86d))
+
 ## [0.3.0](https://github.com/craigh33/bothy/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
