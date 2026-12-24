@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -42,12 +43,13 @@ const usage = `Usage: bothy COMMAND [options]
   use MODE SERVICE…    Save local, published or default sources
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
-  ui | status | ports  Inspect a workspace
+  ui | status | ports  Inspect a workspace or repair forwards with ports --repair
   logs | shell | restart SERVICE
-  db connect | snapshot | restore [DATABASE]
+  db connect | seed | snapshot | snapshots | restore [DATABASE]
   down                 Stop this workspace, keeping volumes and secrets
   version              Print the version
 
+Use -e NAME for an isolated environment or -w PROJECT[@NAME] to select a workspace.
 Run bothy COMMAND --help for options.`
 
 func run(args []string) error {
@@ -70,20 +72,24 @@ func run(args []string) error {
 		return checkout(args)
 	}
 	var opt stack.Options
-	var image, composeFile, backend, cluster, input, output string
+	var image, composeFile, backend, cluster string
+	var db databaseCommand
 	var port int
-	var replace, clone, asJSON bool
-	var selector string
+	var clone, asJSON, repair bool
+	var selector, environment string
 	flags := pflag.NewFlagSet("bothy "+action, pflag.ContinueOnError)
 	flags.Usage = func() { fmt.Println("Usage: bothy " + action + " [options]"); flags.PrintDefaults() }
 	if action != "init" && action != "list" && action != "proxy" {
 		flags.StringVarP(&opt.File, "file", "f", "", "path to bothy.yaml")
-		flags.StringVarP(&selector, "workspace", "w", "", "workspace name or ID from bothy list")
+		flags.StringVarP(&selector, "workspace", "w", "", "project[@environment] or ID from bothy list")
+		flags.StringVarP(&environment, "environment", "e", "", "isolated environment for this config")
 	}
 	if action == "list" || action == "ports" {
 		flags.BoolVar(&asJSON, "json", false, "machine-readable output")
 	}
 	switch action {
+	case "ports":
+		flags.BoolVar(&repair, "repair", false, "reconnect missing forwards without redeploying")
 	case "proxy":
 		flags.IntVar(&port, "port", 8888, "loopback HTTP port")
 	case "discover":
@@ -98,10 +104,13 @@ func run(args []string) error {
 		flags.StringVar(&opt.Profile, "profile", "", "select a group of projects")
 		flags.BoolVar(&opt.Published, "published", false, "use published images")
 	case "db":
-		flags.StringVar(&input, "input", "", "snapshot to restore")
-		flags.StringVar(&output, "output", "", "new snapshot path")
-		flags.BoolVar(&replace, "replace", false, "replace archived objects in the local database")
-	case "status", "ui", "list", "logs", "shell", "restart", "ports", "use", "down":
+		flags.StringVar(&db.input, "input", "", "SQL seed file or snapshot to restore")
+		flags.StringVar(&db.output, "output", "", "new snapshot path")
+		flags.StringVar(&db.name, "name", "", "snapshot name in this workspace")
+		flags.StringVar(&db.from, "from", "", "source workspace for a named restore")
+		flags.BoolVar(&db.asJSON, "json", false, "list saved snapshots as JSON")
+		flags.BoolVar(&db.replace, "replace", false, "replace archived objects in the local database")
+	case "status", "ui", "list", "logs", "shell", "restart", "use", "down":
 	default:
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}
@@ -124,8 +133,11 @@ func run(args []string) error {
 			return errors.New("usage: bothy use local|published|default SERVICE…")
 		}
 	case "db":
-		if len(args) < 1 || len(args) > 2 || !slices.Contains([]string{"connect", "snapshot", "restore"}, args[0]) {
-			return errors.New("usage: bothy db connect|snapshot|restore [DATABASE]")
+		if (flags.Changed("from") && db.from == "") || (flags.Changed("name") && db.name == "") {
+			return errors.New("provide a non-empty snapshot or source workspace name")
+		}
+		if len(args) < 1 || len(args) > 2 || !slices.Contains([]string{"connect", "seed", "snapshot", "snapshots", "restore"}, args[0]) {
+			return errors.New("usage: bothy db connect|seed|snapshot|snapshots|restore [DATABASE]")
 		}
 	default:
 		if len(args) > 0 {
@@ -160,10 +172,14 @@ func run(args []string) error {
 	if action == "proxy" {
 		return serveProxy(home, port)
 	}
+	var selected state
+	if flags.Changed("workspace") && (selector == "" || flags.Changed("file") || flags.Changed("environment")) {
+		return errors.New("use --workspace NAME on its own or choose --file and --environment")
+	}
+	if flags.Changed("environment") && environment == "" {
+		return errors.New("provide an environment name")
+	}
 	if action == "list" || selector != "" {
-		if selector != "" && opt.File != "" {
-			return errors.New("choose --workspace or --file")
-		}
 		states, err := workspaces(home)
 		if err != nil {
 			return err
@@ -171,10 +187,17 @@ func run(args []string) error {
 		if action == "list" {
 			return listWorkspaces(home, states, asJSON)
 		}
-		opt.File, err = selectWorkspace(states, selector)
+		selected, err = selectWorkspace(states, selector)
 		if err != nil {
 			return err
 		}
+		opt.File, environment = selected.Path, selected.Environment
+	}
+	if environment == "default" {
+		environment = ""
+	}
+	if environment != "" && (!stack.Slug.MatchString(environment) || regexp.MustCompile("^[a-f0-9]{12}$").MatchString(environment)) {
+		return errors.New("choose an environment name up to 40 characters starting with a lowercase letter, using lowercase letters, digits and hyphens, distinct from a workspace ID")
 	}
 	if opt.File == "" {
 		dir, err := os.Getwd()
@@ -197,17 +220,27 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	opt.File, err = filepath.EvalSymlinks(opt.File)
-	if err != nil {
-		return err
+	listSnapshots := action == "db" && args[0] == "snapshots"
+	if selector == "" || (action != "down" && !listSnapshots) {
+		opt.File, err = filepath.EvalSymlinks(opt.File)
+		if err != nil {
+			return err
+		}
 	}
 	w := workspace{home: home, file: opt.File}
-	w.Owner = fmt.Sprintf("%x", sha256.Sum256([]byte(w.file)))[:12]
+	identity := w.file
+	if environment != "" {
+		identity += "\x00" + environment
+	}
+	w.Owner = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))[:12]
+	if selector != "" && selected.Namespace != "bothy-"+w.Owner {
+		return errors.New("workspace identity changed, run bothy list")
+	}
 	w.dir = filepath.Join(home, "stacks", w.Owner)
 	if err = os.MkdirAll(w.dir, 0700); err != nil {
 		return err
 	}
-	if slices.Contains([]string{"up", "dev", "use", "restart", "down"}, action) {
+	if repair || slices.Contains([]string{"up", "dev", "use", "restart", "down"}, action) {
 		lock, err := stack.Lock(filepath.Join(w.dir, "launch.lock"), true)
 		if err != nil {
 			return fmt.Errorf("stop the current launch or watch first: %w", err)
@@ -222,6 +255,7 @@ func run(args []string) error {
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return e
 	}
+	w.state.Environment = environment
 	if action == "use" || action == "discover" {
 		c, err := stack.Read(w.file, false)
 		if err != nil {
@@ -288,6 +322,16 @@ func run(args []string) error {
 	if w.state.Namespace != w.Namespace {
 		return errors.New("start this workspace with bothy up first")
 	}
+	if !listSnapshots && (action != "ports" || !asJSON || repair) {
+		if err = w.Bind(); err != nil {
+			return err
+		}
+	}
+	if repair {
+		if err = w.repair(); err != nil {
+			return err
+		}
+	}
 	if action == "ports" && asJSON {
 		ports := map[string]string{}
 		for key, b := range w.state.Ports {
@@ -295,15 +339,8 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(ports)
 	}
-	if err = w.Bind(); err != nil {
-		return err
-	}
 	if action == "db" {
-		db := "postgres"
-		if len(args) == 2 {
-			db = args[1]
-		}
-		return w.Database(args[0], db, input, output, replace)
+		return db.run(&w, args)
 	}
 	return w.operate(action, args)
 }

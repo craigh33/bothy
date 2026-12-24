@@ -2,8 +2,8 @@ class Bothy < Formula
   desc "Run and watch local Kubernetes development stacks"
   homepage "https://github.com/craigh33/bothy"
   url "https://github.com/craigh33/bothy.git",
-      tag:      "v0.2.0",
-      revision: "508609552032680623f4ffd5aff044d3a5d825b9"
+      tag:      "v0.3.0",
+      revision: "23241abe47e9352aa53f07bb67662c1140c18089"
   head "https://github.com/craigh33/bothy.git", branch: "main"
 
   depends_on "go" => :build
@@ -18,7 +18,7 @@ class Bothy < Formula
   end
 
   test do
-    assert_match "bothy ", shell_output("#{bin}/bothy version")
+    assert_match "bothy v#{version}", shell_output("#{bin}/bothy version") unless build.head?
     assert_match "bothy init", shell_output("#{bin}/bothy init --help")
   end
 end

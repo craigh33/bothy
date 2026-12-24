@@ -14,34 +14,40 @@ import (
 	"time"
 )
 
-func selectWorkspace(states []state, selector string) (string, error) {
-	var path string
+func selectWorkspace(states []state, selector string) (state, error) {
+	var selected state
+	selector = strings.TrimSuffix(selector, "@default")
 	for _, s := range states {
 		if s.Namespace == "" {
 			continue
 		}
-		if s.Name == selector || strings.TrimPrefix(s.Namespace, "bothy-") == selector {
-			if path != "" {
-				return "", fmt.Errorf("ambiguous workspace %q, use an ID from bothy list", selector)
+		if s.String() == selector || strings.TrimPrefix(s.Namespace, "bothy-") == selector {
+			if selected.Path != "" {
+				return state{}, fmt.Errorf("ambiguous workspace %q, use an ID from bothy list", selector)
 			}
-			path = s.Path
+			selected = s
 		}
 	}
-	if path == "" {
-		return "", fmt.Errorf("unknown workspace %q, run bothy list", selector)
+	if selected.Path == "" {
+		return state{}, fmt.Errorf("unknown workspace %q, run bothy list", selector)
 	}
-	return path, nil
+	return selected, nil
 }
 
 type summary struct {
-	Name    string `json:"name"`
-	ID      string `json:"id"`
-	Runtime string `json:"runtime"`
-	Cluster string `json:"cluster"`
-	Phase   string `json:"phase"`
-	Path    string `json:"path"`
-	Ready   *int   `json:"ready"`
-	Total   *int   `json:"total"`
+	ports       map[string]binding
+	Offline     []string `json:"offlinePorts,omitempty"`
+	Selector    string   `json:"selector"`
+	Environment string   `json:"environment,omitempty"`
+	Missing     bool     `json:"configMissing,omitempty"`
+	Name        string   `json:"name"`
+	ID          string   `json:"id"`
+	Runtime     string   `json:"runtime"`
+	Cluster     string   `json:"cluster"`
+	Phase       string   `json:"phase"`
+	Path        string   `json:"path"`
+	Ready       *int     `json:"ready"`
+	Total       *int     `json:"total"`
 }
 
 func listWorkspaces(home string, states []state, asJSON bool) error {
@@ -50,13 +56,14 @@ func listWorkspaces(home string, states []state, asJSON bool) error {
 		if s.Namespace == "" {
 			continue
 		}
-		rows = append(rows, summary{Name: s.Name, ID: strings.TrimPrefix(s.Namespace, "bothy-"), Runtime: s.Runtime, Cluster: s.Cluster, Phase: s.Phase, Path: s.Path})
+		_, err := os.Stat(s.Path)
+		rows = append(rows, summary{ports: s.Ports, Selector: s.String(), Environment: s.Environment, Missing: os.IsNotExist(err), Name: s.Name, ID: strings.TrimPrefix(s.Namespace, "bothy-"), Runtime: s.Runtime, Cluster: s.Cluster, Phase: s.Phase, Path: s.Path})
 	}
 	slices.SortFunc(rows, func(a, b summary) int {
-		if a.Name == b.Name {
+		if a.Selector == b.Selector {
 			return strings.Compare(a.ID, b.ID)
 		}
-		return strings.Compare(a.Name, b.Name)
+		return strings.Compare(a.Selector, b.Selector)
 	})
 	var wg sync.WaitGroup
 	limit := make(chan struct{}, 4)
@@ -91,8 +98,18 @@ func listWorkspaces(home string, states []state, asJSON bool) error {
 				}
 			}
 			row.Ready, row.Total = &ready, &total
-			if row.Phase == "running" && (ready < total || total == 0) {
-				row.Phase = "degraded"
+			if row.Phase == "running" {
+				var ws workspace
+				ws.Namespace, ws.Context = "bothy-"+row.ID, kubeContext
+				for key, b := range row.ports {
+					if !ws.owns(key, b) {
+						row.Offline = append(row.Offline, key)
+					}
+				}
+				slices.Sort(row.Offline)
+				if ready < total || total == 0 || len(row.Offline) > 0 {
+					row.Phase = "degraded"
+				}
 			}
 		}()
 	}
@@ -111,7 +128,13 @@ func listWorkspaces(home string, states []state, asJSON bool) error {
 		if r.Ready != nil {
 			count = fmt.Sprintf("%d/%d", *r.Ready, *r.Total)
 		}
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Name, r.ID, r.Runtime, r.Cluster, count, r.Phase, r.Path)
+		if len(r.Offline) > 0 {
+			r.Phase += " (offline: " + strings.Join(r.Offline, ", ") + ")"
+		}
+		if r.Missing {
+			r.Path += " (missing)"
+		}
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Selector, r.ID, r.Runtime, r.Cluster, count, r.Phase, r.Path)
 	}
 	return table.Flush()
 }

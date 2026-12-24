@@ -22,6 +22,29 @@ Use `bothy list --json` for workspace IDs, paths and live deployment counts. Sel
 
 For a stable HTTP address, set `httpPort` to a forwarded TCP service port, run `bothy up` and leave `bothy proxy` running in another terminal. It listens on `127.0.0.1:8888` by default. Use `--port` to change it. For service `api` in workspace `shop`, visit `http://api.shop.localhost:8888`. When two copies are running, use `http://api.shop.<id>.localhost:8888` for each. For clients without wildcard localhost resolution, use `curl --resolve api.shop.localhost:8888:127.0.0.1 http://api.shop.localhost:8888/`.
 
+### Named environments
+
+On `main`, `bothy up -e preview` creates a second workspace from the current config. Each environment has its own namespace, volumes, credentials, ports and remembered source choices. Use `bothy use local api -e preview` to change just the preview. Use `-e default` or omit `-e` for the original workspace. A profile selects services within an environment, so you can combine `-e preview` with `--profile frontend`.
+
+From any directory use `-w shop@preview` or the ID from `bothy list`. For services with `httpPort`, the proxy serves `api.shop.preview.localhost` and the worktree-specific ID address. If two worktrees share a name and environment, use their IDs. Manage named environments with the development build.
+
+`bothy list` flags missing configs and lost port forwards. Run `bothy ports -w shop@preview --repair` to reconnect failed forwards from `bothy up`. A busy port gets a new assignment. Healthy forwards and pods keep running. After deleting a worktree, `bothy down -w ID` can still stop its workloads and retain its data.
+
+### PostgreSQL snapshots
+
+On `main`, copy a known database state into a preview using the PostgreSQL add-on. Start both environments with the same database configured.
+
+```sh
+bothy db seed shop --input fixtures.sql
+bothy db snapshot shop --name baseline
+bothy db snapshots shop --json
+bothy db restore shop -e preview --from shop --name baseline --replace
+```
+
+The positional argument is the database. `--from` selects the source workspace, and `-e` selects the destination environment. Restore replaces objects in the archive in a single transaction. Only seed or restore trusted data. Omit `--from` to restore a snapshot from the current workspace.
+
+Named dumps stay under `BOTHY_HOME/stacks/<id>/snapshots/<database>` after `down`. Omit `--name` when taking a snapshot to generate a timestamped name. Existing snapshots are never overwritten. You can still use `--output FILE.pgc` and `--input FILE.pgc --replace` for portable dumps.
+
 ### Compose import
 
 Run `bothy init --compose path/to/compose.yaml` from the directory where you want `bothy.yaml`. The importer accepts literal images, local builds with an optional Dockerfile, short TCP port mappings, list-form entrypoints and commands, and string environment mappings. Review any environment values before committing. Bothy never reads your Compose `.env` file. It stops on unsupported settings such as interpolation, volumes, networks and `depends_on` before writing the config.

@@ -10,6 +10,17 @@ func TestRoutes(t *testing.T) {
 	if len(hosts) != 2 || hosts["api.shop.aaaaaaaaaaaa.localhost"].stack.Namespace != first.Namespace || hosts["api.shop.bbbbbbbbbbbb.localhost"].stack.Namespace != second.Namespace {
 		t.Fatal(hosts)
 	}
+	second.Environment = "preview"
+	hosts = routes([]state{first, second})
+	if len(hosts) != 4 || hosts["api.shop.localhost"].stack.Namespace != first.Namespace || hosts["api.shop.preview.localhost"].stack.Namespace != second.Namespace {
+		t.Fatal(hosts)
+	}
+	third := second
+	third.Namespace = "bothy-cccccccccccc"
+	hosts = routes([]state{first, second, third})
+	if _, exists := hosts["api.shop.preview.localhost"]; exists || hosts["api.shop.localhost"].stack.Namespace != first.Namespace {
+		t.Fatal(hosts)
+	}
 	second.Phase = "stopped"
 	hosts = routes([]state{first, second})
 	if len(hosts) != 2 || hosts["api.shop.localhost"].stack.Namespace != first.Namespace {

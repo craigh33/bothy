@@ -6,11 +6,11 @@ import (
 )
 
 func TestSelectWorkspace(t *testing.T) {
-	states := []state{{Name: "shop", Namespace: "bothy-aaaaaaaaaaaa", Path: "a"}, {Name: "shop", Namespace: "bothy-bbbbbbbbbbbb", Path: "b"}, {Name: "tools", Namespace: "bothy-cccccccccccc", Path: "c"}, {Name: "unused"}}
-	for selector, want := range map[string]string{"aaaaaaaaaaaa": "a", "bbbbbbbbbbbb": "b", "tools": "c"} {
+	states := []state{{Name: "shop", Namespace: "bothy-aaaaaaaaaaaa", Path: "a"}, {Name: "shop", Namespace: "bothy-bbbbbbbbbbbb", Path: "b"}, {Name: "tools", Namespace: "bothy-cccccccccccc", Path: "c"}, {Name: "shop", Environment: "review", Namespace: "bothy-dddddddddddd", Path: "d"}, {Name: "unused"}}
+	for selector, want := range map[string]string{"aaaaaaaaaaaa": "a", "bbbbbbbbbbbb": "b", "tools": "c", "tools@default": "c", "shop@review": "d", "dddddddddddd": "d"} {
 		got, err := selectWorkspace(states, selector)
-		if err != nil || got != want {
-			t.Fatalf("%s: got %q, %v", selector, got, err)
+		if err != nil || got.Path != want {
+			t.Fatalf("%s: got %q, %v", selector, got.Path, err)
 		}
 	}
 	for selector, want := range map[string]string{"shop": "ambiguous", "unused": "unknown", "missing": "unknown"} {

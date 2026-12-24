@@ -76,7 +76,7 @@ func (w *workspace) dashboard() error {
 		}
 		index = max(0, min(index, len(d.Items)-1))
 		var view strings.Builder
-		fmt.Fprintf(&view, "\033[H\033[2J\033[1m Bothy / %s · %s · %s\033[0m\r\n\r\n SERVICE              SOURCE     READY   PORTS          NEXT LAUNCH\r\n", w.state.Name, w.Backend, w.Namespace)
+		fmt.Fprintf(&view, "\033[H\033[2J\033[1m Bothy / %s · %s · %s\033[0m\r\n\r\n SERVICE              SOURCE     READY   PORTS          NEXT LAUNCH\r\n", w.state, w.Backend, w.Namespace)
 		start := max(0, index-height+7)
 		for i := start; i < min(len(d.Items), start+height-6); i++ {
 			v := d.Items[i]
@@ -142,7 +142,7 @@ func (w *workspace) dashboard() error {
 			}
 			term.Restore(fd, original)
 			fmt.Print("\033[?25h\033[?1049l")
-			cmd := exec.Command(exe, append(args, name, "-f", w.file)...)
+			cmd := exec.Command(exe, append(args, name, "-w", w.Owner)...)
 			cmd.Stdin = os.Stdin
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr

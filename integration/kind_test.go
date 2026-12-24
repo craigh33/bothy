@@ -86,6 +86,22 @@ func TestKind(t *testing.T) {
 			t.Fatalf("ports for %s: %v, %v", dir, ports, err)
 		}
 	}
+	run(dirs[0], binary, "up", "--runtime", "kind", "-e", "preview")
+	var preview map[string]string
+	if err := json.Unmarshal([]byte(run(dirs[0], binary, "ports", "-e", "preview", "--repair", "--json")), &preview); err != nil {
+		t.Fatal(err)
+	}
+	address := preview["web:80"]
+	if address == "" || address == addresses[0] || address == addresses[1] {
+		t.Fatal("named workspace port collision", preview)
+	}
+	check(address)
+	check(addresses[0])
+	run(dirs[0], binary, "down", "-e", "preview")
+	check(addresses[0])
+	if err := os.Rename(filepath.Join(dirs[0], "bothy.yaml"), filepath.Join(dirs[0], "moved.yaml")); err != nil {
+		t.Fatal(err)
+	}
 	run(root, binary, "down", "-w", ids[dirs[0]])
 	check(addresses[1])
 	run(dirs[1], binary, "down")
