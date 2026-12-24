@@ -89,14 +89,13 @@ def init(args):
     if args.port is not None and not 1 <= args.port <= 65535:
         raise ValueError("port must be between 1 and 65535")
     projects = {}
-    dockerfiles = [Path("Dockerfile")] if Path("Dockerfile").is_file() else sorted(Path.cwd().glob("*/Dockerfile"))
+    dockerfiles = [Path("Dockerfile")] if Path("Dockerfile").is_file() else sorted(
+        path for path in Path.cwd().glob("*/Dockerfile") if path.is_file() and not path.parent.name.startswith("."))
     if args.image or not dockerfiles:
         projects["web"] = {"image": args.image or "nginx:stable-alpine", "port": args.port or 80}
     else:
         for dockerfile in dockerfiles:
             directory = dockerfile.parent
-            if directory.name.startswith("."):
-                continue
             service = "app" if directory == Path(".") else directory.name.lower().replace("_", "-")
             if not SLUG.fullmatch(service) or service in projects:
                 raise ValueError(f"cannot infer a unique service name from {directory}")
@@ -237,6 +236,8 @@ class Workspace:
 
     def allocate(self, name, port, preferred):
         key = f"{name}:{port}"
+        if key in self.ports:
+            raise ValueError(f"duplicate service port {key}")
         previous = self.state.get("ports", {}).get(key, {})
         candidates = [preferred]
         if previous.get("requested") == preferred and previous.get("pid"):
@@ -263,8 +264,10 @@ class Workspace:
                     return actual
         raise ValueError(f"no free local port for {key}")
 
-    def stop_forwards(self):
-        for key, entry in self.state.get("ports", {}).items():
+    def stop_forwards(self, ports=None):
+        if ports is None:
+            ports = self.state.get("ports", {})
+        for key, entry in ports.items():
             pid = entry.get("pid")
             if not pid:
                 continue
@@ -278,7 +281,7 @@ class Workspace:
                     os.kill(pid, 15)
                 except ProcessLookupError:
                     pass
-        if self.state.get("ports"):
+        if ports:
             time.sleep(0.15)
 
     def forward(self):
@@ -313,12 +316,12 @@ class Workspace:
                 print(f"{key:<28} 127.0.0.1:{entry['local']}")
             return
         if action == "down":
-            self.stop_forwards()
             # Only remove workloads in the namespace created for this checkout.
             owner = subprocess.check_output([*self.kube, "get", "namespace", self.namespace,
                                               "-o", 'jsonpath={.metadata.labels.bothy\\.dev/workspace}'], text=True)
             if owner != self.key:
                 raise ValueError(f"refusing to stop unowned namespace {self.namespace}")
+            self.stop_forwards()
             subprocess.run([*self.kube, "delete", "deployment,daemonset,job,service",
                             "-l", "bothy.dev/workspace=" + self.key,
                             "--ignore-not-found", "--wait=true"], check=True)
@@ -344,6 +347,14 @@ class Workspace:
                       "shell": ["exec", "-it", target, "--", "sh"],
                       "restart": ["rollout", "restart", target]}
         subprocess.run([*self.kube, *operations[action]], check=True)
+        if action == "restart":
+            subprocess.run([*self.kube, "rollout", "status", target, "--timeout=300s"], check=True)
+            if self.state.get("phase") == "running":
+                self.ports = {key: entry for key, entry in self.state["ports"].items()
+                              if key.startswith(args.service + ":")}
+                self.stop_forwards(self.ports)
+                self.forward()
+                self.save()
 
     def check(self, selection):
         programs = ["bash", "jq", "kubectl", "kustomize", "skaffold"]
@@ -457,7 +468,7 @@ def run(args):
         raise ValueError("no bothy.yaml found. Run bothy init or specify -f FILE")
     workspace = Workspace(config.resolve(), args)
     with (workspace.directory / "launch.lock").open("a") as lock:
-        if args.action in ("up", "dev", "down", "use"):
+        if args.action in ("up", "dev", "down", "use", "restart"):
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:

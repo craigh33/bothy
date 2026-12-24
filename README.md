@@ -33,9 +33,15 @@ brew tap craigh33/bothy https://github.com/craigh33/bothy
 brew install --HEAD craigh33/bothy/bothy
 ```
 
-Alternatively, run `go install github.com/craigh33/bothy@main` with Go 1.23+, Python 3.11+ with venv, Bash, jq, kubectl, Kustomize and Skaffold 2.25. Start Docker with Kind installed or [Apple Container](#apple-container).
+Alternatively, build from source with Go 1.23+, Python 3.11+ with venv, Bash, jq, kubectl, Kustomize and Skaffold 2.25.
 
-In your own project, run
+```sh
+git clone https://github.com/craigh33/bothy.git
+(cd bothy && go install .)
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+Start Docker with Kind installed or [Apple Container](#apple-container). Then run these commands in your project directory.
 
 ```sh
 bothy init
