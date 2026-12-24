@@ -14,7 +14,8 @@ class Bothy < Formula
 
   def install
     ldflags = "-X main.version=v#{version}" unless build.head?
-    system "go", "build", *std_go_args(ldflags:)
+    target = File.exist?("cmd/main.go") ? "./cmd" : "."
+    system "go", "build", *std_go_args(ldflags:), target
   end
 
   test do

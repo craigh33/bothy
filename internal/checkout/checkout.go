@@ -1,0 +1,126 @@
+// Package checkout runs Make targets against the repository checkout.
+package checkout
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/stack"
+)
+
+// Run executes a single Make target using the checkout configuration.
+func Run(args []string) error {
+	if len(args) != 1 {
+		return errors.New("expected a Make target")
+	}
+	action := args[0]
+	root, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	s := stack.Stack{
+		Target: cluster.Target{
+			Root:      root,
+			Dir:       filepath.Join(root, ".bothy"),
+			Backend:   "kind",
+			Cluster:   "bothy",
+			Namespace: "bothy",
+		},
+	}
+	if b, e := os.ReadFile(filepath.Join(s.Dir, "cluster")); e == nil {
+		if _, err = fmt.Sscan(string(b), &s.Backend, &s.Cluster); err != nil {
+			return err
+		}
+	} else if !errors.Is(e, os.ErrNotExist) {
+		return e
+	}
+	if v := os.Getenv("CLUSTER"); v != "" {
+		s.Backend = v
+	}
+	if v := os.Getenv("CLUSTER_NAME"); v != "" {
+		s.Cluster = v
+	}
+	if v := os.Getenv("K8S_NAMESPACE"); v != "" {
+		s.Namespace = v
+	}
+	overlays := filepath.Join(root, "deployments/k8s/overlays")
+	s.Out = filepath.Join(overlays, ".local-dev")
+	if action != "dev-config" && action != "dev-prepare" {
+		s.Out, err = os.MkdirTemp(overlays, ".bothy-")
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := os.RemoveAll(s.Out); err != nil {
+				fmt.Fprintln(os.Stderr, "bothy cleanup:", err)
+			}
+		}()
+	}
+	if err = s.Bind(); err != nil {
+		return err
+	}
+	switch action {
+	case "delete-cluster":
+		return s.Delete()
+	case "disk-usage":
+		s.DiskUsage()
+		return nil
+	}
+	file := os.Getenv("DEV_CONFIG")
+	if file == "" {
+		file = "dev.yaml"
+	}
+	if _, err = os.Stat(file); file == "dev.yaml" && errors.Is(err, os.ErrNotExist) {
+		b, err := os.ReadFile("dev.yaml.example")
+		if err != nil {
+			return err
+		}
+		if err = os.WriteFile(file, b, 0600); err != nil {
+			return err
+		}
+	}
+	c, err := config.Read(file, true)
+	if err != nil {
+		return err
+	}
+	opt := config.Options{Checkout: true, File: file}
+	for _, flag := range strings.Fields(os.Getenv("DEV_FLAGS")) {
+		if flag != "--published" {
+			return fmt.Errorf("unknown DEV_FLAGS option %s", flag)
+		}
+		opt.Published = true
+	}
+	if err = c.Resolve(opt); err != nil {
+		return err
+	}
+	if err = s.Configure(c, action == "dev" || action == "run", nil); err != nil {
+		return err
+	}
+	switch action {
+	case "dev-config":
+		return nil
+	case "setup":
+		return s.Setup()
+	case "render", "build":
+		return s.Skaffold(action)
+	case "dev", "run", "dev-prepare":
+		if err = s.Reclaim(); err != nil {
+			return err
+		}
+		if err = s.Prepare(); err != nil || action == "dev-prepare" {
+			return err
+		}
+		return s.Skaffold(action)
+	default:
+		return s.Addon(action)
+	}
+}

@@ -1,0 +1,124 @@
+// Package postgres runs database maintenance commands against local services.
+package postgres
+
+import (
+	"errors"
+	"io"
+	"os"
+	"regexp"
+
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
+)
+
+// DatabaseName restricts database names used in commands and snapshot paths.
+var DatabaseName = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_-]*$")
+
+// Run executes a local database operation through kubectl.
+func Run(s *cluster.Target, service, op, db, input, file string, replace bool) error {
+	if !DatabaseName.MatchString(db) {
+		return errors.New("expected a local database name")
+	}
+	if service == "mysql" && op == "connect" {
+		cmd := s.Kube(
+			"exec",
+			"-it",
+			"deployment/mysql",
+			"--",
+			"mysql",
+			"--defaults-extra-file=/etc/bothy/client.cnf",
+			"--database="+db,
+		)
+		cmd.Stdin = os.Stdin
+		return command.Run(cmd)
+	}
+	if service != "postgres" && service != "postgis" {
+		return errors.New("choose postgres or postgis for this database operation")
+	}
+	target := "deployment/" + service
+	if op == "restore" {
+		if input == "" || !replace {
+			return errors.New("restore requires --input SNAPSHOT and --replace")
+		}
+		f, err := os.Open(input)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		var header [5]byte
+		if _, err = io.ReadFull(f, header[:]); err != nil || string(header[:]) != "PGDMP" {
+			return errors.New("expected a PostgreSQL custom-format snapshot")
+		}
+		if _, err = f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if s.Owner != "" {
+			if err = s.Verify(); err != nil {
+				return err
+			}
+		}
+		cmd := s.Kube(
+			"exec",
+			"-i",
+			target,
+			"--",
+			"pg_restore",
+			"-U",
+			"postgres",
+			"-d",
+			db,
+			"--clean",
+			"--if-exists",
+			"--no-owner",
+			"--no-privileges",
+			"--single-transaction",
+		)
+		cmd.Stdin = f
+		if err = command.Run(cmd); err != nil {
+			return err
+		}
+		file = ""
+		if s.Owner == "" {
+			file = os.Getenv("POST_RESTORE_SQL")
+		}
+	} else if op == "snapshot" {
+		if file == "" {
+			return errors.New("provide --output for your database snapshot")
+		}
+		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		cmd := s.Kube("exec", target, "--", "pg_dump", "-Fc", "-U", "postgres", "-d", db)
+		cmd.Stdout = f
+		if err = errors.Join(command.Run(cmd), f.Close()); err != nil {
+			err = errors.Join(err, os.Remove(file))
+		}
+		return err
+	} else if op == "connect" {
+		cmd := s.Kube("exec", "-it", target, "--", "psql", "-U", "postgres", "-d", db)
+		cmd.Stdin = os.Stdin
+		return command.Run(cmd)
+	} else if file == "" {
+		return errors.New("set SEED_FILE to a local SQL file")
+	}
+	if file != "" {
+		f, err := os.Open(file)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		cmd := s.Kube("exec", "-i", target, "--", "psql", "-U", "postgres", "-d", db, "--set=ON_ERROR_STOP=1", "--file=-")
+		cmd.Stdin = f
+		if err = command.Run(cmd); err != nil {
+			return err
+		}
+	}
+	if op == "restore" {
+		if err := command.Run(s.Kube("exec", target, "--", "psql", "-U", "postgres", "-d", db, "-c", "ANALYZE")); err != nil {
+			return err
+		}
+		return s.Reclaim()
+	}
+	return nil
+}

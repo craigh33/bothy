@@ -1,0 +1,88 @@
+//go:build integration
+
+package integration
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/stack"
+)
+
+func TestConfigure(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "bothy.yaml")
+	data := `projects:
+  api: {image: 'localhost:5099/test@sha256:` + strings.Repeat("1", 64) + `', port: 80}
+  disabled: {build: true, deploy: false, context: /missing}
+jobs:
+  z-first: {image: busybox, when: [api]}
+  disabled-only: {image: busybox, when: [disabled]}
+  a-last: {image: busybox}
+flags: {welcome: true}
+addons:
+  postgres: {ports: []}
+  lgtm: {}
+  ministack: {}
+  mail: {image: "axllent/mailpit:v1.27.0", ports: [{port: 8025, localPort: 8025}]}
+`
+	if err = os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Read(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.Resolve(config.Options{File: file}); err != nil {
+		t.Fatal(err)
+	}
+	s := stack.Stack{
+		Target: cluster.Target{
+			Root:      root,
+			Dir:       dir,
+			Out:       filepath.Join(dir, "out"),
+			Owner:     "abc",
+			Namespace: "workshop",
+			Context:   "kind-workshop",
+		},
+	}
+	if err = s.Configure(c, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.Plan.Stages, []string{"job-z-first", "job-a-last"}) ||
+		!slices.Equal(s.Plan.Addons, []string{"postgres", "unleash", "ministack", "lgtm"}) ||
+		!slices.Equal(s.Plan.Extensions, []string{"mail"}) {
+		t.Fatal(s.Plan)
+	}
+	b, err := os.ReadFile(filepath.Join(s.Out, "skaffold.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(b, []byte("localPort: 5432")) || !bytes.Contains(b, []byte("localPort: 8025")) ||
+		!bytes.Contains(b, []byte("localPort: 8080")) {
+		t.Fatal(string(b))
+	}
+	if _, err = exec.LookPath("kubectl"); err != nil {
+		t.Skip("kubectl required for rendered labels")
+	}
+	for path, want := range map[string]string{"apps/api": "localhost:5099/test@sha256:", "addons/postgres": "postgres", "addons/lgtm": "bothy-vector-abc", "addons/mail": "axllent/mailpit:v1.27.0"} {
+		b, err := exec.Command("kubectl", "kustomize", filepath.Join(s.Out, path)).CombinedOutput()
+		if err != nil || !bytes.Contains(b, []byte(want)) || !bytes.Contains(b, []byte("bothy.dev/workspace: abc")) {
+			t.Fatalf("%s: %v %s", path, err, b)
+		}
+	}
+}
