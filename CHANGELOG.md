@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/craigh33/bothy/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* deploy and watch local Helm charts from bothy.yaml ([#19](https://github.com/craigh33/bothy/issues/19)) ([c18f28b](https://github.com/craigh33/bothy/commit/c18f28b1a88b8817610ccbff52362152589f89fb))
+
 ## [0.6.0](https://github.com/craigh33/bothy/compare/v0.5.0...v0.6.0) (2026-12-24)
 
 
