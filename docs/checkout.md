@@ -36,6 +36,10 @@ make dev DEV_CONFIG=examples/smoke.yaml
 
 For your own stack, edit `configs/dev.yaml`. Each project key becomes the workload name. Set `context: ../my-app` for a sibling repository. Omit `ports` for a worker or set `ports: [{port: 6379, localPort: 6380}]` to reach a cache on a different host port. See [projects and jobs](projects.md#project-fields) for shared fields.
 
+## Database targets
+
+`make restore POSTGRES_DUMP=.local/demo.pgc POSTGRES_DATABASE=app` restores a custom-format archive into an existing local database. The restore replaces the objects listed in the dump in one transaction. Add `POST_RESTORE_SQL=.local/after.sql` for follow-up SQL. `make seed SEED_FILE=.local/seed.sql POSTGRES_DATABASE=app` applies your own seed file. `make api-keys` accepts the same arguments for applications that seed development keys with SQL.
+
 ## Cluster settings
 
 `make setup` reuses a named cluster. Set `CLUSTER_NAME` for a separate cluster or `K8S_NAMESPACE` for a separate namespace. Use the same settings across commands.

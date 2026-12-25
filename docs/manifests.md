@@ -125,7 +125,7 @@ curl http://127.0.0.1:9898/
 curl http://127.0.0.1:19898/
 ```
 
-Use the actual addresses from `bothy ports` if those ports were busy. The two responses should contain `Bothy over HTTPS` and `Bothy over OCI`. Run `bothy dev` and edit `ui.message` in [preview.yaml](../examples/helm-remote/values/preview.yaml). After the upgrade, repeat the second request in another terminal. Press Ctrl-C to stop watching.
+Use the actual addresses from `bothy ports` if those ports were busy. The two responses should contain `Bothy over HTTPS` and `Bothy over OCI`. Run `bothy dev` and edit `ui.message` in [preview.yaml](../examples/helm-remote/values/preview.yaml). After the upgrade, repeat the second request in another terminal. Press Ctrl-C to stop watching. Run `bothy down` to stop the workspace.
 
 **Pin the chart separately from the application image.** Set `helm.version` to an exact chart version, such as `"6.7.1"`. To upgrade, change it and run `bothy up` again. For OCI, leave the tag off `helm.chart`. Use the project’s `image` or chart values to change the container image.
 
@@ -150,15 +150,17 @@ For these image overrides, the default chart keys are `image.repository` and `im
 
 The [example chart](../examples/helm) deploys Nginx. Its Deployment and Service are both called `web-site`. You still use `web` in Bothy commands.
 
+Start at the root of a Bothy checkout.
+
 ```sh
-git clone https://github.com/craigh33/bothy.git
-cd bothy/examples/helm
+cd examples/helm
+bothy doctor
 bothy up
 bothy ports
 bothy dev web
 ```
 
-Open the printed address before and after starting `dev`. The Nginx welcome page changes to **Hello from Bothy** from [the local site](../examples/site). Edit `../site/index.html`, save and refresh after the rebuild. Then set `replicaCount: 2` in `values/local.yaml` and check `bothy status`. Press Ctrl-C to stop watching.
+Open the printed address before and after starting `dev`. The Nginx welcome page changes to **Hello from Bothy** from [the local site](../examples/site). Edit `../site/index.html`, save and refresh after the rebuild. Then set `replicaCount: 2` in `values/local.yaml` and check `bothy status`. Press Ctrl-C to stop watching. Run `bothy down` to stop the workspace.
 
 ### Release lifecycle
 

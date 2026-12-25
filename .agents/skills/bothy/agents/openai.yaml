@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bothy"
+  short_description: "Configure and troubleshoot local Bothy workspaces"
+  default_prompt: "Use $bothy to configure this project and verify its setup without deploying it."

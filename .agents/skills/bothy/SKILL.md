@@ -1,0 +1,36 @@
+---
+name: bothy
+description: Configure and troubleshoot local Kubernetes workspaces with the Bothy CLI. Use when a developer asks to create or change bothy.yaml, run Bothy with Dockerfiles, images, Helm or Kustomize, connect dependencies, or diagnose Bothy builds, ports or services.
+---
+
+# Bothy
+
+Work in the developer’s application checkout. Preserve the existing build, deployment and CI paths.
+
+## Identify the target
+
+1. Check `bothy version` and `bothy COMMAND --help` for the installed flags. If the CLI is missing, use the [installation guide](https://github.com/craigh33/bothy/blob/main/docs/getting-started.md#install). You can still prepare a config and report that validation is pending.
+2. Look for the nearest `bothy.yaml` in the current directory or its parents, or use the file specified with `-f`. Check for a sibling `bothy.local.yaml` that overrides it. Mappings merge, lists replace. Keep private overrides out of Git and avoid printing secrets.
+3. For an existing workspace, match `bothy list --json` to the checkout and environment. Use `-w ID` when names collide. Use `-f FILE` with optional `-e NAME` for a config, or `-w` alone for a saved workspace. Stop and clarify an ambiguous target before changing it.
+
+## Configure a project
+
+Inspect the actual build command, Dockerfile `COPY` paths, application listener, deployment files and environment variables. Make the smallest change to the shared file that works for a fresh checkout. Bothy’s own `configs/dev.yaml` belongs to its Make targets.
+
+- **New file.** Run `bothy init` once for a root Dockerfile or immediate service directories. Check the generated projects. With no detected Dockerfile it can produce a sample Nginx service. For a published image, supply `--image IMAGE --port PORT`. Review `init --compose FILE` output for copied secrets before staging.
+- **Local builds.** Set `context` to the last argument of `docker build` relative to the config directory. Resolve `dockerfile` within that context. Use the container’s listening port. For shared code use a common parent context and review `.dockerignore`.
+- **Dependencies.** Use `bothy addons --json` to inspect supported services. Use `connect` only on trusted generated workloads that read those client variables. Explicit `addons` run in every profile. Keep in-cluster service addresses separate from host forwards.
+- **Existing deployment.** Use `overlay` for Kustomize or `helm.chart` for Helm. Put chart-specific settings and connections in ordered `helm.values` files relative to the config, last override wins. Inspect the chart’s Deployment, Service ports and image keys. Pin an exact `helm.version` for remote sources. Use `helm.repo` with a bare chart name over HTTPS or a tagless `oci://` chart reference. Never paste registry credentials into YAML.
+- **Multiple services.** A profile chooses projects within a workspace. Use a separate environment for side-by-side runs. Keep published dependencies on their existing images. Use `bothy dev NAME` for a local edit. Only persist source changes with `bothy use` when requested.
+
+Check [fields and defaults](https://github.com/craigh33/bothy/blob/main/docs/projects.md) or [Helm and Kustomize examples](https://github.com/craigh33/bothy/blob/main/docs/manifests.md) before guessing a key.
+
+## Verify and report
+
+Review build commands, hooks and chart sources before running them. For config-only requests, stop after checking `bothy render` and `bothy doctor` where available. Both can download remote charts. Treat rendered manifests as sensitive. Distinguish a missing runtime or registry login from an invalid project.
+
+When asked to run the stack, use `bothy up`, check `bothy status --json` and `bothy ports --json`, then probe a known endpoint at the returned host address. Avoid leaving `dev` or a log stream running unless requested.
+
+On failure, inspect `bothy events --warnings` and `bothy logs NAME --tail 50 --follow=false`. Add `--previous` after a restart. For a lost forward from `up`, verify the target before `bothy ports --repair` and read the addresses again.
+
+Report the changed files, selected workspace, verification result and any running processes. Only clean up workspaces created for the task. Stopping a watch, changing profiles or running `down` may uninstall Helm releases and delete chart-managed data. Never replace a database or delete a cluster as a troubleshooting shortcut.

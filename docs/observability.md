@@ -13,7 +13,7 @@ Press `l` to see `Sent welcome email`. Type `/welcome` and press Enter to keep m
 | What you see | In the UI | From a terminal |
 | --- | --- | --- |
 | Pod stuck starting | `e` shows events for the service and its current pods. `E` shows warnings across the workspace. | `bothy events --warnings` |
-| Restart count rising | `v` shows the previous container’s logs. | `bothy logs api --previous` |
+| Restart count rising | `v` shows the previous container’s logs. | `bothy logs api --previous --tail 50 --follow=false` |
 | Requests failing | `l` shows recent logs. `L` follows the stream until Ctrl-C. | `bothy logs api` |
 | `PortOffline` | `1` shows the repair command. | `bothy ports --repair` |
 | Slow responses | `m` shows CPU and memory samples. | `bothy status --metrics` |

@@ -75,6 +75,11 @@ func bundle(tag, dir string) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
+	const licenseMode = 0o644
+	license, err := os.ReadFile("LICENSE.md")
+	if err != nil {
+		return err
+	}
 	var sums strings.Builder
 	for _, platform := range platforms {
 		system, arch, _ := strings.Cut(platform, "_")
@@ -110,6 +115,12 @@ func bundle(tag, dir string) error {
 		err = tw.WriteHeader(&tar.Header{Name: "bothy", Mode: 0755, Size: int64(len(data))})
 		if err == nil {
 			_, err = tw.Write(data)
+		}
+		if err == nil {
+			err = tw.WriteHeader(&tar.Header{Name: "LICENSE.md", Mode: licenseMode, Size: int64(len(license))})
+		}
+		if err == nil {
+			_, err = tw.Write(license)
 		}
 		if err = errors.Join(err, tw.Close(), gz.Close(), f.Close()); err != nil {
 			return err
