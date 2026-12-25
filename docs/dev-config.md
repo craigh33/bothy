@@ -215,7 +215,7 @@ Use `gh` or `glab` with access to the release. Tags can be explicit versions, `l
 
 Kind loads locally built images through Skaffold. Apple Container builds Dockerfiles natively and pushes to a loopback Zot registry on port 5526. Override `APPLE_REGISTRY_PORT` before starting the registry or use `APPLE_IMAGE_BACKEND=docker` with a running Docker daemon. Apple builds default to 6 GB of builder memory. Override `APPLE_BUILDER_MEMORY` when needed.
 
-For pure Go services, pass a Skaffold `ko` definition with `main: ./cmd/server` and install Go. The optional [CGO builder](../internal/images/build.go) also handles Linux Go Lambda binaries that need libvips. Set `cgoMain: ./cmd/lambda` on a locally built project to use it. The [PostGIS Dockerfile](../deployments/k8s/overlays/local/postgres/Dockerfile) is available for projects that maintain their own PostGIS image.
+For pure Go services, pass a Skaffold `ko` definition with `main: ./cmd/server` and install Go. The optional [CGO builder](../internal/images/build.go) also handles Linux Go Lambda binaries that need libvips. Set `cgoMain: ./cmd/lambda` on a locally built project to use it. The [PostGIS Dockerfile](../deployments/k8s/overlays/local/postgres/Dockerfile) uses PostgreSQL 17 with PostGIS 3.5 on amd64 and arm64. The built-in `postgis` add-on stays on PostgreSQL 16 for existing data volumes.
 
 Apple nodes reclaim temporary image archives and unused blocks after imports, starts and restores. The native build wrapper serializes builds, prunes the BuildKit cache to a target of about 20 GB and stops the shared Apple builder after a build.
 
