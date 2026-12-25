@@ -196,15 +196,23 @@ func versionFor(file, arch string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = z.Close() }()
+	const maxExpanded = 250 << 20
+	tooLarge := errors.New("uncompressed Lambda ZIP exceeds 250 MiB")
+	// Leave one byte for detecting overflow while still checking CRC at the limit.
+	payload := io.LimitedReader{N: maxExpanded + 1}
 	found := false
 	for _, entry := range z.File {
 		if !filepath.IsLocal(entry.Name) || entry.Mode()&os.ModeSymlink != 0 {
 			return "", errors.New("unsafe Lambda ZIP entry")
 		}
+		if payload.N <= 0 || entry.UncompressedSize64 >= uint64(payload.N) {
+			return "", tooLarge
+		}
 		r, err := entry.Open()
 		if err != nil {
 			return "", err
 		}
+		payload.R = r
 		if entry.Name == "bootstrap" {
 			if found {
 				_ = r.Close()
@@ -213,7 +221,7 @@ func versionFor(file, arch string) (string, error) {
 			found = true
 			if arch != "" {
 				var header [20]byte
-				_, err = io.ReadFull(r, header[:])
+				_, err = io.ReadFull(&payload, header[:])
 				machine := map[string]uint16{"arm64": 183, "x86_64": 62}[arch]
 				if err != nil || machine == 0 || string(header[:4]) != "\x7fELF" ||
 					binary.LittleEndian.Uint16(header[18:]) != machine {
@@ -222,7 +230,10 @@ func versionFor(file, arch string) (string, error) {
 				}
 			}
 		}
-		_, err = io.Copy(io.Discard, r)
+		_, err = io.Copy(io.Discard, &payload)
+		if payload.N == 0 {
+			err = tooLarge
+		}
 		if err = errors.Join(err, r.Close()); err != nil {
 			return "", err
 		}
