@@ -15,7 +15,7 @@ spec:
       serviceAccountName: alloy
       containers:
         - name: alloy
-          image: grafana/alloy:v1.20.1
+          image: grafana/alloy:v1.23.0
           imagePullPolicy: IfNotPresent
           args:
             - run
