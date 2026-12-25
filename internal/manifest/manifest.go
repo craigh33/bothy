@@ -42,8 +42,9 @@ func Resolve(dir, digest, version string) error {
 	if err = yaml.Unmarshal(data, &k); err != nil {
 		return err
 	}
-	for _, key := range []string{"images", "configMapGenerator"} {
-		if key == "images" && digest == "" || key == "configMapGenerator" && version == "" {
+	const images, generators = "images", "configMapGenerator"
+	for _, key := range []string{images, generators} {
+		if key == images && digest == "" || key == generators && version == "" {
 			continue
 		}
 		values, _ := k[key].([]any)
@@ -54,7 +55,7 @@ func Resolve(dir, digest, version string) error {
 		if !ok {
 			return fmt.Errorf("invalid %s", key)
 		}
-		if key == "images" {
+		if key == images {
 			delete(item, "newTag")
 			item["digest"] = digest
 		} else {

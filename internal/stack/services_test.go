@@ -18,6 +18,12 @@ func TestConfigureServices(t *testing.T) {
 	}
 	dir := t.TempDir()
 	file := filepath.Join(dir, "bothy.yaml")
+	allocate := func(name string, _, local int) (int, error) {
+		if name == "kafka" {
+			return 19092, nil
+		}
+		return local, nil
+	}
 	for _, tc := range []struct {
 		name, spec string
 		wants      map[string][]string
@@ -34,7 +40,11 @@ func TestConfigureServices(t *testing.T) {
 		{"custom", "{mysql: {image: example/test:1, env: {MODE: test}}}", map[string][]string{"mysql": {"MODE"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := os.WriteFile(file, []byte("projects: {web: {image: nginx}}\naddons: "+tc.spec), 0600); err != nil {
+			if err := os.WriteFile(
+				file,
+				[]byte("projects: {web: {image: nginx}}\naddons: "+tc.spec),
+				0600,
+			); err != nil {
 				t.Fatal(err)
 			}
 			c, err := config.Read(file, false)
@@ -45,38 +55,18 @@ func TestConfigureServices(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := Stack{
-				Target: cluster.Target{Root: root, Out: filepath.Join(dir, tc.name), Namespace: "bothy-test", Owner: "test"},
+				Target: cluster.Target{
+					Root:      root,
+					Out:       filepath.Join(dir, tc.name),
+					Namespace: "bothy-test",
+					Owner:     "test",
+				},
 			}
-			if err = s.Configure(c, false, func(name string, _, local int) (int, error) {
-				if name == "kafka" {
-					return 19092, nil
-				}
-				return local, nil
-			}); err != nil {
+			if err = s.Configure(c, false, allocate); err != nil {
 				t.Fatal(err)
 			}
 			for name, wants := range tc.wants {
-				data, err := os.ReadFile(filepath.Join(s.Out, "addons", name, "workload.yaml"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				text := string(data)
-				for _, value := range wants {
-					if !strings.Contains(text, value) {
-						t.Errorf("%s missing %q", name, value)
-					}
-				}
-				if strings.Contains(text, "MYSQL_PWD") || strings.Contains(text, "kind: Secret") {
-					t.Error("unexpected credentials in workload")
-				}
-				if tc.name == "ports" && name == "kafka" &&
-					(strings.Contains(text, "HOST://") || strings.Contains(text, "containerPort: 29092")) {
-					t.Error("host listener enabled without a forward")
-				}
-				if tc.name == "custom" &&
-					(slices.Contains(s.Plan.Presets, name) || strings.Contains(text, "secretKeyRef") || strings.Contains(text, "PersistentVolumeClaim")) {
-					t.Error("custom service acquired managed resources")
-				}
+				checkServiceWorkload(t, s, tc.name, name, wants)
 			}
 		})
 	}
@@ -131,33 +121,63 @@ addons:
 				values[key] = e["value"]
 			}
 		}
-		switch name {
-		case "api":
-			if len(env) != 8 || values["MYSQL_HOST"] != "mysql" || values["MYSQL_PORT"] != "3306" ||
-				values["MYSQL_PASSWORD"] != "bothy-mysql/MYSQL_PASSWORD" ||
-				values["KAFKA_BOOTSTRAP_SERVERS"] != "kafka:9092" ||
-				values["MODE"] != "local" ||
-				env[6].(object)["name"] != "DB_HOST" {
-				t.Fatal(env)
-			}
-		case "seed":
-			if len(env) != 5 || values["PGHOST"] != "postgis" || values["PGPASSWORD"] != "bothy-postgis/POSTGRES_PASSWORD" {
-				t.Fatal(env)
-			}
-		case "frontend", "worker":
-			service := name
-			if name == "worker" {
-				service = "queue"
-			}
-			if len(env) != 3 || values["OTEL_SERVICE_NAME"] != service ||
-				values["OTEL_EXPORTER_OTLP_ENDPOINT"] != "http://lgtm:4318" ||
-				values["OTEL_EXPORTER_OTLP_PROTOCOL"] != "http/protobuf" {
-				t.Fatal(env)
-			}
-		case "web":
-			if len(env) != 0 {
-				t.Fatal(env)
-			}
+		checkConnectionEnv(t, name, env, values)
+	}
+}
+
+func checkServiceWorkload(t *testing.T, s Stack, scenario, name string, wants []string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(s.Out, "addons", name, "workload.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, value := range wants {
+		if !strings.Contains(text, value) {
+			t.Errorf("%s missing %q", name, value)
+		}
+	}
+	if strings.Contains(text, "MYSQL_PWD") || strings.Contains(text, "kind: Secret") {
+		t.Error("unexpected credentials in workload")
+	}
+	if scenario == "ports" && name == "kafka" &&
+		(strings.Contains(text, "HOST://") || strings.Contains(text, "containerPort: 29092")) {
+		t.Error("host listener enabled without a forward")
+	}
+	if scenario == "custom" &&
+		(slices.Contains(s.Plan.Presets, name) || strings.Contains(text, "secretKeyRef") || strings.Contains(text, "PersistentVolumeClaim")) {
+		t.Error("custom service acquired managed resources")
+	}
+}
+
+func checkConnectionEnv(t *testing.T, name string, env []any, values map[string]any) {
+	t.Helper()
+	switch name {
+	case "api":
+		if len(env) != 8 || values["MYSQL_HOST"] != "mysql" || values["MYSQL_PORT"] != "3306" ||
+			values["MYSQL_PASSWORD"] != "bothy-mysql/MYSQL_PASSWORD" ||
+			values["KAFKA_BOOTSTRAP_SERVERS"] != "kafka:9092" ||
+			values["MODE"] != "local" ||
+			env[6].(object)["name"] != "DB_HOST" {
+			t.Fatal(env)
+		}
+	case "seed":
+		if len(env) != 5 || values["PGHOST"] != "postgis" || values["PGPASSWORD"] != "bothy-postgis/POSTGRES_PASSWORD" {
+			t.Fatal(env)
+		}
+	case "frontend", "worker":
+		service := name
+		if name == "worker" {
+			service = "queue"
+		}
+		if len(env) != 3 || values["OTEL_SERVICE_NAME"] != service ||
+			values["OTEL_EXPORTER_OTLP_ENDPOINT"] != "http://lgtm:4318" ||
+			values["OTEL_EXPORTER_OTLP_PROTOCOL"] != "http/protobuf" {
+			t.Fatal(env)
+		}
+	case "web":
+		if len(env) != 0 {
+			t.Fatal(env)
 		}
 	}
 }

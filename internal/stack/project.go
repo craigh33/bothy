@@ -38,9 +38,51 @@ func (r *renderer) project(name string, c config.Config) error {
 	}
 	firstForward := len(r.forwards)
 	ports := slices.Clone(p.Ports)
+	if err := r.projectPorts(name, ports, job); err != nil {
+		return err
+	}
+	persistent := false
+	if extra && c.Addons[name].Preset {
+		r.plan.Presets = append(r.plan.Presets, name)
+		p.Ports = ports
+		service := r.services[name]
+		service.Configure(name, p)
+		persistent = service.DataDir != ""
+	}
+	stage := filepath.Join(r.Out, group, name)
+	k := r.overlay(name)
+	image, err := r.projectImage(name, stage, p, built)
+	if err != nil {
+		return err
+	}
+	if len(image) > 0 {
+		k["images"] = []map[string]string{image}
+	}
+	if p.Helm != nil {
+		return r.addRelease(name, p, image, firstForward)
+	}
+	resource, err := r.resource(name, stage, p, job, persistent)
+	if err != nil {
+		return err
+	}
+	k["resources"] = []string{resource}
+	if p.Lambda != nil {
+		r.addFunction(name, *p.Lambda, built, k)
+	}
+	if err := manifest.Write(filepath.Join(stage, "kustomization.yaml"), k); err != nil {
+		return err
+	}
+
+	if job {
+		return r.jobStage(name, group, stage)
+	}
+	return nil
+}
+
+func (r *renderer) projectPorts(name string, ports []config.Port, job bool) error {
 	for i := range ports {
 		v := &ports[i]
-		if v.Port < 1 || v.Port > 65535 || !slices.Contains([]string{"", "TCP", "SCTP", "UDP"}, v.Protocol) {
+		if v.Port < 1 || v.Port > 65535 || !slices.Contains([]string{"", config.TCP, "SCTP", "UDP"}, v.Protocol) {
 			return fmt.Errorf("%s: invalid port or protocol", name)
 		}
 		if v.Local != 0 {
@@ -52,147 +94,140 @@ func (r *renderer) project(name string, c config.Config) error {
 			}
 		}
 	}
-	if extra && c.Addons[name].Preset {
-		r.plan.Presets = append(r.plan.Presets, name)
-		p.Ports = ports
-		config.Services[name].Configure(name, p)
+
+	return nil
+}
+
+func (r *renderer) addBuild(name string, p *config.Project) error {
+	r.plan.Build = append(r.plan.Build, name)
+	a, err := r.artifact(name, p)
+	if err != nil {
+		return err
 	}
-	stage := filepath.Join(r.Out, group, name)
-	k := r.overlay(name)
-	var image map[string]string
-	if built {
-		r.plan.Build = append(r.plan.Build, name)
-		a, err := r.artifact(name, p)
-		if err != nil {
-			return err
+	if p.Helm != nil && r.live && r.Native {
+		a["hooks"] = object{afterHook: []object{{commandField: []string{r.Binary, "_hook", "load-helm", name}}}}
+	} else {
+		r.loadManifests = true
+	}
+	r.artifacts = append(r.artifacts, a)
+	return nil
+}
+
+func publishedImage(name string, p *config.Project) (map[string]string, error) {
+	if p.Image == "" || strings.ContainsAny(p.Image, " \t\r\n") {
+		return nil, fmt.Errorf("%s: specify a published image", name)
+	}
+	repo, digest, _ := strings.Cut(p.Image, "@")
+	tag := p.Tag
+	if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
+		if tag == "" {
+			tag = repo[i+1:]
 		}
-		if p.Helm != nil && r.live && r.Native {
-			a["hooks"] = object{"after": []object{{"command": []string{r.Binary, "_hook", "load-helm", name}}}}
-		} else {
-			r.loadManifests = true
+		repo = repo[:i]
+	}
+	image := map[string]string{nameField: name, "newName": repo}
+	if digest != "" {
+		if p.Tag != "" {
+			return nil, fmt.Errorf("%s: choose a tag or digest", name)
 		}
-		r.artifacts = append(r.artifacts, a)
-	} else if p.Helm == nil || p.Image != "" {
-		if p.Image == "" || strings.ContainsAny(p.Image, " \t\r\n") {
-			return fmt.Errorf("%s: specify a published image", name)
+		image["digest"] = digest
+	} else {
+		if tag == "" {
+			tag = "latest"
 		}
-		repo, digest, _ := strings.Cut(p.Image, "@")
-		tag := p.Tag
-		if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
-			if tag == "" {
-				tag = repo[i+1:]
-			}
-			repo = repo[:i]
-		}
-		image = map[string]string{"name": name, "newName": repo}
-		if digest != "" {
-			if p.Tag != "" {
-				return fmt.Errorf("%s: choose a tag or digest", name)
-			}
-			image["digest"] = digest
-		} else {
-			if tag == "" {
-				tag = "latest"
-			}
-			image["newTag"] = tag
-		}
-		k["images"] = []map[string]string{image}
-		if p.Platform != "" {
-			r.plan.Preload = append(r.plan.Preload, images.Preload{Platform: p.Platform, Dir: stage, Image: image})
-		}
+		image["newTag"] = tag
 	}
 
-	if p.Helm != nil {
-		release, target, err := helm.Chart(r.Target, name, p, image)
-		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		for project, other := range r.plan.Releases {
-			if other.Name == target.Name || other.Deployment == target.Deployment ||
-				target.Service != "" && other.Service == target.Service {
-				return fmt.Errorf("%s and %s share a Helm release, Deployment or Service", project, name)
-			}
-		}
-		for _, f := range r.forwards[firstForward:] {
-			f["resourceName"] = target.Service
-		}
-		r.plan.Releases[name] = target
-		r.releases = append(r.releases, release)
-		return nil
+	return image, nil
+}
+
+func (r *renderer) addRelease(name string, p *config.Project, image map[string]string, firstForward int) error {
+	release, target, err := helm.Chart(r.Target, name, p, image)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
+	for project, other := range r.plan.Releases {
+		if other.Name == target.Name || other.Deployment == target.Deployment ||
+			target.Service != "" && other.Service == target.Service {
+			return fmt.Errorf("%s and %s share a Helm release, Deployment or Service", project, name)
+		}
+	}
+	for _, f := range r.forwards[firstForward:] {
+		f["resourceName"] = target.Service
+	}
+	r.plan.Releases[name] = target
+	r.releases = append(r.releases, release)
+	return nil
+}
+
+func (r *renderer) resource(name, stage string, p *config.Project, job, persistent bool) (string, error) {
 	if p.Overlay != "" {
 		source := config.ResolvePath(r.Root, p.Overlay)
 		if _, err := os.Stat(filepath.Join(source, "kustomization.yaml")); err != nil {
-			return err
+			return "", err
 		}
-		path, err := filepath.Rel(stage, source)
-		if err != nil {
-			return err
-		}
-		k["resources"] = []string{path}
-	} else {
-		docs, err := workload(name, p, job, built)
-		if err != nil {
-			return err
-		}
-		if extra && c.Addons[name].Preset && config.Services[name].DataDir != "" {
-			docs[0]["spec"].(object)["strategy"] = object{"type": "Recreate"}
-			docs = append(
-				docs,
-				object{
-					"apiVersion": "v1",
-					"kind":       "PersistentVolumeClaim",
-					"metadata":   object{"name": name + "-data"},
-					"spec": object{
-						"accessModes":      []string{"ReadWriteOnce"},
-						"storageClassName": "standard",
-						"resources":        object{"requests": object{"storage": "5Gi"}},
-					},
-				},
-			)
-		}
-		if err := manifest.Write(filepath.Join(stage, "workload.yaml"), docs...); err != nil {
-			return err
-		}
-		k["resources"] = []string{"workload.yaml"}
+
+		return filepath.Rel(stage, source)
 	}
-	if p.Lambda != nil {
-		r.enabled["aws-services"] = true
-		f := *p.Lambda
-		if built {
-			f.Artifact = nil
-		}
-		r.plan.Functions[name] = f
-		if f.Artifact != nil {
-			k["configMapGenerator"] = []object{{"name": name + "-artifact", "literals": []string{"version=unresolved"}}}
-		}
+	docs, err := workload(name, p, job, persistent)
+	if err != nil {
+		return "", err
 	}
-	if err := manifest.Write(filepath.Join(stage, "kustomization.yaml"), k); err != nil {
+	const file = "workload.yaml"
+	return file, manifest.Write(filepath.Join(stage, file), docs...)
+}
+
+func (r *renderer) jobStage(name, group, stage string) error {
+	path, err := filepath.Rel(r.Root, stage)
+	if err != nil {
 		return err
 	}
-	if job {
-		path, err := filepath.Rel(r.Root, stage)
-		if err != nil {
-			return err
-		}
-		hooks := object{
-			"before": hook(r.Kube("delete", "job", name, "--ignore-not-found").Args...),
-			"after":  hook(r.Kube("wait", "--for=condition=complete", "job/"+name, "--timeout=300s").Args...),
-		}
-		r.modules = append(
-			r.modules,
-			object{
-				"apiVersion": r.app["apiVersion"],
-				"kind":       "Config",
-				"metadata":   object{"name": group},
-				"manifests":  object{"kustomize": object{"paths": []string{path}}},
-				"deploy": object{
-					"kubeContext": r.Context,
-					"kubectl":     object{"defaultNamespace": r.Namespace, "hooks": hooks},
-				},
-			},
-		)
-		r.plan.Stages = append(r.plan.Stages, group)
+	hooks := object{
+		"before":  hook(r.Kube("delete", "job", name, "--ignore-not-found").Args...),
+		afterHook: hook(r.Kube("wait", "--for=condition=complete", "job/"+name, "--timeout=300s").Args...),
 	}
+	r.modules = append(
+		r.modules,
+		object{
+			apiVersionField: r.app[apiVersionField],
+			kindField:       "Config",
+			metadataField:   object{nameField: group},
+			"manifests":     object{"kustomize": object{pathsField: []string{path}}},
+			"deploy": object{
+				"kubeContext": r.Context,
+				"kubectl":     object{"defaultNamespace": r.Namespace, "hooks": hooks},
+			},
+		},
+	)
+	r.plan.Stages = append(r.plan.Stages, group)
 	return nil
+}
+
+func (r *renderer) projectImage(name, stage string, p *config.Project, built bool) (map[string]string, error) {
+	if built {
+		return nil, r.addBuild(name, p)
+	}
+	if p.Helm != nil && p.Image == "" {
+		return map[string]string{}, nil
+	}
+	image, err := publishedImage(name, p)
+	if err != nil {
+		return nil, err
+	}
+	if p.Platform != "" {
+		r.plan.Preload = append(r.plan.Preload, images.Preload{Platform: p.Platform, Dir: stage, Image: image})
+	}
+	return image, nil
+}
+
+func (r *renderer) addFunction(name string, f config.Function, built bool, k object) {
+	r.enabled["aws-services"] = true
+
+	if built {
+		f.Artifact = nil
+	}
+	r.plan.Functions[name] = f
+	if f.Artifact != nil {
+		k["configMapGenerator"] = []object{{nameField: name + "-artifact", "literals": []string{"version=unresolved"}}}
+	}
 }

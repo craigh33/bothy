@@ -22,20 +22,25 @@ var Name = regexp.MustCompile("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$")
 var Slug = regexp.MustCompile("^[a-z]([-a-z0-9]{0,38}[a-z0-9])?$")
 
 // Builtins lists add-ons with bundled overlays or setup steps.
-var Builtins = []string{
-	"inotify",
-	"sealed-secrets",
-	"secrets",
-	"postgres",
-	"databases",
-	"valkey",
-	"unleash",
-	"ministack",
-	"aws-services",
-	"lgtm",
+func Builtins() []string {
+	return []string{
+		"inotify",
+		"sealed-secrets",
+		"secrets",
+		Postgres,
+		"databases",
+		Valkey,
+		Unleash,
+		Ministack,
+		"aws-services",
+		LGTM,
+	}
 }
 
 type object = map[string]any
+
+// TCP is the default service port protocol.
+const TCP = "TCP"
 
 // Port maps a service port to an optional local listener.
 type Port struct {
@@ -120,6 +125,28 @@ func merge(base, patch *yaml.Node) {
 // Read decodes the file and its local overrides, preserving job order.
 func Read(file string, checkout bool) (Config, error) {
 	var cfg Config
+	doc, err := readDocument(file, checkout)
+	if err != nil {
+		return cfg, err
+	}
+	if err = cfg.normalize(doc, checkout); err != nil {
+		return cfg, err
+	}
+	data, err := yaml.Marshal(doc)
+	if err != nil {
+		return cfg, err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err = dec.Decode(&cfg); err != nil {
+		return cfg, err
+	}
+
+	err = cfg.validateProjects(checkout)
+	return cfg, err
+}
+
+func readDocument(file string, checkout bool) (*yaml.Node, error) {
 	var doc yaml.Node
 	paths := []string{file}
 	if !checkout {
@@ -131,14 +158,14 @@ func Read(file string, checkout bool) (Config, error) {
 			continue
 		}
 		if err != nil {
-			return cfg, err
+			return nil, err
 		}
 		var node yaml.Node
 		if err = yaml.Unmarshal(data, &node); err != nil {
-			return cfg, err
+			return nil, err
 		}
 		if len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
-			return cfg, fmt.Errorf("expected a mapping in %s", path)
+			return nil, fmt.Errorf("expected a mapping in %s", path)
 		}
 		if i == 0 {
 			doc = *node.Content[0]
@@ -146,61 +173,71 @@ func Read(file string, checkout bool) (Config, error) {
 			merge(&doc, node.Content[0])
 		}
 	}
+
+	return &doc, nil
+}
+
+func (c *Config) normalize(doc *yaml.Node, checkout bool) error {
 	for i := 0; i < len(doc.Content); i += 2 {
 		key, val := doc.Content[i].Value, doc.Content[i+1]
 		if key == "jobs" && val.Kind == yaml.MappingNode {
 			for j := 0; j < len(val.Content); j += 2 {
-				cfg.JobOrder = append(cfg.JobOrder, val.Content[j].Value)
+				c.JobOrder = append(c.JobOrder, val.Content[j].Value)
 			}
 		}
-		if key == "addons" && val.Kind == yaml.SequenceNode {
-			empty := map[string]object{}
-			for _, n := range val.Content {
-				if !slices.Contains(Builtins, n.Value) && (Services[n.Value].Image == "" || checkout) {
-					return cfg, fmt.Errorf("unknown add-on %q", n.Value)
-				}
-				empty[n.Value] = object{}
+		if key != "addons" || val.Kind != yaml.SequenceNode {
+			continue
+		}
+		services := Services()
+		builtins := Builtins()
+		empty := map[string]object{}
+		for _, n := range val.Content {
+			if !slices.Contains(builtins, n.Value) && (services[n.Value].Image == "" || checkout) {
+				return fmt.Errorf("unknown add-on %q", n.Value)
 			}
-			if err := val.Encode(empty); err != nil {
-				return cfg, err
-			}
+			empty[n.Value] = object{}
+		}
+		if err := val.Encode(empty); err != nil {
+			return err
 		}
 	}
-	data, err := yaml.Marshal(&doc)
-	if err != nil {
-		return cfg, err
+
+	return nil
+}
+
+func (c *Config) validateProjects(checkout bool) error {
+	if c.Name == "" {
+		c.Name = "bothy"
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err = dec.Decode(&cfg); err != nil {
-		return cfg, err
+	if !Slug.MatchString(c.Name) {
+		return errors.New("name must be a lowercase DNS label of up to 40 characters")
 	}
-	if cfg.Name == "" {
-		cfg.Name = "bothy"
+	if len(c.Projects) == 0 {
+		return errors.New("add at least one service under projects")
 	}
-	if !Slug.MatchString(cfg.Name) {
-		return cfg, errors.New("name must be a lowercase DNS label of up to 40 characters")
+	if err := c.validateSources(c.Projects, checkout); err != nil {
+		return err
 	}
-	if len(cfg.Projects) == 0 {
-		return cfg, errors.New("add at least one service under projects")
-	}
-	for _, projects := range []map[string]*Project{cfg.Projects, cfg.Jobs} {
-		for n, p := range projects {
-			if !Name.MatchString(n) || p == nil {
-				return cfg, fmt.Errorf("invalid project or job %q", n)
-			}
-			if p.Repo != "" && (checkout || cfg.Jobs[n] != nil) {
-				return cfg, fmt.Errorf("%s: repo is only supported for CLI projects", n)
-			}
-			if p.Ref != "" && p.Repo == "" {
-				return cfg, fmt.Errorf("%s: ref requires repo", n)
-			}
-			if cfg.Jobs[n] != nil && cfg.Projects[n] != nil {
-				return cfg, fmt.Errorf("duplicate job and project %s", n)
-			}
+	return c.validateSources(c.Jobs, checkout)
+}
+
+func (c *Config) validateSources(projects map[string]*Project, checkout bool) error {
+	for n, p := range projects {
+		if !Name.MatchString(n) || p == nil {
+			return fmt.Errorf("invalid project or job %q", n)
+		}
+		if p.Repo != "" && (checkout || c.Jobs[n] != nil) {
+			return fmt.Errorf("%s: repo is only supported for CLI projects", n)
+		}
+		if p.Ref != "" && p.Repo == "" {
+			return fmt.Errorf("%s: ref requires repo", n)
+		}
+		if c.Jobs[n] != nil && c.Projects[n] != nil {
+			return fmt.Errorf("duplicate job and project %s", n)
 		}
 	}
-	return cfg, nil
+
+	return nil
 }
 
 // ResolvePath keeps empty and absolute paths and resolves relative paths against base.
@@ -217,6 +254,40 @@ func (c *Config) Resolve(o Options) error {
 	if o.Checkout {
 		base = "."
 	}
+	if err := c.validateSelection(o); err != nil {
+		return err
+	}
+	for _, secrets := range []map[string]string{c.Secrets, c.AWS.Secrets} {
+		for n, path := range secrets {
+			secrets[n] = ResolvePath(base, path)
+		}
+	}
+
+	addons := addonResolver{cfg: c, checkout: o.Checkout, services: Services(), connected: map[string]bool{}}
+	for _, n := range append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...) {
+		p, job := c.Jobs[n]
+		if !job {
+			p = c.Projects[n]
+		}
+		build, deploy := c.selection(n, p, job, o)
+		if err := p.resolveHelm(n, base, job || o.Checkout); err != nil {
+			return err
+		}
+		p.Build, p.Deploy = &build, &deploy
+		p.resolvePaths(n, base, job || o.Checkout)
+		if err := p.resolvePorts(n, job); err != nil {
+			return err
+		}
+		if len(p.Connect) > 0 {
+			if err := addons.connect(n, p); err != nil {
+				return err
+			}
+		}
+	}
+	return addons.resolve(base)
+}
+
+func (c *Config) validateSelection(o Options) error {
 	if o.Published && len(o.Services) > 0 {
 		return errors.New("choose local services or --published")
 	}
@@ -240,112 +311,87 @@ func (c *Config) Resolve(o Options) error {
 	if o.Profile != "" && chosen == nil {
 		return fmt.Errorf("unknown profile %s", o.Profile)
 	}
-	for _, secrets := range []map[string]string{c.Secrets, c.AWS.Secrets} {
-		for n, path := range secrets {
-			secrets[n] = ResolvePath(base, path)
-		}
-	}
-	connected := map[string]bool{}
-	for _, n := range append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...) {
-		p, job := c.Jobs[n]
-		if !job {
-			p = c.Projects[n]
-		}
-		deploy := job || !o.Checkout
-		if p.Deploy != nil {
-			deploy = *p.Deploy
-		}
-		chartOnly := p.Helm != nil && p.Context == "" && p.Repo == "" && p.Dockerfile == "" && p.Ko == nil &&
-			p.Custom == nil &&
-			p.CGOMain == "" &&
-			(p.Build == nil || !*p.Build)
-		build := !job && !o.Checkout && p.Image == "" && !chartOnly
-		if p.Build != nil {
-			build = *p.Build
-		}
-		if !job {
-			if chosen != nil {
-				deploy = chosen[0] == "*" || slices.Contains(chosen, n)
-			}
-			if o.Checkout && o.Published {
-				deploy = true
-			}
-			choice := o.Sources[n]
-			if len(o.Services) > 0 {
-				choice = ""
-				if slices.Contains(o.Services, n) {
-					if !chartOnly {
-						choice = "local"
-					}
-					deploy = true
-				} else if p.Image != "" {
-					choice = "published"
-				}
-			}
-			if choice != "" {
-				build = choice == "local"
-			}
-			if o.Published {
-				build = false
-			}
-		}
-		if job && p.When != nil {
+
+	return nil
+}
+
+func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, bool) {
+	if job {
+		deploy := p.Deploy == nil || *p.Deploy
+		if p.When != nil {
 			deploy = deploy && slices.ContainsFunc(p.When, func(name string) bool {
 				app := c.Projects[name]
 				return app != nil && *app.Deploy
 			})
 		}
-		if h := p.Helm; h != nil {
-			if job || o.Checkout {
-				return fmt.Errorf("%s: helm is only supported for projects in bothy.yaml", n)
-			}
-			if p.Overlay != "" || p.Lambda != nil || p.Platform != "" {
-				return fmt.Errorf("%s: helm cannot be combined with overlay, lambda or platform", n)
-			}
-			if p.Env != nil || p.Pod != nil || p.Container != nil || len(p.Connect) > 0 {
-				return fmt.Errorf("%s: configure env, pod, container and connections in helm.values", n)
-			}
-			if p.Tag != "" && p.Image == "" {
-				return fmt.Errorf("%s: tag requires image", n)
-			}
-			if err := h.resolve(n, base); err != nil {
-				return err
-			}
-		}
-		p.Build, p.Deploy = &build, &deploy
-		if p.Context == "" {
-			p.Context = "."
-			if !o.Checkout && !job && (p.Repo != "" || build && p.Image != "") {
-				p.Context = "../" + n
-			}
-		}
-		p.Context = ResolvePath(base, p.Context)
-		p.Overlay = ResolvePath(base, p.Overlay)
-		if p.Lambda != nil && p.Lambda.Artifact != nil {
-			a := p.Lambda.Artifact
-			a.Path = ResolvePath(base, a.Path)
-		}
-		if p.Port != nil {
-			if p.Ports != nil {
-				return fmt.Errorf("%s: choose port or ports", n)
-			}
-			local := *p.Port
-			if local < 1024 {
-				local = 8080
-			}
-			p.Ports = []Port{{Port: *p.Port, Local: local}}
-		}
-		if p.HTTPPort != 0 && (job || !slices.ContainsFunc(p.Ports, func(port Port) bool {
-			return port.Port == p.HTTPPort && port.Local > 0 && (port.Protocol == "" || port.Protocol == "TCP")
-		})) {
-			return fmt.Errorf("%s: httpPort must match a forwarded TCP service port", n)
-		}
-		if len(p.Connect) == 0 {
-			continue
-		}
-		if err := c.connect(n, p, o.Checkout, connected); err != nil {
-			return err
+		return p.Build != nil && *p.Build, deploy
+	}
+	deploy := !o.Checkout
+	if p.Deploy != nil {
+		deploy = *p.Deploy
+	}
+	if chosen := c.Profiles[o.Profile]; chosen != nil {
+		deploy = chosen[0] == "*" || slices.Contains(chosen, n)
+	}
+	if o.Checkout && o.Published {
+		deploy = true
+	}
+	local := slices.Contains(o.Services, n)
+	return p.localBuild(n, o, local), deploy || local
+}
+
+func (p *Project) localBuild(n string, o Options, selected bool) bool {
+	if o.Published {
+		return false
+	}
+	chartOnly := p.Helm != nil && p.Context == "" && p.Repo == "" && p.Dockerfile == "" &&
+		p.Ko == nil && p.Custom == nil && p.CGOMain == "" && (p.Build == nil || !*p.Build)
+	switch {
+	case selected && !chartOnly:
+		return true
+	case len(o.Services) > 0 && !selected && p.Image != "":
+		return false
+	case len(o.Services) == 0 && o.Sources[n] != "":
+		return o.Sources[n] == "local"
+	case p.Build != nil:
+		return *p.Build
+	default:
+		return !o.Checkout && p.Image == "" && !chartOnly
+	}
+}
+
+func (p *Project) resolvePaths(n, base string, jobOrCheckout bool) {
+	if p.Context == "" {
+		p.Context = "."
+		if !jobOrCheckout && (p.Repo != "" || *p.Build && p.Image != "") {
+			p.Context = "../" + n
 		}
 	}
-	return c.resolveAddons(base, o.Checkout, connected)
+	p.Context = ResolvePath(base, p.Context)
+	p.Overlay = ResolvePath(base, p.Overlay)
+	if p.Lambda != nil && p.Lambda.Artifact != nil {
+		a := p.Lambda.Artifact
+		a.Path = ResolvePath(base, a.Path)
+	}
+}
+
+func (p *Project) resolvePorts(n string, job bool) error {
+	if p.Port != nil {
+		if p.Ports != nil {
+			return fmt.Errorf("%s: choose port or ports", n)
+		}
+		local := *p.Port
+		const firstUnprivilegedPort = 1024
+		if local < firstUnprivilegedPort {
+			local = 8080
+		}
+		p.Ports = []Port{{Port: *p.Port, Local: local}}
+	}
+	if p.HTTPPort != 0 && (job || !slices.ContainsFunc(p.Ports, func(port Port) bool {
+		return port.Port == p.HTTPPort && port.Local > 0 && (port.Protocol == "" || port.Protocol == TCP)
+	})) {
+		return fmt.Errorf("%s: httpPort must match a forwarded TCP service port", n)
+	}
+
+	return nil
 }
