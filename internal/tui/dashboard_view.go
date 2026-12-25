@@ -83,6 +83,9 @@ func (d *frame) printAt(x, y int, style tcell.Style, text string) {
 func (d *frame) drawPicker() {
 	const reservedRows = 6
 	d.printAt(1, 0, d.accent, "BOTHY   /   Workspaces")
+	if d.incomplete {
+		d.printAt(1, 1, d.warn, "Unreadable files. Run bothy list for details.")
+	}
 	d.printAt(1, 2, d.dim, "  PROJECT                 ID             STATE        RUNTIME")
 	room := d.height - reservedRows
 	start := max(0, d.cursor-room+1)
@@ -106,10 +109,10 @@ func (d *frame) drawPicker() {
 			),
 		)
 	}
-	if len(d.choices) == 0 {
-		d.printAt(1, firstServiceRow, d.base, "Run bothy up inside a project first.")
-	} else {
+	if len(d.choices) > 0 {
 		d.printAt(1, d.height-2, d.dim, d.choices[d.cursor].Path)
+	} else if !d.incomplete {
+		d.printAt(1, firstServiceRow, d.base, "Run bothy up inside a project first.")
 	}
 	d.printAt(1, d.height-1, d.accent, "↑↓ select   Enter switch   Esc back   q quit")
 }

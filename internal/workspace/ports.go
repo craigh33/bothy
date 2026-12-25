@@ -50,7 +50,11 @@ func (w *Workspace) reservePorts() error {
 	if err != nil {
 		return err
 	}
-	for _, st := range list {
+	w.unknownReservations = list.Unreadable != nil
+	if w.unknownReservations {
+		fmt.Fprintln(os.Stderr, "bothy:", list.Unreadable)
+	}
+	for _, st := range list.States {
 		if st.Namespace != w.Namespace && st.active() {
 			for _, b := range st.Ports {
 				w.reserved[b.Local] = true
@@ -122,32 +126,40 @@ func (w *Workspace) allocate(name string, port, preferred int) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var network net.ListenConfig
+	var local int
 	for _, n := range candidates {
 		if w.reserved[n] {
 			continue
 		}
-		if old.Local != n || !w.Owns(key, old) {
-			listener, err := network.Listen(ctx, "tcp4", "127.0.0.1:"+strconv.Itoa(n))
-			if err != nil {
-				continue
-			}
-			addr, ok := listener.Addr().(*net.TCPAddr)
-			if err := listener.Close(); err != nil {
-				return 0, err
-			}
-			if !ok {
-				return 0, errors.New("expected a TCP listener")
-			}
-			n = addr.Port
-			if w.reserved[n] {
-				continue
-			}
+		if old.Local == n && w.Owns(key, old) {
+			local = n
+			break
 		}
-		w.reserved[n] = true
-		w.ports[key] = Binding{Local: n, Requested: preferred}
-		return n, nil
+		if w.unknownReservations {
+			return 0, fmt.Errorf("cannot verify port reservations for %s until all workspace files are readable", key)
+		}
+		listener, err := network.Listen(ctx, "tcp4", "127.0.0.1:"+strconv.Itoa(n))
+		if err != nil {
+			continue
+		}
+		addr, ok := listener.Addr().(*net.TCPAddr)
+		if err := listener.Close(); err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, errors.New("expected a TCP listener")
+		}
+		if !w.reserved[addr.Port] {
+			local = addr.Port
+			break
+		}
 	}
-	return 0, fmt.Errorf("no free port for %s", key)
+	if local == 0 {
+		return 0, fmt.Errorf("no free port for %s", key)
+	}
+	w.reserved[local] = true
+	w.ports[key] = Binding{Local: local, Requested: preferred}
+	return local, nil
 }
 
 func (w *Workspace) stop(ports map[string]Binding) {

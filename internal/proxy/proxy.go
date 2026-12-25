@@ -23,22 +23,22 @@ type route struct {
 }
 
 // Keep a worktree-specific address even when a second checkout shares the name.
-func routes(states []workspace.State) map[string]route {
+func routes(list workspace.Inventory) map[string]route {
 	result := map[string]route{}
 	counts := map[string]int{}
-	for _, st := range states {
+	for _, st := range list.States {
 		if st.Phase == "running" {
 			counts[st.String()]++
 		}
 	}
-	for _, st := range states {
+	for _, st := range list.States {
 		if st.Phase != "running" {
 			continue
 		}
 		for name := range st.HTTP {
 			dest := route{st, name}
 			result[name+"."+st.Name+"."+strings.TrimPrefix(st.Namespace, "bothy-")+".localhost"] = dest
-			if counts[st.String()] == 1 {
+			if list.Unreadable == nil && counts[st.String()] == 1 {
 				alias := st.Name
 				if st.Environment != "" {
 					alias += "." + st.Environment
@@ -55,9 +55,12 @@ func Serve(home string, port int) error {
 	if port < 1 || port > 65535 {
 		return errors.New("port must be between 1 and 65535")
 	}
-	states, err := workspace.List(home)
+	list, err := workspace.List(home)
 	if err != nil {
 		return err
+	}
+	if list.Unreadable != nil {
+		fmt.Fprintln(os.Stderr, "bothy: use workspace ID addresses until all files are readable:", list.Unreadable)
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -70,7 +73,7 @@ func Serve(home string, port int) error {
 	defer func() { _ = listener.Close() }()
 	fmt.Fprintf(os.Stdout, "Bothy HTTP proxy on %s. Press Ctrl-C to stop.\n", addr)
 	var hosts []string
-	for name := range routes(states) {
+	for name := range routes(list) {
 		hosts = append(hosts, name)
 	}
 	slices.Sort(hosts)
@@ -95,12 +98,12 @@ func handler(home string, port int) http.HandlerFunc {
 		if err != nil {
 			host = r.Host
 		}
-		states, err := workspace.List(home)
+		list, err := workspace.List(home)
 		if err != nil {
 			http.Error(w, "Workspace state unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		dest, ok := routes(states)[strings.ToLower(host)]
+		dest, ok := routes(list)[strings.ToLower(host)]
 		if !ok {
 			http.NotFound(w, r)
 			return

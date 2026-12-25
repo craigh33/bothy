@@ -4,7 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/craigh33/bothy/internal/store"
 )
 
 func TestAllocate(t *testing.T) {
@@ -43,5 +48,37 @@ func TestAllocate(t *testing.T) {
 	w = Workspace{State: old, ports: map[string]Binding{}, reserved: map[int]bool{}}
 	if port, err := w.allocate("web", 80, busy); err != nil || port != a {
 		t.Fatal(port, err)
+	}
+}
+
+func TestReservePorts(t *testing.T) {
+	w := Workspace{Home: t.TempDir(), reserved: map[int]bool{}, ports: map[string]Binding{}}
+	dir := filepath.Join(w.Home, "stacks", "aaaaaaaaaaaa")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(file, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.reservePorts(); err != nil {
+		t.Fatalf("launch without forwards was blocked: %v", err)
+	}
+	if _, err := w.allocate("api", 80, 8080); err == nil || !strings.Contains(err.Error(), "reservations") {
+		t.Fatalf("unchecked port allocation: %v", err)
+	}
+	state := State{
+		Namespace: "bothy-aaaaaaaaaaaa",
+		Phase:     phaseRunning,
+		Ports:     map[string]Binding{"web:80": {Local: 8080}},
+	}
+	if err := store.Save(file, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.reservePorts(); err != nil {
+		t.Fatal(err)
+	}
+	if port, err := w.allocate("api", 80, 8080); err != nil || port == 8080 {
+		t.Fatalf("port after state recovery: %d, %v", port, err)
 	}
 }
