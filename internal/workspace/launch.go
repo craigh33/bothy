@@ -17,16 +17,17 @@ import (
 )
 
 const (
-	phaseRunning  = "running"
-	phaseStarting = "starting"
-	phaseWatching = "watching"
+	phaseFailed     = "failed"
+	phaseWatchEnded = "watch ended"
+	phaseRunning    = "running"
+	phaseStarting   = "starting"
+	phaseWatching   = "watching"
 )
 
 // Launch renders or deploys a resolved configuration while protecting shared setup.
 func (w *Workspace) Launch(action string, c config.Config) error {
 	live := action == "dev" || action == "up"
-	active := len(w.State.Releases) > 0 || w.State.active()
-	if live && active &&
+	if live && w.State.needsCleanup() &&
 		(w.Backend != w.State.Runtime || w.Cluster != w.State.Cluster) {
 		return errors.New("run bothy down before changing cluster or runtime")
 	}
@@ -77,12 +78,15 @@ func (w *Workspace) launchLive(action string, c config.Config) (err error) {
 	if err = w.check(false); err != nil {
 		return err
 	}
+	if err = w.SetupNamespace(); err != nil {
+		return err
+	}
 	if err = w.beginLaunch(c); err != nil {
 		return err
 	}
 	defer func() {
-		if err != nil && w.State.Phase == phaseStarting {
-			w.State.Phase = "failed"
+		if err != nil && (w.State.Phase == phaseStarting || w.State.Phase == phaseWatching) {
+			w.State.Phase = phaseFailed
 			w.State.Ports = nil
 			err = errors.Join(err, store.Save(w.StatePath, w.State))
 		}
@@ -96,6 +100,12 @@ func (w *Workspace) launchLive(action string, c config.Config) (err error) {
 		return err
 	}
 	return w.deploy(action)
+}
+
+func (s State) needsCleanup() bool {
+	// Older records only have the launch phase and previously selected workloads.
+	return s.CleanupPending || s.active() || len(s.Releases) > 0 ||
+		len(s.Selected) > 0 && (s.Phase == phaseFailed || s.Phase == phaseWatchEnded)
 }
 
 func (s State) active() bool {
@@ -125,6 +135,8 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	}
 	w.stop(w.State.Ports)
 	w.State = State{
+		CleanupPending: true,
+
 		Releases:    w.State.Releases,
 		Name:        c.Name,
 		Environment: w.State.Environment,
@@ -136,6 +148,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 		Ports:       w.ports,
 		Sources:     w.State.Sources,
 		Selected:    w.State.Selected,
+		Addons:      w.State.pendingAddons(w.Plan.Addons),
 		Builds:      w.Plan.Build,
 		Projects:    slices.Sorted(maps.Keys(c.Projects)),
 	}
@@ -143,7 +156,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 }
 
 func (w *Workspace) reconcile(c config.Config) error {
-	if err := w.Setup(); err != nil {
+	if err := w.Provision(); err != nil {
 		return err
 	}
 	if err := helm.Reconcile(&w.Target, w.Plan.Releases, w.State.Releases); err != nil {
@@ -165,6 +178,9 @@ func (w *Workspace) reconcile(c config.Config) error {
 				return err
 			}
 		}
+	}
+	if err := w.reconcileAddons(); err != nil {
+		return err
 	}
 	w.State.HTTP = map[string]int{}
 	for name, p := range c.Projects {
@@ -189,10 +205,12 @@ func (w *Workspace) deploy(action string) error {
 		interrupts := make(chan os.Signal, 1)
 		signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
 		defer signal.Stop(interrupts)
-		err := w.Skaffold("dev")
-		w.State.Phase = "watch ended"
+		if err := w.Skaffold("dev"); err != nil {
+			return err
+		}
+		w.State.Phase = phaseWatchEnded
 		w.State.Ports = nil
-		return errors.Join(err, store.Save(w.StatePath, w.State))
+		return store.Save(w.StatePath, w.State)
 	}
 	if err := w.Skaffold("run"); err != nil {
 		return err

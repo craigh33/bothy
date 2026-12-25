@@ -130,11 +130,7 @@ func (cmd *invocation) run(action string, args []string) error {
 		return proxy.Serve(home, cmd.port)
 	}
 	if action == actionList {
-		states, err := workspace.List(home)
-		if err != nil {
-			return err
-		}
-		return listWorkspaces(home, states, cmd.asJSON)
+		return listWorkspaces(home, cmd.asJSON, os.Stdout, os.Stderr)
 	}
 	return cmd.runWorkspace(home, action, args)
 }
@@ -169,11 +165,11 @@ func (cmd *invocation) selectWorkspace(home string) (string, error) {
 		return "", errors.New("provide an environment name")
 	}
 	if cmd.selector != "" {
-		states, err := workspace.List(home)
+		list, err := workspace.List(home)
 		if err != nil {
 			return "", err
 		}
-		selected, err := workspace.Select(states, cmd.selector)
+		selected, err := list.Select(cmd.selector)
 		if err != nil {
 			return "", err
 		}

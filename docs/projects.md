@@ -89,7 +89,7 @@ Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and 
 | `port` | integer | One TCP container port, 1–65535. Bothy prefers the same loopback port, or 8080 for ports below 1024. |
 | `ports` | list | Use instead of `port`. Each entry needs `port`. Optional `protocol` is `TCP` (default), `UDP` or `SCTP`. Set `localPort` for a TCP forward. Without it, the port is internal. Omit both fields for a worker. |
 | `httpPort` | integer | Opt into [HTTP proxy routing](dev-config.md#finding-running-services). Must match a forwarded TCP **service** port. |
-| `connect` | list of names | Start [built-in dependencies](dev-config.md#connect-an-application-to-a-service) for this project and provide their client variables. Overlapping variable names cause an error. |
+| `connect` | list of names | Start [built-in dependencies](dev-config.md#connect-an-application-to-a-service) for this project and provide their client variables. Switching profiles stops dependencies that no selected project or job needs. Explicit add-ons, volumes and secrets are retained. Overlapping variable names cause an error. |
 | `env` | string map | Environment variables for the running app. For example, `env: {LOG_LEVEL: debug, FEATURE_X: "true"}`. |
 | `container` | map | Kubernetes container fields such as `command`, `args`, `envFrom`, `readinessProbe`, `resources` and `volumeMounts`. Bothy owns the name and image. |
 | `pod` | map | Kubernetes PodSpec fields such as `volumes`, `securityContext` or `imagePullSecrets`. Bothy supplies `containers`. |

@@ -43,6 +43,7 @@ func TestKind(t *testing.T) {
 		client: &http.Client{Timeout: 3 * time.Second},
 	}
 	k.workspaces(t)
+	t.Run("profiles", k.profiles)
 	k.welcome(t)
 	t.Run("helm", k.helm)
 	t.Run("postgis", k.postgis)
@@ -234,6 +235,21 @@ func (k kindSuite) welcome(t *testing.T) {
 	runKind(t, welcome, k.binary, "down")
 }
 
+func (k kindSuite) namespace(t *testing.T, dir string) string {
+	t.Helper()
+	var list []workspaceSummary
+	if err := json.Unmarshal([]byte(runKind(t, dir, k.binary, "list", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range list {
+		if filepath.Dir(row.Path) == dir {
+			return "bothy-" + row.ID
+		}
+	}
+	t.Fatalf("missing workspace for %s", dir)
+	return ""
+}
+
 func (k kindSuite) helm(t *testing.T) {
 	dir := copyHelmExample(t, k.root)
 	if err := os.WriteFile(
@@ -249,19 +265,7 @@ func (k kindSuite) helm(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.checkNginx(t, ports["web:80"])
-	var list []workspaceSummary
-	if err := json.Unmarshal([]byte(runKind(t, dir, k.binary, "list", "--json")), &list); err != nil {
-		t.Fatal(err)
-	}
-	var namespace string
-	for _, row := range list {
-		if filepath.Dir(row.Path) == dir {
-			namespace = "bothy-" + row.ID
-		}
-	}
-	if namespace == "" {
-		t.Fatal("missing Helm workspace")
-	}
+	namespace := k.namespace(t, dir)
 	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
 	if names := runKind(t, dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "web" {
 		t.Fatal(names)

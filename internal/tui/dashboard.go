@@ -25,7 +25,7 @@ type dashboard struct {
 	snapshot
 
 	view                     pane
-	picker                   bool
+	picker, incomplete       bool
 	choices                  []workspace.State
 	cursor                   int
 	help, paused, searching  bool
@@ -133,13 +133,14 @@ func (d *dashboardSession) requestRefresh(ctx context.Context) error {
 }
 
 func (d *dashboardSession) loadChoices() error {
-	states, err := workspace.List(d.w.Home)
+	list, err := workspace.List(d.w.Home)
 	if err != nil {
 		return err
 	}
 	validID := regexp.MustCompile("^bothy-[a-f0-9]{12}$")
 	d.choices = nil
-	for _, choice := range states {
+	d.incomplete = list.Unreadable != nil
+	for _, choice := range list.States {
 		if validID.MatchString(choice.Namespace) {
 			d.choices = append(d.choices, choice)
 		}
