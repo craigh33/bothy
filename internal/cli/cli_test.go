@@ -130,6 +130,53 @@ func TestEnvironment(t *testing.T) {
 	}
 }
 
+func TestUseHelmSources(t *testing.T) {
+	var app App
+	home := t.TempDir()
+	t.Setenv("BOTHY_HOME", home)
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	const projects = `projects:
+  web: {context: ./site, build: false, helm: {chart: ./chart}}
+  api: {helm: {chart: oci://registry.example.test/charts/api, version: 1.2.3}}
+`
+	if err := os.WriteFile(file, []byte(projects), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Run([]string{"use", "published", "web", "-f", file}); err != nil {
+		t.Fatal(err)
+	}
+	err := app.Run([]string{"use", "local", "web", "api", "-f", file})
+	if err == nil || !strings.Contains(err.Error(), "api") || !strings.Contains(err.Error(), "context") {
+		t.Fatalf("expected local build guidance for api, got %v", err)
+	}
+	file, err = filepath.EvalSymlinks(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := workspace.Workspace{Home: home, File: file}
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.State.Sources) != 1 || w.State.Sources["web"] != "published" {
+		t.Fatalf("previous source selection changed: %+v", w.State.Sources)
+	}
+	for _, args := range [][]string{
+		{"use", "local", "web", "-f", file},
+		{"use", "published", "api", "-f", file},
+		{"use", "default", "api", "-f", file},
+	} {
+		if err := app.Run(args); err != nil {
+			t.Fatal(args, err)
+		}
+	}
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.State.Sources) != 1 || w.State.Sources["web"] != "local" {
+		t.Fatalf("expected only web to build locally: %+v", w.State.Sources)
+	}
+}
+
 func TestInitAddons(t *testing.T) {
 	var app App
 	chdirTemp(t)

@@ -120,7 +120,9 @@ See [remote charts and OCI](manifests.md#remote-charts-and-oci) for a runnable e
 
 Bothy looks first for a resource matching the project name, then the release name, then a single resource of that kind. The chart controls the actual DNS name. For example, if `web` renders a Service named `web-site`, another container connects to `web-site:80`.
 
-With just `helm`, `up` and `dev` use the chart’s image. Add `context` to build locally, or set `image` to override the published image. `context` with `build: false` keeps the chart image for `up` and enables a local build with `bothy dev NAME`. Image overrides take precedence over the values files. [Run the example](manifests.md#try-the-working-example).
+With just `helm`, `bothy dev NAME` watches chart files and values using the chart’s image. To use `bothy use local NAME` or the dashboard’s `b` shortcut, configure a local build with `context`. If you remove that build, clear the saved choice with `bothy use default NAME`.
+
+Set `context` with `build: false` to keep the chart image for `up` and build locally with `bothy dev NAME`. Set `image` to override the published image. Image overrides take precedence over the values files. [Run the example](manifests.md#try-the-working-example).
 
 ## Jobs
 

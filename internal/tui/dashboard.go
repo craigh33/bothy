@@ -411,11 +411,20 @@ func (d *dashboardSession) command(ctx context.Context, key rune, selected strin
 		return err
 	}
 	d.cancelRefresh()
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Args = append(cmd.Args, selected, "-w", d.w.Owner)
+	if args[0] == use {
+		out, runErr := cmd.CombinedOutput()
+		d.message = strings.TrimSpace(string(out))
+		if runErr != nil && d.message == "" {
+			d.message = runErr.Error()
+		}
+		d.refresh = true
+		return nil
+	}
 	if err = d.screen.Suspend(); err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, exe, args...)
-	cmd.Args = append(cmd.Args, selected, "-w", d.w.Owner)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	d.message = selected + " · " + strings.TrimSuffix(strings.Join(args, " "), " --service")
 	// Ctrl-C ends a foreground log stream and returns to the dashboard.
