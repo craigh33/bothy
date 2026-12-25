@@ -24,6 +24,34 @@ import (
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
+const (
+	actionInit      = "init"
+	actionAddons    = "addons"
+	actionDiscover  = "discover"
+	actionDoctor    = "doctor"
+	actionRender    = "render"
+	actionUp        = "up"
+	actionDev       = "dev"
+	actionUse       = "use"
+	actionList      = "list"
+	actionProxy     = "proxy"
+	actionUI        = "ui"
+	actionStatus    = "status"
+	actionPorts     = "ports"
+	actionEvents    = "events"
+	actionLogs      = "logs"
+	actionShell     = "shell"
+	actionRestart   = "restart"
+	actionDB        = "db"
+	actionDown      = "down"
+	dbSeed          = "seed"
+	dbSnapshot      = "snapshot"
+	dbSnapshots     = "snapshots"
+	dbRestore       = "restore"
+	postgresService = "postgres"
+	defaultChoice   = "default"
+)
+
 const usage = `Usage: bothy COMMAND [options]
 
   init                 Create bothy.yaml from Dockerfiles, Compose or an image
@@ -46,20 +74,16 @@ Use -e NAME for an isolated environment or -w PROJECT[@NAME] to select a workspa
 Run bothy COMMAND --help for options.`
 
 // Run dispatches the requested command and returns any error to the entry point.
-func Run(args []string, version string) (err error) {
+func Run(args []string, version string) error {
 	if len(args) == 0 || slices.Contains([]string{"help", "--help", "-h"}, args[0]) {
-		fmt.Println(usage)
+		fmt.Fprintln(os.Stdout, usage)
 		return nil
 	}
 	action := args[0]
 	args = args[1:]
 	switch action {
 	case "version", "--version":
-		if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && info.Main.Version != "" &&
-			info.Main.Version != "(devel)" {
-			version = info.Main.Version
-		}
-		fmt.Println("bothy", version)
+		fmt.Fprintln(os.Stdout, "bothy", buildVersion(version))
 		return nil
 	case "_hook":
 		return stack.Hook(args, os.Stdin)
@@ -71,11 +95,22 @@ func Run(args []string, version string) (err error) {
 		}
 		return err
 	}
-	args = cmd.flags.Args()
-	if action == "addons" {
+	return cmd.run(action, cmd.flags.Args())
+}
+
+func buildVersion(version string) string {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && info.Main.Version != "" &&
+		info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
+}
+
+func (cmd *invocation) run(action string, args []string) error {
+	if action == actionAddons {
 		return listAddons(cmd.asJSON)
 	}
-	if action == "init" {
+	if action == actionInit {
 		if cmd.flags.Changed("port") && (cmd.port < 1 || cmd.port > 65535) {
 			return errors.New("port must be between 1 and 65535")
 		}
@@ -85,74 +120,104 @@ func Run(args []string, version string) (err error) {
 	if err != nil {
 		return err
 	}
-	if action == "proxy" {
+	if action == actionProxy {
 		return proxy.Serve(home, cmd.port)
 	}
-	var selected workspace.State
-	if cmd.flags.Changed("workspace") &&
-		(cmd.selector == "" || cmd.flags.Changed("file") || cmd.flags.Changed("environment")) {
-		return errors.New("use --workspace NAME on its own or choose --file and --environment")
-	}
-	if cmd.flags.Changed("environment") && cmd.environment == "" {
-		return errors.New("provide an environment name")
-	}
-	if action == "list" || cmd.selector != "" {
+	if action == actionList {
 		states, err := workspace.List(home)
 		if err != nil {
 			return err
 		}
-		if action == "list" {
-			return listWorkspaces(home, states, cmd.asJSON)
-		}
-		selected, err = workspace.Select(states, cmd.selector)
+		return listWorkspaces(home, states, cmd.asJSON)
+	}
+	return cmd.runWorkspace(home, action, args)
+}
+
+func (cmd *invocation) runWorkspace(home, action string, args []string) error {
+	namespace, err := cmd.selectWorkspace(home)
+	if err != nil {
+		return err
+	}
+	if cmd.opt.File == "" {
+		cmd.opt.File, err = findConfig()
 		if err != nil {
 			return err
 		}
-		cmd.opt.File, cmd.environment = selected.Path, selected.Environment
+		if cmd.opt.File == "" {
+			if action == actionUI && cmd.environment == "" {
+				return tui.Run(workspace.Workspace{Home: home})
+			}
+			return errors.New("no bothy.yaml found, run bothy init or specify -f FILE")
+		}
 	}
-	if cmd.environment == "default" {
+	return cmd.open(home, namespace, action, args)
+}
+
+func (cmd *invocation) selectWorkspace(home string) (string, error) {
+	var namespace string
+	if cmd.flags.Changed("workspace") &&
+		(cmd.selector == "" || cmd.flags.Changed("file") || cmd.flags.Changed("environment")) {
+		return "", errors.New("use --workspace NAME on its own or choose --file and --environment")
+	}
+	if cmd.flags.Changed("environment") && cmd.environment == "" {
+		return "", errors.New("provide an environment name")
+	}
+	if cmd.selector != "" {
+		states, err := workspace.List(home)
+		if err != nil {
+			return "", err
+		}
+		selected, err := workspace.Select(states, cmd.selector)
+		if err != nil {
+			return "", err
+		}
+		cmd.opt.File, cmd.environment, namespace = selected.Path, selected.Environment, selected.Namespace
+	}
+	if cmd.environment == defaultChoice {
 		cmd.environment = ""
 	}
 	if cmd.environment != "" &&
 		(!config.Slug.MatchString(cmd.environment) || regexp.MustCompile("^[a-f0-9]{12}$").MatchString(cmd.environment)) {
-		return errors.New(
+		return "", errors.New(
 			"choose an environment name up to 40 characters starting with a lowercase letter, using lowercase letters, digits and hyphens, distinct from a workspace ID",
 		)
 	}
-	if cmd.opt.File == "" {
-		dir, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		for {
-			file := filepath.Join(dir, "bothy.yaml")
-			if info, e := os.Stat(file); e == nil && info.Mode().IsRegular() {
-				cmd.opt.File = file
-				break
-			}
-			if dir == filepath.Dir(dir) {
-				if action == "ui" && cmd.environment == "" {
-					return tui.Run(workspace.Workspace{Home: home})
-				}
-				return errors.New("no bothy.yaml found, run bothy init or specify -f FILE")
-			}
-			dir = filepath.Dir(dir)
-		}
+	return namespace, nil
+}
+
+func findConfig() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
 	}
+	for {
+		file := filepath.Join(dir, "bothy.yaml")
+		if info, e := os.Stat(file); e == nil && info.Mode().IsRegular() {
+			return file, nil
+		}
+		if dir == filepath.Dir(dir) {
+			return "", nil
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+func (cmd *invocation) open(home, namespace, action string, args []string) (err error) {
 	cmd.opt.File, err = filepath.Abs(cmd.opt.File)
 	if err != nil {
 		return err
 	}
-	listSnapshots := action == "db" && args[0] == "snapshots"
-	if cmd.selector == "" || (action != "down" && !listSnapshots) {
+	listSnapshots := action == actionDB && args[0] == dbSnapshots
+	if cmd.selector == "" || (action != actionDown && !listSnapshots) {
 		cmd.opt.File, err = filepath.EvalSymlinks(cmd.opt.File)
 		if err != nil {
 			return err
 		}
 	}
 	w := workspace.Workspace{Home: home, File: cmd.opt.File}
-	exclusive := cmd.repair || slices.Contains([]string{"up", "dev", "use", "restart", "down"}, action)
-	lock, err := w.Open(cmd.environment, selected.Namespace, exclusive)
+	exclusive := cmd.repair ||
+		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart, actionDown}, action)
+	lock, err := w.Open(cmd.environment, namespace, exclusive)
 	if err != nil {
 		return err
 	}
@@ -163,80 +228,48 @@ func Run(args []string, version string) (err error) {
 }
 
 func (cmd *invocation) execute(action string, args []string, w workspace.Workspace, listSnapshots bool) error {
-	var err error
-	if action == "use" || action == "discover" {
-		c, err := config.Read(w.File, false)
-		if err != nil {
-			return err
-		}
-		if action == "discover" {
-			return project.Discover(w.File, c.Projects, cmd.opt.Services, cmd.clone)
-		}
-		if w.State.Sources == nil {
-			w.State.Sources = map[string]string{}
-		}
-		for _, name := range args[1:] {
-			if c.Projects[name] == nil {
-				return fmt.Errorf("unknown service %s", name)
-			}
-			if args[0] == "default" {
-				delete(w.State.Sources, name)
-			} else {
-				w.State.Sources[name] = args[0]
-			}
-		}
-		if err = store.Save(w.StatePath, w.State); err != nil {
-			return err
-		}
-		fmt.Println("Source selection saved for the next up or dev.")
-		return nil
+	if action == actionUse || action == actionDiscover {
+		return cmd.sources(action, args, &w)
 	}
 	if err := w.SelectRuntime(cmd.backend, cmd.cluster); err != nil {
 		return err
 	}
-	if slices.Contains([]string{"up", "dev", "doctor", "render"}, action) {
-		cmd.opt.Sources = w.State.Sources
-		cfg, err := config.Read(cmd.opt.File, false)
-		if err != nil {
-			return err
-		}
-		if err = cfg.Resolve(cmd.opt); err != nil {
-			return err
-		}
-		if w.Root, err = deployments.Install(w.Home); err != nil {
-			return err
-		}
-		return w.Launch(action, cfg)
+	if slices.Contains([]string{actionUp, actionDev, actionDoctor, actionRender}, action) {
+		return cmd.launch(action, &w)
 	}
 	if w.State.Namespace != w.Namespace {
-		if action == "ui" && cmd.selector == "" && cmd.environment == "" && !cmd.flags.Changed("file") {
+		if action == actionUI && cmd.selector == "" && cmd.environment == "" && !cmd.flags.Changed("file") {
 			return tui.Run(workspace.Workspace{Home: w.Home})
 		}
 		return errors.New("start this workspace with bothy up first")
 	}
-	if !listSnapshots && (action != "ports" || !cmd.asJSON || cmd.repair) {
-		if err = w.Bind(); err != nil {
+	if !listSnapshots && (action != actionPorts || !cmd.asJSON || cmd.repair) {
+		if err := w.Bind(); err != nil {
 			return err
 		}
 	}
 	if cmd.repair {
-		if err = w.Repair(); err != nil {
+		if err := w.Repair(); err != nil {
 			return err
 		}
 	}
-	if action == "ports" && cmd.asJSON {
+	return cmd.operate(action, args, &w)
+}
+
+func (cmd *invocation) operate(action string, args []string, w *workspace.Workspace) error {
+	if action == actionPorts && cmd.asJSON {
 		ports := map[string]string{}
 		for key, b := range w.State.Ports {
 			ports[key] = fmt.Sprintf("127.0.0.1:%d", b.Local)
 		}
 		return json.NewEncoder(os.Stdout).Encode(ports)
 	}
-	if action == "db" {
-		return cmd.db.run(&w, args)
+	if action == actionDB {
+		return cmd.db.run(w, args)
 	}
 	switch action {
-	case "logs":
-		opts := []string{"logs", fmt.Sprintf("--tail=%d", cmd.tail)}
+	case actionLogs:
+		opts := []string{actionLogs, fmt.Sprintf("--tail=%d", cmd.tail)}
 		if cmd.previous {
 			opts = append(opts, "--previous")
 		} else if cmd.follow {
@@ -247,16 +280,59 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 			name = r.Deployment
 		}
 		return command.Run(w.Kube(append(opts, "deployment/"+name)...))
-	case "ui":
-		return tui.Run(w)
-	case "events":
-		opts := []string{"get", "events", "--sort-by=.metadata.creationTimestamp"}
+	case actionUI:
+		return tui.Run(*w)
+	case actionEvents:
+		opts := []string{"get", actionEvents, "--sort-by=.metadata.creationTimestamp"}
 		if cmd.warnings {
 			opts = append(opts, "--field-selector=type=Warning")
 		}
 		return command.Run(w.Kube(opts...))
-	case "status":
-		return printStatus(&w, cmd.pods, cmd.metrics, cmd.asJSON)
+	case actionStatus:
+		return printStatus(w, cmd.pods, cmd.metrics, cmd.asJSON)
 	}
 	return w.Operate(action, args)
+}
+
+func (cmd *invocation) sources(action string, args []string, w *workspace.Workspace) error {
+	c, err := config.Read(w.File, false)
+	if err != nil {
+		return err
+	}
+	if action == actionDiscover {
+		return project.Discover(w.File, c.Projects, cmd.opt.Services, cmd.clone)
+	}
+	if w.State.Sources == nil {
+		w.State.Sources = map[string]string{}
+	}
+	for _, name := range args[1:] {
+		if c.Projects[name] == nil {
+			return fmt.Errorf("unknown service %s", name)
+		}
+		if args[0] == defaultChoice {
+			delete(w.State.Sources, name)
+		} else {
+			w.State.Sources[name] = args[0]
+		}
+	}
+	if err = store.Save(w.StatePath, w.State); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stdout, "Source selection saved for the next up or dev.")
+	return nil
+}
+
+func (cmd *invocation) launch(action string, w *workspace.Workspace) error {
+	cmd.opt.Sources = w.State.Sources
+	cfg, err := config.Read(cmd.opt.File, false)
+	if err != nil {
+		return err
+	}
+	if err = cfg.Resolve(cmd.opt); err != nil {
+		return err
+	}
+	if w.Root, err = deployments.Install(w.Home); err != nil {
+		return err
+	}
+	return w.Launch(action, cfg)
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 
 	"github.com/spf13/pflag"
@@ -24,32 +25,46 @@ type invocation struct {
 
 func (cmd *invocation) parse(action string, args []string) error {
 	cmd.flags = pflag.NewFlagSet("bothy "+action, pflag.ContinueOnError)
-	cmd.flags.Usage = func() { fmt.Println("Usage: bothy " + action + " [options]"); cmd.flags.PrintDefaults() }
-	if !slices.Contains([]string{"init", "list", "proxy", "addons"}, action) {
+	cmd.flags.Usage = func() {
+		fmt.Fprintln(os.Stdout, "Usage: bothy "+action+" [options]")
+		cmd.flags.PrintDefaults()
+	}
+	if !slices.Contains([]string{actionInit, actionList, actionProxy, actionAddons}, action) {
 		cmd.flags.StringVarP(&cmd.opt.File, "file", "f", "", "path to bothy.yaml")
 		cmd.flags.StringVarP(&cmd.selector, "workspace", "w", "", "project[@environment] or ID from bothy list")
 		cmd.flags.StringVarP(&cmd.environment, "environment", "e", "", "isolated environment for this config")
 	}
-	if slices.Contains([]string{"list", "ports", "addons", "status"}, action) {
+	if slices.Contains([]string{actionList, actionPorts, actionAddons, actionStatus}, action) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
 	}
+	if err := cmd.commandFlags(action); err != nil {
+		return err
+	}
+	if err := cmd.flags.Parse(args); err != nil {
+		return err
+	}
+	return cmd.validateArgs(action, cmd.flags.Args())
+}
+
+func (cmd *invocation) commandFlags(action string) error {
 	switch action {
-	case "status":
+	case actionStatus:
 		cmd.flags.BoolVar(&cmd.pods, "pods", false, "show Kubernetes deployment and pod details")
 		cmd.flags.BoolVar(&cmd.metrics, "metrics", false, "include service CPU and memory from local node summaries")
-	case "events":
+	case actionEvents:
 		cmd.flags.BoolVar(&cmd.warnings, "warnings", false, "show warning events only")
-	case "logs":
+	case actionLogs:
 		cmd.flags.BoolVar(&cmd.follow, "follow", true, "stream live log lines")
 		cmd.flags.BoolVar(&cmd.previous, "previous", false, "read logs from the previous container")
 		cmd.flags.IntVar(&cmd.tail, "tail", 100, "number of recent lines, or -1 for all")
-	case "ports":
+	case actionPorts:
 		cmd.flags.BoolVar(&cmd.repair, "repair", false, "reconnect missing forwards without redeploying")
-	case "proxy":
-		cmd.flags.IntVar(&cmd.port, "port", 8888, "loopback HTTP port")
-	case "discover":
+	case actionProxy:
+		const defaultProxyPort = 8888
+		cmd.flags.IntVar(&cmd.port, "port", defaultProxyPort, "loopback HTTP port")
+	case actionDiscover:
 		cmd.flags.BoolVar(&cmd.clone, "clone", false, "clone missing sibling repos from trusted configuration")
-	case "init":
+	case actionInit:
 		cmd.flags.StringSliceVar(&cmd.addons, "addons", nil, "start comma-separated services from bothy addons")
 		cmd.flags.StringSliceVar(
 			&cmd.connect,
@@ -60,48 +75,47 @@ func (cmd *invocation) parse(action string, args []string) error {
 		cmd.flags.StringVar(&cmd.image, "image", "", "published image")
 		cmd.flags.StringVar(&cmd.composeFile, "compose", "", "import a Compose file")
 		cmd.flags.IntVar(&cmd.port, "port", 0, "container TCP port")
-	case "up", "dev", "render", "doctor":
+	case actionUp, actionDev, actionRender, actionDoctor:
 		cmd.flags.StringVar(&cmd.backend, "runtime", "", "kind or apple")
 		cmd.flags.StringVar(&cmd.cluster, "cluster", "", "dedicated cluster name")
 		cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "select a group of projects")
 		cmd.flags.BoolVar(&cmd.opt.Published, "published", false, "use published images")
-	case "db":
-		cmd.flags.StringVar(&cmd.db.service, "service", "postgres", "postgres, postgis or mysql (connect only)")
+	case actionDB:
+		cmd.flags.StringVar(&cmd.db.service, "service", postgresService, "postgres, postgis or mysql (connect only)")
 		cmd.flags.StringVar(&cmd.db.input, "input", "", "SQL seed file or snapshot to restore")
 		cmd.flags.StringVar(&cmd.db.output, "output", "", "new snapshot path")
 		cmd.flags.StringVar(&cmd.db.name, "name", "", "snapshot name in this workspace")
 		cmd.flags.StringVar(&cmd.db.from, "from", "", "source workspace for a named restore")
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
-	case "addons", "ui", "list", "shell", "restart", "use", "down":
+	case actionAddons, actionUI, actionList, actionShell, actionRestart, actionUse, actionDown:
 	default:
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}
-	if err := cmd.flags.Parse(args); err != nil {
+	return nil
+}
 
-		return err
-	}
-	args = cmd.flags.Args()
+func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
-	case "logs", "shell", "restart":
-		if action == "logs" && cmd.tail < -1 {
+	case actionLogs, actionShell, actionRestart:
+		if action == actionLogs && cmd.tail < -1 {
 			return errors.New("--tail must be -1 or nonnegative")
 		}
 		if len(args) != 1 || !config.Name.MatchString(args[0]) {
 			return fmt.Errorf("usage: bothy %s SERVICE", action)
 		}
-	case "dev", "discover":
+	case actionDev, actionDiscover:
 		cmd.opt.Services = args
-	case "use":
-		if len(args) < 2 || !slices.Contains([]string{"published", "local", "default"}, args[0]) {
+	case actionUse:
+		if len(args) < 2 || !slices.Contains([]string{"published", "local", defaultChoice}, args[0]) {
 			return errors.New("usage: bothy use local|published|default SERVICE…")
 		}
-	case "db":
+	case actionDB:
 		if (cmd.flags.Changed("from") && cmd.db.from == "") || (cmd.flags.Changed("name") && cmd.db.name == "") {
 			return errors.New("provide a non-empty snapshot or source workspace name")
 		}
 		if len(args) < 1 || len(args) > 2 ||
-			!slices.Contains([]string{"connect", "seed", "snapshot", "snapshots", "restore"}, args[0]) {
+			!slices.Contains([]string{"connect", dbSeed, dbSnapshot, dbSnapshots, dbRestore}, args[0]) {
 			return errors.New("usage: bothy db connect|seed|snapshot|snapshots|restore [DATABASE]")
 		}
 	default:

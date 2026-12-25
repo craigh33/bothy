@@ -15,6 +15,7 @@ import (
 
 func listAddons(asJSON bool) error {
 	if asJSON {
+		// #nosec G117 -- The built-in catalog contains Kubernetes Secret names and key names only.
 		return json.NewEncoder(os.Stdout).Encode(config.Services)
 	}
 	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)

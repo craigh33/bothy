@@ -42,3 +42,18 @@ func TestServiceStatus(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+func TestCollectUsage(t *testing.T) {
+	data := []byte(`{"pods":[
+		{"podRef":{"uid":"ok","namespace":"shop"},"cpu":{"usageNanoCores":2500000},"memory":{"workingSetBytes":42}},
+		{"podRef":{"uid":"missing","namespace":"shop"},"cpu":{"usageNanoCores":1}},
+		{"podRef":{"uid":"skip","namespace":"other"},"cpu":{"usageNanoCores":1},"memory":{"workingSetBytes":1}}
+	]}`)
+	byUID := map[string]Usage{}
+	if err := collectUsage(data, "shop", byUID); err != nil {
+		t.Fatal(err)
+	}
+	if len(byUID) != 1 || byUID["ok"] != (Usage{CPU: 2.5, Memory: 42}) {
+		t.Fatal(byUID)
+	}
+}
