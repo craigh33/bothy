@@ -51,15 +51,11 @@ func (s *Stack) Addon(name string) error {
 		if db == "" {
 			db = config.Postgres
 		}
-		return postgres.Run(
-			&s.Target,
-			config.Postgres,
-			name,
-			db,
-			os.Getenv("POSTGRES_DUMP"),
-			os.Getenv("SEED_FILE"),
-			true,
-		)
+		sql := os.Getenv("SEED_FILE")
+		if name == "restore" {
+			sql = os.Getenv("POST_RESTORE_SQL")
+		}
+		return postgres.Run(&s.Target, config.Postgres, name, db, os.Getenv("POSTGRES_DUMP"), sql, true)
 	case "databases":
 		return s.ensureDatabases(s.Plan.Databases)
 	case config.Unleash:
