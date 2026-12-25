@@ -26,6 +26,8 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
+	CleanupPending bool `json:"cleanupPending,omitempty"`
+
 	Releases    map[string]helm.Release `json:"releases,omitempty"`
 	Environment string                  `json:"environment,omitempty"`
 	HTTP        map[string]int          `json:"http,omitempty"`

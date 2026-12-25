@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/deployments"
-	"github.com/craigh33/bothy/internal/command"
+
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/ministack"
 	"github.com/craigh33/bothy/internal/postgres"
@@ -81,7 +81,7 @@ func (s *Stack) ensureNamespace() error {
 	meta := object{nameField: s.Namespace}
 	verb := "apply"
 	if s.Owner != "" {
-		existing, err := command.Output(s.Kube("get", "namespace", s.Namespace, "--ignore-not-found", "-o", "name"))
+		existing, err := s.Commands.Output(s.Kube("get", "namespace", s.Namespace, "--ignore-not-found", "-o", "name"))
 		if err != nil {
 			return err
 		}
@@ -97,10 +97,10 @@ func (s *Stack) ensureNamespace() error {
 	}
 	cmd := s.Kube(verb, "-f", "-")
 	cmd.Stdin = bytes.NewReader(b)
-	if err = command.Run(cmd); err != nil {
+	if err = s.Commands.Run(cmd); err != nil {
 		return err
 	}
-	return command.Run(
+	return s.Commands.Run(
 		s.Kube("wait", "--for=jsonpath={.status.phase}=Active", "namespace/"+s.Namespace, "--timeout=60s"),
 	)
 }
@@ -118,7 +118,7 @@ func (s *Stack) installController(ctx context.Context, namespace, controller str
 		cmd := exec.CommandContext(ctx, "kubectl")
 		cmd.Args = append(cmd.Args, "--context", s.Context)
 		cmd.Args = append(cmd.Args, args...)
-		if err := command.Run(cmd); err != nil {
+		if err := s.Commands.Run(cmd); err != nil {
 			return err
 		}
 	}
@@ -153,10 +153,10 @@ func (s *Stack) sealSecrets(ctx context.Context, namespace, controller string) e
 		}
 		apply := s.Kube("apply", "-f", "-")
 		apply.Stdin = bytes.NewReader(sealed)
-		if err = command.Run(apply); err != nil {
+		if err = s.Commands.Run(apply); err != nil {
 			return err
 		}
-		if err = command.Run(
+		if err = s.Commands.Run(
 			s.Kube("wait", "--for=condition=Synced", "sealedsecret/"+id, "--timeout=60s"),
 		); err != nil {
 			return err
@@ -172,7 +172,7 @@ func (s *Stack) ensureInotify() error {
 		return err
 	}
 	for _, n := range nodes {
-		value, err := command.Output(s.Node(n, "sysctl", "-n", "fs.inotify.max_user_instances"))
+		value, err := s.Commands.Output(s.Node(n, "sysctl", "-n", "fs.inotify.max_user_instances"))
 		if err != nil {
 			return err
 		}
@@ -181,7 +181,7 @@ func (s *Stack) ensureInotify() error {
 			return err
 		}
 		if count < minimumInstances {
-			if err = command.Run(
+			if err = s.Commands.Run(
 				s.Node(n, "sysctl", "-w", "fs.inotify.max_user_instances="+strconv.Itoa(minimumInstances)),
 			); err != nil {
 				return err
@@ -192,7 +192,7 @@ func (s *Stack) ensureInotify() error {
 }
 
 func (s *Stack) ensureDatabases(dbs []string) error {
-	if err := command.Run(s.Kube("rollout", "status", "deployment/postgres", "--timeout=180s")); err != nil {
+	if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/postgres", "--timeout=180s")); err != nil {
 		return err
 	}
 	for _, db := range dbs {
@@ -213,7 +213,7 @@ func (s *Stack) ensureDatabases(dbs []string) error {
 		cmd.Stdin = strings.NewReader(
 			`SELECT format('CREATE DATABASE %I', :'db') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec` + "\n",
 		)
-		if err := command.Run(cmd); err != nil {
+		if err := s.Commands.Run(cmd); err != nil {
 			return err
 		}
 	}
@@ -231,7 +231,7 @@ func (s *Stack) ensureServiceSecrets(name string) error {
 		secrets = append(secrets, "bothy-mysql-root")
 	}
 	for _, secret := range secrets {
-		existing, err := command.Output(s.Kube("get", "secret", secret, "--ignore-not-found", "-o", "name"))
+		existing, err := s.Commands.Output(s.Kube("get", "secret", secret, "--ignore-not-found", "-o", "name"))
 		if err != nil {
 			return err
 		}
@@ -281,7 +281,7 @@ func (s *Stack) ensureServiceSecrets(name string) error {
 		}
 		cmd := s.Kube("create", "-f", "-")
 		cmd.Stdin = bytes.NewReader(data)
-		if err = command.Run(cmd); err != nil {
+		if err = s.Commands.Run(cmd); err != nil {
 			return err
 		}
 	}
@@ -323,28 +323,28 @@ func (s *Stack) deployAddon(name string) error {
 			return err
 		}
 	case config.Valkey, config.Ministack:
-		if err := command.Run(
+		if err := s.Commands.Run(
 			s.Kube("apply", "-f", filepath.Join(s.Root, deployments.LocalOverlay, name, "resources/pvc.yaml")),
 		); err != nil {
 			return err
 		}
 	}
-	if err := command.Run(s.Kube("apply", "-k", filepath.Join(s.Out, "addons", overlay))); err != nil {
+	if err := s.Commands.Run(s.Kube("apply", "-k", filepath.Join(s.Out, "addons", overlay))); err != nil {
 		return err
 	}
 	timeout := "--timeout=300s"
 	if name == config.LGTM {
 		timeout = "--timeout=900s"
 	}
-	if err := command.Run(s.Kube("rollout", "status", "deployment/"+name, timeout)); err != nil {
+	if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/"+name, timeout)); err != nil {
 		return err
 	}
 	if name == config.LGTM {
-		if err := command.Run(s.Kube("rollout", "status", "deployment/alloy", "--timeout=180s")); err != nil {
+		if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/alloy", "--timeout=180s")); err != nil {
 			return err
 		}
 		if slices.Contains(s.Plan.Addons, config.Ministack) {
-			return command.Run(s.Kube("rollout", "status", "daemonset/vector", "--timeout=180s"))
+			return s.Commands.Run(s.Kube("rollout", "status", "daemonset/vector", "--timeout=180s"))
 		}
 	}
 	if name == config.Unleash && len(s.Plan.Flags) > 0 {
