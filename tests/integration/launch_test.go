@@ -21,7 +21,11 @@ func TestFailedLaunch(t *testing.T) {
 		t.Setenv(key, os.Getenv(key))
 	}
 	file := filepath.Join(t.TempDir(), "bothy.yaml")
-	if err := os.WriteFile(file, []byte("name: demo\nprojects: {web: {context: missing, build: true}}\n"), 0600); err != nil {
+	if err := os.WriteFile(
+		file,
+		[]byte("name: demo\nprojects: {web: {context: missing, build: true}}\n"),
+		0600,
+	); err != nil {
 		t.Fatal(err)
 	}
 	err := cli.Run([]string{"up", "--runtime", "kind", "-f", file}, "dev")

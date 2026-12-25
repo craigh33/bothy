@@ -11,7 +11,7 @@ For help setting up an application, start with the [user docs](docs/README.md). 
 
 ## Lint locally
 
-Install `golangci-lint` v2.16.0, the version used by [CI](.github/workflows/test.yaml). Use a checkout with full history. `make lint` checks the main module and integration tests for findings introduced since the fixed baseline in the [Makefile](Makefile). `make lint-full` reports all findings, including existing ones.
+Install `golangci-lint` v2.16.0, the version used by [CI](.github/workflows/test.yaml). `make lint` checks the entire main module, including integration tests. `make lint-full` is an alias for the same check.
 
 The example apps have separate Go modules. Run `make lint-examples` with `pkg-config` and the libvips development files installed to check all three.
 

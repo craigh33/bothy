@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -31,11 +32,15 @@ func (w *Workspace) Owns(key string, b Binding) bool {
 	if b.PID <= 0 {
 		return false
 	}
-	cmd, err := exec.Command("ps", "-ww", "-p", strconv.Itoa(b.PID), "-o", "command=").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ps := exec.CommandContext(ctx, "ps", "-ww", "-p")
+	ps.Args = append(ps.Args, strconv.Itoa(b.PID), "-o", "command=")
+	output, err := ps.Output()
 	if err != nil {
 		return false
 	}
-	actual := strings.TrimSpace(string(cmd))
+	actual := strings.TrimSpace(string(output))
 	want := strings.Join(w.forwardCommand(key, b).Args, " ")
 	return actual == want || strings.HasSuffix(actual, "/"+want)
 }
@@ -46,7 +51,7 @@ func (w *Workspace) reservePorts() error {
 		return err
 	}
 	for _, st := range list {
-		if st.Namespace != w.Namespace && slices.Contains([]string{"starting", "running", "watching"}, st.Phase) {
+		if st.Namespace != w.Namespace && st.active() {
 			for _, b := range st.Ports {
 				w.reserved[b.Local] = true
 			}
@@ -57,7 +62,7 @@ func (w *Workspace) reservePorts() error {
 
 // Repair restarts missing forwards without redeploying workloads.
 func (w *Workspace) Repair() (err error) {
-	if w.State.Phase != "running" {
+	if w.State.Phase != phaseRunning {
 		return errors.New("port repair requires a workspace started with bothy up")
 	}
 	if err := w.Verify(); err != nil {
@@ -114,19 +119,26 @@ func (w *Workspace) allocate(name string, port, preferred int) (int, error) {
 	if old.Requested == preferred {
 		candidates = append([]int{old.Local}, candidates...)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var network net.ListenConfig
 	for _, n := range candidates {
 		if w.reserved[n] {
 			continue
 		}
 		if old.Local != n || !w.Owns(key, old) {
-			listener, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(n))
+			listener, err := network.Listen(ctx, "tcp4", "127.0.0.1:"+strconv.Itoa(n))
 			if err != nil {
 				continue
 			}
-			n = listener.Addr().(*net.TCPAddr).Port
+			addr, ok := listener.Addr().(*net.TCPAddr)
 			if err := listener.Close(); err != nil {
 				return 0, err
 			}
+			if !ok {
+				return 0, errors.New("expected a TCP listener")
+			}
+			n = addr.Port
 			if w.reserved[n] {
 				continue
 			}
@@ -145,7 +157,8 @@ func (w *Workspace) stop(ports map[string]Binding) {
 		}
 	}
 	if len(ports) > 0 {
-		time.Sleep(150 * time.Millisecond)
+		const stopDelay = 150 * time.Millisecond
+		time.Sleep(stopDelay)
 	}
 }
 
@@ -179,28 +192,8 @@ func (w *Workspace) forward(ports map[string]Binding) (err error) {
 			return err
 		}
 
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
-		deadline := time.Now().Add(15 * time.Second)
-		for {
-			data, e := os.ReadFile(path)
-			if e != nil {
-				return e
-			}
-			if strings.Contains(string(data), "Forwarding from ") {
-				break
-			}
-			if time.Now().After(deadline) {
-				return fmt.Errorf("forward timed out, see %s", path)
-			}
-			select {
-			case e := <-done:
-				if e == nil {
-					return fmt.Errorf("port forward exited before %s was ready, see %s", key, path)
-				}
-				return fmt.Errorf("port forward failed for %s, see %s: %w", key, path, e)
-			case <-time.After(100 * time.Millisecond):
-			}
+		if err = waitForForward(cmd, key, path); err != nil {
+			return err
 		}
 		b.PID = cmd.Process.Pid
 		w.State.Ports[key] = b
@@ -208,9 +201,35 @@ func (w *Workspace) forward(ports map[string]Binding) (err error) {
 	return store.Save(w.StatePath, w.State)
 }
 
+func waitForForward(cmd *exec.Cmd, key, path string) error {
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		data, e := os.ReadFile(path)
+		if e != nil {
+			return e
+		}
+		if strings.Contains(string(data), "Forwarding from ") {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("forward timed out, see %s", path)
+		}
+		select {
+		case e := <-done:
+			if e == nil {
+				return fmt.Errorf("port forward exited before %s was ready, see %s", key, path)
+			}
+			return fmt.Errorf("port forward failed for %s, see %s: %w", key, path, e)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // PrintPorts prints the active loopback addresses in service order.
 func PrintPorts(ports map[string]Binding) {
 	for _, key := range slices.Sorted(maps.Keys(ports)) {
-		fmt.Printf("%-28s 127.0.0.1:%d\n", key, ports[key].Local)
+		fmt.Fprintf(os.Stdout, "%-28s 127.0.0.1:%d\n", key, ports[key].Local)
 	}
 }

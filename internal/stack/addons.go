@@ -2,6 +2,7 @@ package stack
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -23,206 +24,272 @@ import (
 
 // Addon applies a named infrastructure step to the selected cluster.
 func (s *Stack) Addon(name string) error {
-	controller := os.Getenv("SEALED_SECRETS_CONTROLLER_NAME")
-	if controller == "" {
-		controller = "sealed-secrets-controller"
-	}
-	namespace := os.Getenv("SEALED_SECRETS_NAMESPACE")
-	if namespace == "" {
-		namespace = "kube-system"
-	}
 	switch name {
-	case "namespace":
-		meta := object{"name": s.Namespace}
-		verb := "apply"
-		if s.Owner != "" {
-			existing, err := command.Output(s.Kube("get", "namespace", s.Namespace, "--ignore-not-found", "-o", "name"))
-			if err != nil {
-				return err
-			}
-			if existing != "" {
-				return s.Verify()
-			}
-			meta["labels"] = object{"bothy.dev/workspace": s.Owner}
-			verb = "create"
+	case namespaceField:
+		return s.ensureNamespace()
+	case "sealed-secrets", "secrets":
+		controller := os.Getenv("SEALED_SECRETS_CONTROLLER_NAME")
+		if controller == "" {
+			controller = "sealed-secrets-controller"
 		}
-		b, err := json.Marshal(object{"apiVersion": "v1", "kind": "Namespace", "metadata": meta})
-		if err != nil {
-			return err
+		namespace := os.Getenv("SEALED_SECRETS_NAMESPACE")
+		if namespace == "" {
+			namespace = "kube-system"
 		}
-		cmd := s.Kube(verb, "-f", "-")
-		cmd.Stdin = bytes.NewReader(b)
-		if err = command.Run(cmd); err != nil {
-			return err
+
+		ctx := context.Background()
+		if name == "sealed-secrets" {
+			return s.installController(ctx, namespace, controller)
 		}
-		return command.Run(s.Kube("wait", "--for=jsonpath={.status.phase}=Active", "namespace/"+s.Namespace, "--timeout=60s"))
-	case "sealed-secrets":
-		version := os.Getenv("SEALED_SECRETS_VERSION")
-		if version == "" {
-			version = "v0.28.0"
-		}
-		path := os.Getenv("SEALED_SECRETS_URL")
-		if path == "" {
-			path = "https://github.com/bitnami-labs/sealed-secrets/releases/download/" + version + "/controller.yaml"
-		}
-		for _, args := range [][]string{{"apply", "-f", path}, {"wait", "--for=condition=Established", "crd/sealedsecrets.bitnami.com", "--timeout=180s"}, {"-n", namespace, "rollout", "status", "deployment/" + controller, "--timeout=240s"}} {
-			if err := command.Run(exec.Command("kubectl", append([]string{"--context", s.Context}, args...)...)); err != nil {
-				return err
-			}
-		}
-		return nil
-	case "secrets":
-		for id, path := range s.Plan.Secrets {
-			data, err := s.Kube("create", "secret", "generic", id, "--from-env-file="+path, "--dry-run=client", "-o", "json").
-				Output()
-			if err != nil {
-				return err
-			}
-			seal := exec.Command(
-				"kubeseal",
-				"--context",
-				s.Context,
-				"--format",
-				"yaml",
-				"--scope",
-				"strict",
-				"--controller-name",
-				controller,
-				"--controller-namespace",
-				namespace,
-			)
-			seal.Stdin = bytes.NewReader(data)
-			seal.Stderr = os.Stderr
-			sealed, err := seal.Output()
-			if err != nil {
-				return err
-			}
-			apply := s.Kube("apply", "-f", "-")
-			apply.Stdin = bytes.NewReader(sealed)
-			if err = command.Run(apply); err != nil {
-				return err
-			}
-			if err = command.Run(s.Kube("wait", "--for=condition=Synced", "sealedsecret/"+id, "--timeout=60s")); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.sealSecrets(ctx, namespace, controller)
 	case "inotify":
-		nodes, err := s.Nodes()
-		if err != nil {
-			return err
-		}
-		for _, n := range nodes {
-			value, err := command.Output(s.Node(n, "sysctl", "-n", "fs.inotify.max_user_instances"))
-			if err != nil {
-				return err
-			}
-			count, err := strconv.Atoi(value)
-			if err != nil {
-				return err
-			}
-			if count < 512 {
-				if err = command.Run(s.Node(n, "sysctl", "-w", "fs.inotify.max_user_instances=512")); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return s.ensureInotify()
 	case "aws-services", "lambdas":
 		return ministack.Apply(&s.Target, s.Plan.AWS, s.Plan.Functions, name)
 	case "restore", "seed", "api-keys":
 		db := os.Getenv("POSTGRES_DATABASE")
 		if db == "" {
-			db = "postgres"
+			db = config.Postgres
 		}
-		return postgres.Run(&s.Target, "postgres", name, db, os.Getenv("POSTGRES_DUMP"), os.Getenv("SEED_FILE"), true)
-	case "databases", "unleash":
-		dbs := s.Plan.Databases
-		if name == "unleash" {
-			dbs = []string{"unleash"}
+		sql := os.Getenv("SEED_FILE")
+		if name == "restore" {
+			sql = os.Getenv("POST_RESTORE_SQL")
 		}
-		if err := command.Run(s.Kube("rollout", "status", "deployment/postgres", "--timeout=180s")); err != nil {
+		return postgres.Run(&s.Target, config.Postgres, name, db, os.Getenv("POSTGRES_DUMP"), sql, true)
+	case "databases":
+		return s.ensureDatabases(s.Plan.Databases)
+	case config.Unleash:
+		if err := s.ensureDatabases([]string{config.Unleash}); err != nil {
 			return err
 		}
-		for _, db := range dbs {
-			cmd := s.Kube(
-				"exec",
-				"-i",
-				"deployment/postgres",
-				"--",
-				"psql",
-				"-U",
-				"postgres",
-				"-d",
-				"postgres",
-				"-v",
-				"ON_ERROR_STOP=1",
-				"--set=db="+db,
-			)
-			cmd.Stdin = strings.NewReader(
-				`SELECT format('CREATE DATABASE %I', :'db') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec` + "\n",
-			)
-			if err := command.Run(cmd); err != nil {
-				return err
-			}
-		}
-		if name == "databases" {
-			return nil
-		}
-	case "postgres", "lgtm", "valkey", "ministack":
+	case config.Postgres, config.LGTM, config.Valkey, config.Ministack:
 	default:
 		if !slices.Contains(s.Plan.Extensions, name) {
 			return fmt.Errorf("unknown add-on %s", name)
 		}
 	}
-	if (name == "postgres" || slices.Contains(s.Plan.Presets, name)) && config.Services[name].Secret != "" {
-		secrets := []string{config.Services[name].Secret}
-		if name == "mysql" {
-			secrets = append(secrets, "bothy-mysql-root")
+
+	if name == config.Postgres || slices.Contains(s.Plan.Presets, name) {
+		if err := s.ensureServiceSecrets(name); err != nil {
+			return err
 		}
-		for _, secret := range secrets {
-			existing, err := command.Output(s.Kube("get", "secret", secret, "--ignore-not-found", "-o", "name"))
-			if err != nil {
-				return err
-			}
-			if existing != "" {
-				continue
-			}
-			password := make([]byte, 36)
-			if _, err = rand.Read(password); err != nil {
-				return err
-			}
-			value := base64.RawURLEncoding.EncodeToString(password)
-			var fields map[string]string
-			switch secret {
-			case "bothy-database":
-				fields = map[string]string{"PGUSER": "postgres", "PGPASSWORD": value}
-			case "bothy-postgis":
-				fields = map[string]string{"POSTGRES_USER": "postgres", "POSTGRES_DB": "app", "POSTGRES_PASSWORD": value}
-			case "bothy-mysql":
-				fields = map[string]string{"MYSQL_USER": "bothy", "MYSQL_DATABASE": "app", "MYSQL_PASSWORD": value,
-					"client.cnf": "[client]\nuser=bothy\npassword=" + value + "\n"}
-			case "bothy-mysql-root":
-				fields = map[string]string{"MYSQL_ROOT_PASSWORD": value}
-			case "bothy-rabbitmq":
-				fields = map[string]string{"RABBITMQ_DEFAULT_USER": "bothy", "RABBITMQ_DEFAULT_PASS": value}
-			default:
-				return fmt.Errorf("unknown add-on secret %s", secret)
-			}
-			data, err := json.Marshal(
-				object{"apiVersion": "v1", "kind": "Secret", "metadata": object{"name": secret}, "stringData": fields},
-			)
-			if err != nil {
-				return err
-			}
-			cmd := s.Kube("create", "-f", "-")
-			cmd.Stdin = bytes.NewReader(data)
-			if err = command.Run(cmd); err != nil {
+	}
+	return s.deployAddon(name)
+}
+
+func (s *Stack) ensureNamespace() error {
+	meta := object{nameField: s.Namespace}
+	verb := "apply"
+	if s.Owner != "" {
+		existing, err := command.Output(s.Kube("get", "namespace", s.Namespace, "--ignore-not-found", "-o", "name"))
+		if err != nil {
+			return err
+		}
+		if existing != "" {
+			return s.Verify()
+		}
+		meta["labels"] = object{"bothy.dev/workspace": s.Owner}
+		verb = "create"
+	}
+	b, err := json.Marshal(object{apiVersionField: "v1", kindField: "Namespace", metadataField: meta})
+	if err != nil {
+		return err
+	}
+	cmd := s.Kube(verb, "-f", "-")
+	cmd.Stdin = bytes.NewReader(b)
+	if err = command.Run(cmd); err != nil {
+		return err
+	}
+	return command.Run(
+		s.Kube("wait", "--for=jsonpath={.status.phase}=Active", "namespace/"+s.Namespace, "--timeout=60s"),
+	)
+}
+
+func (s *Stack) installController(ctx context.Context, namespace, controller string) error {
+	version := os.Getenv("SEALED_SECRETS_VERSION")
+	if version == "" {
+		version = "v0.28.0"
+	}
+	path := os.Getenv("SEALED_SECRETS_URL")
+	if path == "" {
+		path = "https://github.com/bitnami-labs/sealed-secrets/releases/download/" + version + "/controller.yaml"
+	}
+	for _, args := range [][]string{{"apply", "-f", path}, {"wait", "--for=condition=Established", "crd/sealedsecrets.bitnami.com", "--timeout=180s"}, {"-n", namespace, "rollout", "status", "deployment/" + controller, "--timeout=240s"}} {
+		cmd := exec.CommandContext(ctx, "kubectl")
+		cmd.Args = append(cmd.Args, "--context", s.Context)
+		cmd.Args = append(cmd.Args, args...)
+		if err := command.Run(cmd); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Stack) sealSecrets(ctx context.Context, namespace, controller string) error {
+	for id, path := range s.Plan.Secrets {
+		data, err := s.Kube("create", "secret", "generic", id, "--from-env-file="+path, "--dry-run=client", "-o", "json").
+			Output()
+		if err != nil {
+			return err
+		}
+		seal := exec.CommandContext(ctx, "kubeseal")
+		seal.Args = append(seal.Args,
+			"--context",
+			s.Context,
+			"--format",
+			"yaml",
+			"--scope",
+			"strict",
+			"--controller-name",
+			controller,
+			"--controller-namespace",
+			namespace,
+		)
+		seal.Stdin = bytes.NewReader(data)
+		seal.Stderr = os.Stderr
+		sealed, err := seal.Output()
+		if err != nil {
+			return err
+		}
+		apply := s.Kube("apply", "-f", "-")
+		apply.Stdin = bytes.NewReader(sealed)
+		if err = command.Run(apply); err != nil {
+			return err
+		}
+		if err = command.Run(
+			s.Kube("wait", "--for=condition=Synced", "sealedsecret/"+id, "--timeout=60s"),
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Stack) ensureInotify() error {
+	const minimumInstances = 512
+	nodes, err := s.Nodes()
+	if err != nil {
+		return err
+	}
+	for _, n := range nodes {
+		value, err := command.Output(s.Node(n, "sysctl", "-n", "fs.inotify.max_user_instances"))
+		if err != nil {
+			return err
+		}
+		count, err := strconv.Atoi(value)
+		if err != nil {
+			return err
+		}
+		if count < minimumInstances {
+			if err = command.Run(
+				s.Node(n, "sysctl", "-w", "fs.inotify.max_user_instances="+strconv.Itoa(minimumInstances)),
+			); err != nil {
 				return err
 			}
 		}
 	}
-	if slices.Contains([]string{"postgres", "valkey", "ministack"}, name) {
+	return nil
+}
+
+func (s *Stack) ensureDatabases(dbs []string) error {
+	if err := command.Run(s.Kube("rollout", "status", "deployment/postgres", "--timeout=180s")); err != nil {
+		return err
+	}
+	for _, db := range dbs {
+		cmd := s.Kube(
+			"exec",
+			"-i",
+			"deployment/postgres",
+			"--",
+			"psql",
+			"-U",
+			config.Postgres,
+			"-d",
+			config.Postgres,
+			"-v",
+			"ON_ERROR_STOP=1",
+			"--set=db="+db,
+		)
+		cmd.Stdin = strings.NewReader(
+			`SELECT format('CREATE DATABASE %I', :'db') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec` + "\n",
+		)
+		if err := command.Run(cmd); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *Stack) ensureServiceSecrets(name string) error {
+	secretName := config.Services()[name].Secret
+	if secretName == "" {
+		return nil
+	}
+	secrets := []string{secretName}
+	if name == "mysql" {
+		secrets = append(secrets, "bothy-mysql-root")
+	}
+	for _, secret := range secrets {
+		existing, err := command.Output(s.Kube("get", "secret", secret, "--ignore-not-found", "-o", "name"))
+		if err != nil {
+			return err
+		}
+		if existing != "" {
+			continue
+		}
+		const passwordBytes = 36
+		password := make([]byte, passwordBytes)
+		if _, err = rand.Read(password); err != nil {
+			return err
+		}
+		value := base64.RawURLEncoding.EncodeToString(password)
+		const defaultDatabase = "app"
+		var fields map[string]string
+		switch secret {
+		case "bothy-database":
+			fields = map[string]string{"PGUSER": config.Postgres, "PGPASSWORD": value}
+		case "bothy-postgis":
+			fields = map[string]string{
+				"POSTGRES_USER":           config.Postgres,
+				"POSTGRES_DB":             defaultDatabase,
+				config.PostGISPasswordKey: value,
+			}
+		case config.MySQLSecretName:
+			fields = map[string]string{
+				"MYSQL_USER":     "bothy",
+				"MYSQL_DATABASE": defaultDatabase,
+				"MYSQL_PASSWORD": value,
+				"client.cnf":     "[client]\nuser=bothy\npassword=" + value + "\n"}
+		case "bothy-mysql-root":
+			fields = map[string]string{"MYSQL_ROOT_PASSWORD": value}
+		case "bothy-rabbitmq":
+			fields = map[string]string{"RABBITMQ_DEFAULT_USER": "bothy", "RABBITMQ_DEFAULT_PASS": value}
+		default:
+			return fmt.Errorf("unknown add-on secret %s", secret)
+		}
+		data, err := json.Marshal(
+			object{
+				apiVersionField: "v1",
+				kindField:       "Secret",
+				metadataField:   object{nameField: secret},
+				"stringData":    fields,
+			},
+		)
+		if err != nil {
+			return err
+		}
+		cmd := s.Kube("create", "-f", "-")
+		cmd.Stdin = bytes.NewReader(data)
+		if err = command.Run(cmd); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Stack) deployAddon(name string) error {
+	if slices.Contains([]string{config.Postgres, config.Valkey, config.Ministack}, name) {
 		if err := command.Run(
 			s.Kube("apply", "-f", filepath.Join(s.Root, deployments.LocalOverlay, name, "resources/pvc.yaml")),
 		); err != nil {
@@ -233,21 +300,21 @@ func (s *Stack) Addon(name string) error {
 		return err
 	}
 	timeout := "--timeout=300s"
-	if name == "lgtm" {
+	if name == config.LGTM {
 		timeout = "--timeout=900s"
 	}
 	if err := command.Run(s.Kube("rollout", "status", "deployment/"+name, timeout)); err != nil {
 		return err
 	}
-	if name == "lgtm" {
+	if name == config.LGTM {
 		if err := command.Run(s.Kube("rollout", "status", "deployment/alloy", "--timeout=180s")); err != nil {
 			return err
 		}
-		if slices.Contains(s.Plan.Addons, "ministack") {
+		if slices.Contains(s.Plan.Addons, config.Ministack) {
 			return command.Run(s.Kube("rollout", "status", "daemonset/vector", "--timeout=180s"))
 		}
 	}
-	if name == "unleash" && len(s.Plan.Flags) > 0 {
+	if name == config.Unleash && len(s.Plan.Flags) > 0 {
 		endpoint, stop, err := s.Tunnel(name, "4242")
 		if err != nil {
 			return err

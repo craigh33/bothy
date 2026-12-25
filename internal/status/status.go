@@ -11,36 +11,56 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
+const running = "running"
+
+type containerState struct {
+	Reason string `json:"reason"`
+}
+
 type containerStatus struct {
-	RestartCount int
+	RestartCount int `json:"restartCount"`
 	State        struct {
-		Waiting, Terminated *struct{ Reason string }
-	}
+		Waiting    *containerState `json:"waiting"`
+		Terminated *containerState `json:"terminated"`
+	} `json:"state"`
+}
+
+type resourceList struct {
+	Items []resource `json:"items"`
 }
 
 type resource struct {
-	Kind     string
+	Kind     string `json:"kind"`
 	Metadata struct {
-		Name, UID         string
-		Labels            map[string]string
-		DeletionTimestamp string
-	}
+		Name              string            `json:"name"`
+		UID               string            `json:"uid"`
+		Labels            map[string]string `json:"labels"`
+		DeletionTimestamp string            `json:"deletionTimestamp"`
+	} `json:"metadata"`
 	Spec struct {
-		NodeName string
-		Replicas int
-		Selector struct{ MatchLabels map[string]string }
-	}
+		NodeName string `json:"nodeName"`
+		Replicas int    `json:"replicas"`
+		Selector struct {
+			MatchLabels map[string]string `json:"matchLabels"`
+		} `json:"selector"`
+	} `json:"spec"`
 	Status struct {
-		Phase                                    string
-		ReadyReplicas                            int
-		ContainerStatuses, InitContainerStatuses []containerStatus
-		Conditions                               []struct{ Type, Status, Reason string }
-	}
+		Phase                 string            `json:"phase"`
+		ReadyReplicas         int               `json:"readyReplicas"`
+		ContainerStatuses     []containerStatus `json:"containerStatuses"`
+		InitContainerStatuses []containerStatus `json:"initContainerStatuses"`
+		Conditions            []struct {
+			Type   string `json:"type"`
+			Status string `json:"status"`
+			Reason string `json:"reason"`
+		} `json:"conditions"`
+	} `json:"status"`
 }
 
 // Pod identifies a pod across restarts and node changes.
@@ -72,8 +92,11 @@ type Service struct {
 // Observe queries kubectl with a per-workspace kubeconfig and a request timeout.
 func Observe(ctx context.Context, w *workspace.Workspace, args ...string) ([]byte, error) {
 	config := filepath.Join(w.Dir, w.Backend+"-"+w.Cluster+".kubeconfig")
-	opts := []string{"--kubeconfig", config, "--context", w.Context, "-n", w.Namespace, "--request-timeout=5s"}
-	data, err := exec.CommandContext(ctx, "kubectl", append(opts, args...)...).Output()
+	cmd := exec.CommandContext(ctx, "kubectl")
+	cmd.Args = append(cmd.Args, "--kubeconfig", config, "--context", w.Context, "-n", w.Namespace)
+	cmd.Args = append(cmd.Args, "--request-timeout=5s")
+	cmd.Args = append(cmd.Args, args...)
+	data, err := cmd.Output()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -90,7 +113,7 @@ func Services(ctx context.Context, w *workspace.Workspace) ([]Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read services in %s: %w", w.Namespace, err)
 	}
-	var result struct{ Items []resource }
+	var result resourceList
 	if err = json.Unmarshal(data, &result); err != nil {
 		return nil, err
 	}
@@ -103,83 +126,97 @@ func serviceStatus(w *workspace.Workspace, items []resource) []Service {
 		if d.Kind != "Deployment" || d.Metadata.Labels["bothy.dev/workspace"] != w.Owner {
 			continue
 		}
-		row := Service{
-			Name:    d.Metadata.Name,
-			Source:  "published",
-			Ready:   d.Status.ReadyReplicas,
-			Desired: d.Spec.Replicas,
-			Status:  "Starting",
-			Ports:   []string{},
-		}
-		row.Deployment, row.service = row.Name, row.Name
-		for name, r := range w.State.Releases {
-			if r.Deployment == d.Metadata.Name {
-				row.Name, row.service = name, r.Service
-				break
-			}
-		}
-		if !slices.Contains(w.State.Projects, row.Name) {
-			row.Source = "add-on"
-		} else if slices.Contains(w.State.Builds, row.Name) {
-			row.Source = "local"
-		}
-		switch {
-		case row.Desired == 0:
-			row.Status = "ScaledDown"
-		case row.Ready >= row.Desired:
-			row.Status = "Ready"
-		}
+		row := deploymentService(w, d)
 		for _, instance := range items {
-			if instance.Kind != "Pod" || instance.Metadata.DeletionTimestamp != "" || len(d.Spec.Selector.MatchLabels) == 0 {
-				continue
-			}
-			matches := true
-			for key, value := range d.Spec.Selector.MatchLabels {
-				if got, ok := instance.Metadata.Labels[key]; !ok || got != value {
-					matches = false
-					break
-				}
-			}
-			if !matches {
-				continue
-			}
-			row.Pods = append(
-				row.Pods,
-				Pod{
-					Name:  instance.Metadata.Name,
-					UID:   instance.Metadata.UID,
-					Node:  instance.Spec.NodeName,
-					Phase: instance.Status.Phase,
-				},
-			)
-			for _, cond := range instance.Status.Conditions {
-				if cond.Type == "PodScheduled" && cond.Status == "False" && cond.Reason != "" {
-					row.Status = cond.Reason
-				}
-			}
-			for _, c := range slices.Concat(instance.Status.InitContainerStatuses, instance.Status.ContainerStatuses) {
-				row.Restarts += c.RestartCount
-				if state := c.State.Waiting; state != nil && state.Reason != "" {
-					row.Status = state.Reason
-				}
-				if state := c.State.Terminated; state != nil && state.Reason != "" && state.Reason != "Completed" {
-					row.Status = state.Reason
-				}
+			if instance.matchesPod(d.Spec.Selector.MatchLabels) {
+				addPod(&row, instance)
 			}
 		}
-		for _, key := range slices.Sorted(maps.Keys(w.State.Ports)) {
-			if strings.HasPrefix(key, row.Name+":") {
-				b := w.State.Ports[key]
-				row.Ports = append(row.Ports, fmt.Sprint(b.Local))
-				if row.Status == "Ready" && w.State.Phase == "running" && !w.Owns(key, b) {
-					row.Status = "PortOffline"
-				}
-			}
-		}
+		addPorts(&row, w)
 		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(a, b Service) int { return strings.Compare(a.Name, b.Name) })
 	return rows
+}
+
+func deploymentService(w *workspace.Workspace, d resource) Service {
+	row := Service{
+		Name:    d.Metadata.Name,
+		Source:  "published",
+		Ready:   d.Status.ReadyReplicas,
+		Desired: d.Spec.Replicas,
+		Status:  "Starting",
+		Ports:   []string{},
+	}
+	row.Deployment, row.service = row.Name, row.Name
+	for name, r := range w.State.Releases {
+		if r.Deployment == d.Metadata.Name {
+			row.Name, row.service = name, r.Service
+			break
+		}
+	}
+	if !slices.Contains(w.State.Projects, row.Name) {
+		row.Source = "add-on"
+	} else if slices.Contains(w.State.Builds, row.Name) {
+		row.Source = "local"
+	}
+	switch {
+	case row.Desired == 0:
+		row.Status = "ScaledDown"
+	case row.Ready >= row.Desired:
+		row.Status = "Ready"
+	}
+	return row
+}
+
+func (r resource) matchesPod(selector map[string]string) bool {
+	if r.Kind != "Pod" || r.Metadata.DeletionTimestamp != "" || len(selector) == 0 {
+		return false
+	}
+	for key, value := range selector {
+		if got, ok := r.Metadata.Labels[key]; !ok || got != value {
+			return false
+		}
+	}
+	return true
+}
+
+func addPod(row *Service, instance resource) {
+	row.Pods = append(
+		row.Pods,
+		Pod{
+			Name:  instance.Metadata.Name,
+			UID:   instance.Metadata.UID,
+			Node:  instance.Spec.NodeName,
+			Phase: instance.Status.Phase,
+		},
+	)
+	for _, cond := range instance.Status.Conditions {
+		if cond.Type == "PodScheduled" && cond.Status == "False" && cond.Reason != "" {
+			row.Status = cond.Reason
+		}
+	}
+	for _, c := range slices.Concat(instance.Status.InitContainerStatuses, instance.Status.ContainerStatuses) {
+		row.Restarts += c.RestartCount
+		if state := c.State.Waiting; state != nil && state.Reason != "" {
+			row.Status = state.Reason
+		}
+		if state := c.State.Terminated; state != nil && state.Reason != "" && state.Reason != "Completed" {
+			row.Status = state.Reason
+		}
+	}
+}
+
+func addPorts(row *Service, w *workspace.Workspace) {
+	for _, key := range slices.Sorted(maps.Keys(w.State.Ports)) {
+		if strings.HasPrefix(key, row.Name+":") {
+			b := w.State.Ports[key]
+			row.Ports = append(row.Ports, strconv.Itoa(b.Local))
+			if row.Status == "Ready" && w.State.Phase == running && !w.Owns(key, b) {
+				row.Status = "PortOffline"
+			}
+		}
+	}
 }
 
 // Measure adds usage to rows only when all of a service’s pods have samples.
@@ -196,26 +233,18 @@ func Measure(ctx context.Context, w *workspace.Workspace, rows []Service) error 
 	// Local Kind and Apple nodes expose kubelet summaries without Metrics Server.
 	byUID := map[string]Usage{}
 	for node := range nodes {
-		data, err := Observe(ctx, w, "get", "--raw", "/api/v1/nodes/"+node+"/proxy/stats/summary?only_cpu_and_memory=true")
+		data, err := Observe(
+			ctx,
+			w,
+			"get",
+			"--raw",
+			"/api/v1/nodes/"+node+"/proxy/stats/summary?only_cpu_and_memory=true",
+		)
 		if err != nil {
 			return fmt.Errorf("metrics unavailable on %s: %w", node, err)
 		}
-		var stats struct {
-			Pods []struct {
-				PodRef struct{ UID, Namespace string }
-				CPU    struct{ UsageNanoCores *uint64 }
-				Memory struct{ WorkingSetBytes *uint64 }
-			}
-		}
-		if err = json.Unmarshal(data, &stats); err != nil {
+		if err = collectUsage(data, w.Namespace, byUID); err != nil {
 			return err
-		}
-		for _, p := range stats.Pods {
-			if p.PodRef.Namespace != w.Namespace || p.PodRef.UID == "" || p.CPU.UsageNanoCores == nil ||
-				p.Memory.WorkingSetBytes == nil {
-				continue
-			}
-			byUID[p.PodRef.UID] = Usage{CPU: float64(*p.CPU.UsageNanoCores) / 1e6, Memory: *p.Memory.WorkingSetBytes}
 		}
 	}
 	for i, row := range rows {
@@ -233,6 +262,38 @@ func Measure(ctx context.Context, w *workspace.Workspace, rows []Service) error 
 		}
 		if complete {
 			rows[i].Usage = &total
+		}
+	}
+	return nil
+}
+
+func collectUsage(data []byte, namespace string, byUID map[string]Usage) error {
+	const nanoCoresPerMilliCore = 1e6
+	var stats struct {
+		Pods []struct {
+			PodRef struct {
+				UID       string `json:"uid"`
+				Namespace string `json:"namespace"`
+			} `json:"podRef"`
+			CPU struct {
+				UsageNanoCores *uint64 `json:"usageNanoCores"`
+			} `json:"cpu"`
+			Memory struct {
+				WorkingSetBytes *uint64 `json:"workingSetBytes"`
+			} `json:"memory"`
+		} `json:"pods"`
+	}
+	if err := json.Unmarshal(data, &stats); err != nil {
+		return err
+	}
+	for _, p := range stats.Pods {
+		if p.PodRef.Namespace != namespace || p.PodRef.UID == "" || p.CPU.UsageNanoCores == nil ||
+			p.Memory.WorkingSetBytes == nil {
+			continue
+		}
+		byUID[p.PodRef.UID] = Usage{
+			CPU:    float64(*p.CPU.UsageNanoCores) / nanoCoresPerMilliCore,
+			Memory: *p.Memory.WorkingSetBytes,
 		}
 	}
 	return nil

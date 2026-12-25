@@ -62,10 +62,11 @@ func Summaries(ctx context.Context, home string, states []workspace.State) []Sum
 		return strings.Compare(a.Selector, b.Selector)
 	})
 	var wg sync.WaitGroup
-	limit := make(chan struct{}, 4)
+	const maxChecks = 4
+	limit := make(chan struct{}, maxChecks)
 	for i := range rows {
 		row := &rows[i]
-		if row.Phase != "running" && row.Phase != "watching" && row.Phase != "starting" {
+		if row.Phase != running && row.Phase != "watching" && row.Phase != "starting" {
 			continue
 		}
 		limit <- struct{}{}
@@ -73,58 +74,63 @@ func Summaries(ctx context.Context, home string, states []workspace.State) []Sum
 		go func() {
 			defer wg.Done()
 			defer func() { <-limit }()
-			ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-			defer cancel()
-			kubeconfig := filepath.Join(home, "clusters", row.Runtime+"-"+row.Cluster+".kubeconfig")
-			kubeContext := row.Cluster
-			if row.Runtime == "kind" {
-				kubeContext = "kind-" + kubeContext
-			}
-			cmd := exec.CommandContext(
-				ctx,
-				"kubectl",
-				"--kubeconfig",
-				kubeconfig,
-				"--context",
-				kubeContext,
-				"-n",
-				"bothy-"+row.ID,
-				"get",
-				"deployments",
-				"-l",
-				"bothy.dev/workspace="+row.ID,
-				"--request-timeout=3s",
-				"-o",
-				"json",
-			)
-			var data struct{ Items []resource }
-			out, err := cmd.Output()
-			if err != nil || json.Unmarshal(out, &data) != nil {
-				row.Phase = "unreachable"
-				return
-			}
-			ready, total := 0, len(data.Items)
-			for _, d := range data.Items {
-				if d.Spec.Replicas > 0 && d.Status.ReadyReplicas >= d.Spec.Replicas {
-					ready++
-				}
-			}
-			row.Ready, row.Total = &ready, &total
-			if row.Phase == "running" {
-				var ws workspace.Workspace
-				ws.Namespace, ws.Context = "bothy-"+row.ID, kubeContext
-				for key, b := range row.ports {
-					if !ws.Owns(key, b) {
-						row.Offline = append(row.Offline, key)
-					}
-				}
-				slices.Sort(row.Offline)
-				if ready < total || total == 0 || len(row.Offline) > 0 {
-					row.Phase = "degraded"
-				}
-			}
+			row.check(ctx, home)
 		}()
 	}
 	wg.Wait()
 	return rows
+}
+
+func (row *Summary) check(ctx context.Context, home string) {
+	const timeout = 4 * time.Second
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	kubeconfig := filepath.Join(home, "clusters", row.Runtime+"-"+row.Cluster+".kubeconfig")
+	kubeContext := row.Cluster
+	if row.Runtime == "kind" {
+		kubeContext = "kind-" + kubeContext
+	}
+	cmd := exec.CommandContext(
+		ctx,
+		"kubectl",
+		"--kubeconfig",
+		kubeconfig,
+		"--context",
+		kubeContext,
+		"-n",
+		"bothy-"+row.ID,
+		"get",
+		"deployments",
+		"-l",
+		"bothy.dev/workspace="+row.ID,
+		"--request-timeout=3s",
+		"-o",
+		"json",
+	)
+	var data resourceList
+	out, err := cmd.Output()
+	if err != nil || json.Unmarshal(out, &data) != nil {
+		row.Phase = "unreachable"
+		return
+	}
+	ready, total := 0, len(data.Items)
+	for _, d := range data.Items {
+		if d.Spec.Replicas > 0 && d.Status.ReadyReplicas >= d.Spec.Replicas {
+			ready++
+		}
+	}
+	row.Ready, row.Total = &ready, &total
+	if row.Phase == running {
+		var ws workspace.Workspace
+		ws.Namespace, ws.Context = "bothy-"+row.ID, kubeContext
+		for key, b := range row.ports {
+			if !ws.Owns(key, b) {
+				row.Offline = append(row.Offline, key)
+			}
+		}
+		slices.Sort(row.Offline)
+		if ready < total || total == 0 || len(row.Offline) > 0 {
+			row.Phase = "degraded"
+		}
+	}
 }

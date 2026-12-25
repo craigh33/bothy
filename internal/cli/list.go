@@ -18,7 +18,7 @@ func listWorkspaces(home string, states []workspace.State, asJSON bool) error {
 		return json.NewEncoder(os.Stdout).Encode(rows)
 	}
 	if len(rows) == 0 {
-		fmt.Println("No workspaces yet. Run bothy up in a project.")
+		fmt.Fprintln(os.Stdout, "No workspaces yet. Run bothy up in a project.")
 		return nil
 	}
 	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)

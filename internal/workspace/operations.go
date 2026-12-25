@@ -44,7 +44,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 		if err := store.Save(w.StatePath, w.State); err != nil {
 			return err
 		}
-		fmt.Println("Stopped. Bothy data volumes and secrets retained.")
+		fmt.Fprintln(os.Stdout, "Stopped. Bothy data volumes and secrets retained.")
 		return nil
 	}
 	target := "deployment/" + args[0]
@@ -63,7 +63,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 		if err := command.Run(w.Kube("rollout", "status", target, "--timeout=300s")); err != nil {
 			return err
 		}
-		if w.State.Phase == "running" {
+		if w.State.Phase == phaseRunning {
 			subset := maps.Clone(w.State.Ports)
 			maps.DeleteFunc(subset, func(k string, _ Binding) bool { return !strings.HasPrefix(k, args[0]+":") })
 			w.stop(subset)

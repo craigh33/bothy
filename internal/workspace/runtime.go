@@ -1,13 +1,24 @@
 package workspace
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/craigh33/bothy/internal/config"
 )
+
+const (
+	kindBackend  = "kind"
+	probeTimeout = 30 * time.Second
+)
+
+func appleAvailable(ctx context.Context) bool {
+	return exec.CommandContext(ctx, "container", "cluster", "list", "--quiet").Run() == nil
+}
 
 // SelectRuntime chooses the cluster for this launch, reusing the saved runtime by default.
 func (w *Workspace) SelectRuntime(backend, cluster string) error {
@@ -16,8 +27,10 @@ func (w *Workspace) SelectRuntime(backend, cluster string) error {
 		w.Backend = w.State.Runtime
 	}
 	if w.Backend == "" {
-		w.Backend = "kind"
-		if runtime.GOOS == "darwin" && exec.Command("container", "cluster", "list", "--quiet").Run() == nil {
+		w.Backend = kindBackend
+		ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+		defer cancel()
+		if runtime.GOOS == "darwin" && appleAvailable(ctx) {
 			w.Backend = "apple"
 		}
 	}

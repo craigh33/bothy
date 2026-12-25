@@ -14,9 +14,24 @@ import (
 
 type object = map[string]any
 
+const (
+	namespaceField  = "namespace"
+	nameField       = "name"
+	apiVersionField = "apiVersion"
+	kindField       = "kind"
+	metadataField   = "metadata"
+	appLabel        = "app"
+	imageField      = "image"
+	pathsField      = "paths"
+	afterHook       = "after"
+	commandField    = "command"
+	specField       = "spec"
+)
+
 // Stack pairs a deployment target with the plan for the current launch.
 type Stack struct {
 	cluster.Target
+
 	Plan Plan
 }
 
@@ -41,7 +56,7 @@ func (s *Stack) Setup() error {
 	if err := s.Target.Setup(); err != nil {
 		return err
 	}
-	if err := s.Addon("namespace"); err != nil {
+	if err := s.Addon(namespaceField); err != nil {
 		return err
 	}
 	for _, name := range slices.Concat(s.Plan.Addons, s.Plan.Extensions) {
