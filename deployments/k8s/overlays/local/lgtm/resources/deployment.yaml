@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: lgtm
-          image: grafana/otel-lgtm:0.29.0
+          image: grafana/otel-lgtm:0.44.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: grafana

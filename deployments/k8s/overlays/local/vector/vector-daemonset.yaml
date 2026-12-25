@@ -41,7 +41,7 @@ spec:
       serviceAccountName: vector
       containers:
         - name: vector
-          image: timberio/vector:0.46.1-debian
+          image: timberio/vector:0.64.0-debian
           imagePullPolicy: IfNotPresent
           args: [--config, /etc/vector/vector.yaml]
           env:
