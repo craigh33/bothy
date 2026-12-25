@@ -75,7 +75,18 @@ func (r *renderer) writeAddon(name string, a config.Addon) error {
 		k["patches"] = a.Patches
 	}
 
-	return manifest.Write(filepath.Join(dir, "kustomization.yaml"), k)
+	if err := manifest.Write(filepath.Join(dir, "kustomization.yaml"), k); err != nil {
+		return err
+	}
+	if name != config.Postgres {
+		return nil
+	}
+
+	// Pre-19 workspaces retain their data volume across bothy down.
+	if a.Overlay == "" && len(a.Images) == 0 {
+		k["images"] = []object{{nameField: config.Postgres, "newTag": "16-alpine"}}
+	}
+	return manifest.Write(filepath.Join(r.Out, "addons", postgres16Overlay, "kustomization.yaml"), k)
 }
 
 func (r *renderer) selectAddons(aws config.AWSConfig, builtins []string) error {

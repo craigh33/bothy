@@ -175,6 +175,8 @@ secrets:
 flags: {welcome: false}
 ```
 
+New `postgres` volumes use PostgreSQL 19. Bothy keeps existing unlabelled volumes on PostgreSQL 16, including after `bothy down`. To move data to 19, [take a snapshot](#postgresql-snapshots) and restore it into a new environment. Changing the `bothy.dev/postgres-major` label does not migrate the data.
+
 For the CLI, use [`bothy db`](#postgresql-snapshots) to manage data. The [checkout database targets](checkout.md#database-targets) operate on the Make examples.
 
 ## Local AWS and Lambda
