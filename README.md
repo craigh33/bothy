@@ -8,40 +8,33 @@
 
 # Bothy
 
+> He saw a bothy of wicker woof<br>With bracken and heather for its roof, …
+
+— John Campbell Shairp, [*Glen Desseray*](https://upload.wikimedia.org/wikipedia/commons/b/be/Glen_Desseray_and_other_poems%2C_lyrical_and_elegaic_%28IA_glendesserayothe00shai%29.pdf#page=73), Canto III (Macmillan, 1888), p. 41
+
+In the Scottish hills, a bothy is a simple shelter where walkers can spend the night. Bothy brings your code and the services it depends on under one roof.
+
 Run a project and its dependencies in a local Kubernetes cluster. Build the service you’re changing from its Dockerfile and use published images for the rest. Each workspace gets its own namespace and host ports.
 
-[Use Bothy in your project](docs/getting-started.md) · [Project settings](docs/projects.md) · [Helm](docs/manifests.md#helm) · [Kustomize](docs/manifests.md#kustomize)
+[Documentation](docs/README.md) · [Project settings](docs/projects.md) · [Helm](docs/manifests.md#helm) · [Agent skill](docs/agents.md)
 
 ## Quick start
 
-Install Bothy and its tools with Homebrew on macOS or Linux. You can also [install with Go](docs/getting-started.md#install-with-go).
+Install Bothy on macOS or Linux with Homebrew or [build from source](docs/getting-started.md#install-with-go).
 
 ```sh
 brew tap craigh33/bothy https://github.com/craigh33/bothy
 brew install craigh33/bothy/bothy
 ```
 
-Start Docker or [Apple Container](docs/getting-started.md#apple-container). In a project with a Dockerfile, run `bothy init` once and commit the generated `bothy.yaml`. In an empty directory, you’ll get an Nginx example.
+Start Docker or [Apple Container](docs/getting-started.md#apple-container). In a new project with a Dockerfile, run `bothy init` once and [check the generated `bothy.yaml`](docs/getting-started.md#configure-your-own-project). Once the file is in place, start the workspace.
 
 ```sh
-bothy init
+bothy doctor
 bothy up
+bothy ports
 ```
 
-Open the address Bothy prints. Run `bothy ui` to [inspect logs, events and metrics](docs/observability.md). When you’re done, `bothy down` stops the workspace and uninstalls its Helm releases.
+Open the address shown for your service. Run `bothy dev` to watch for changes or `bothy ui` to [inspect logs and events](docs/observability.md). Press Ctrl-C to end a watch. Run `bothy down` to stop the workspace and uninstall its Helm releases.
 
-## Next steps
-
-- [Run the welcome API](docs/getting-started.md#run-the-welcome-api), send a test email and watch a code change rebuild.
-- [Add databases and brokers](docs/dev-config.md#managed-services) or [import a Compose file](docs/dev-config.md#compose-import).
-- [Run a second environment](docs/dev-config.md#named-environments) with its own database and ports.
-
-[Configuration reference](docs/dev-config.md) · [Checkout examples](docs/checkout.md) · [Development](docs/development.md) · [Releases](https://github.com/craigh33/bothy/releases)
-
-## Why Bothy?
-
-In the Scottish hills, a bothy is a simple shelter where walkers can spend the night. We chose the name because Bothy brings your code and the services it depends on under one roof.
-
-> He saw a bothy of wicker woof<br>With bracken and heather for its roof, …
-
-— John Campbell Shairp, [*Glen Desseray*](https://upload.wikimedia.org/wikipedia/commons/b/be/Glen_Desseray_and_other_poems%2C_lyrical_and_elegaic_%28IA_glendesserayothe00shai%29.pdf#page=73), Canto III (Macmillan, 1888), p. 41
+[Try the welcome API](docs/getting-started.md#run-the-welcome-api) · [Command guide](docs/cli.md) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/craigh33/bothy/releases) · [Apache 2.0](LICENSE.md)

@@ -1,0 +1,34 @@
+# Bothy documentation
+
+Bothy runs your application and its dependencies in a local Kubernetes cluster. Put [`bothy.yaml`](projects.md#files-and-overrides) in your application repository. Teammates with [Bothy installed](getting-started.md#install) can then run `bothy up` from that checkout.
+
+## Start with what you have
+
+| I have… | Start here |
+| --- | --- |
+| A Dockerfile or published image | [Set up my project](getting-started.md#configure-your-own-project) |
+| Several services or repositories | [Choose build contexts](getting-started.md#choose-the-build-context) and [switch between source and published images](getting-started.md#work-across-repositories) |
+| A Compose file | [Import supported services](dev-config.md#compose-import) |
+| A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |
+| Kubernetes manifests | [Use a Kustomize overlay](manifests.md#kustomize) |
+| An existing Bothy setup | [Run, change and stop services](cli.md) |
+| A coding agent | [Install the Bothy skill in my project](agents.md) |
+
+Prefer a working example? [Send an email from the welcome API](getting-started.md#run-the-welcome-api), [rebuild a Helm deployment](manifests.md#try-the-working-example) or [compare two remote charts](manifests.md#remote-charts-and-oci). Each walkthrough uses files from [examples](../examples).
+
+## How a workspace fits together
+
+- A **project** is one service under `projects`. For example, `bothy logs api` reads logs for the project named `api`.
+- A **workspace** is one running setup for a config path and environment. Two checkouts of the same repository get separate workspaces. Use `bothy list` to find them.
+- A **profile** selects which projects run together. Switching profiles changes the current workspace. To keep two setups side by side, start a [named environment](dev-config.md#named-environments) with `bothy up -e preview`.
+
+## Work on an application
+
+- [Command guide](cli.md) covers everyday commands, selecting a workspace and scripting.
+- [Project settings](projects.md) lists the fields, defaults and override rules for `bothy.yaml`.
+- [Services and operations](dev-config.md) covers databases, brokers, secrets, snapshots and local AWS.
+- [Troubleshooting](observability.md#when-a-service-fails) connects symptoms to logs, events, port repairs and metrics.
+
+## Work on Bothy
+
+See [Contributing](../CONTRIBUTING.md) and the [package guide](development.md#package-guide). Bothy’s own [Make examples](checkout.md) use `configs/dev.yaml`. You can skip those files when setting up your application.

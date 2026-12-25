@@ -1,14 +1,16 @@
 # Configuration and operations
 
-[Application walkthrough](getting-started.md) · [Project settings](projects.md) · [Helm and Kustomize](manifests.md) · [Make and checkout examples](checkout.md)
+Use the [command guide](cli.md) to start a workspace and [project settings](projects.md) to look up YAML fields.
+
+- **Workspaces** · [Find services](#finding-running-services) · [Named environments](#named-environments) · [Sibling repositories](#repository-discovery)
+- **Dependencies** · [Compose import](#compose-import) · [Connections](#connect-an-application-to-a-service) · [Managed services](#managed-services) · [Custom add-ons](#custom-add-ons)
+- **Operations** · [Database snapshots](#postgresql-snapshots) · [Infrastructure](#infrastructure) · [Local AWS](#local-aws-and-lambda) · [Builds and disk usage](#builds-and-disk-usage)
 
 ## CLI workspaces
 
-Use [project settings](projects.md) to configure `bothy.yaml`, local overrides, builds and ports. Use `bothy render` to inspect the application manifests before launching.
-
 By default Bothy uses a running Apple Container installation on macOS or Kind with Docker. Use `--runtime apple` or `--runtime kind` to choose. The default cluster is `bothy-local`. Run `bothy up --cluster demo` for a separate `bothy-demo` cluster. Stop the workspace before switching. Runtime, cluster, selected sources, kubeconfigs and generated files live under `~/.local/share/bothy` or `BOTHY_HOME`. The state directory must be writable and private.
 
-`up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster, secrets and persistent volumes. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
+`up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster and Bothy’s own secrets and persistent volumes. It also [uninstalls Helm releases](manifests.md#release-lifecycle), which can remove chart-managed data. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
 
 ### Repository discovery
 
@@ -147,7 +149,7 @@ See the [complete field reference](projects.md#project-fields), [jobs](projects.
 
 ## Infrastructure
 
-Select optional services in `addons`. `make setup` brings them up and leaves them running between watch sessions. You can also run individual Make targets, such as `make valkey`, after setup. Dependencies are enabled automatically when selected in the config.
+Select optional services under `addons` in `bothy.yaml`. Bothy starts them with `bothy up` or `bothy dev` and includes the dependencies they need.
 
 | Add-on | Configuration |
 | --- | --- |
@@ -173,13 +175,13 @@ secrets:
 flags: {welcome: false}
 ```
 
-`make restore POSTGRES_DUMP=.local/demo.pgc POSTGRES_DATABASE=app` restores a custom-format archive into an existing local database. The restore replaces the objects listed in the dump in one transaction. Add `POST_RESTORE_SQL=.local/after.sql` for follow-up SQL. `make seed SEED_FILE=.local/seed.sql POSTGRES_DATABASE=app` applies your own seed file. `make api-keys` accepts the same arguments for applications that seed development keys with SQL.
+For the CLI, use [`bothy db`](#postgresql-snapshots) to manage data. The [checkout database targets](checkout.md#database-targets) operate on the Make examples.
 
 ## Local AWS and Lambda
 
 The [stack example](../examples/stack.yaml) provisions S3, SNS, SQS, an SNS subscription with a filter, an API Gateway route, an S3 object-created notification and an SQS Lambda mapping. Use `aws.secrets` to map Secrets Manager names to local files. AWS commands run against the port-forwarded emulator using test credentials. The default region is `eu-west-1`.
 
-With `make dev` running for the stack example, invoke the function directly on its forwarded container port.
+From a [Bothy checkout](checkout.md#choose-an-example), run `make setup DEV_CONFIG=examples/stack.yaml` followed by `make dev DEV_CONFIG=examples/stack.yaml`. In a second terminal, invoke the function on its forwarded port.
 
 ```sh
 curl -sS -X POST http://localhost:9000/2015-03-31/functions/function/invocations -d '{}'
@@ -199,7 +201,7 @@ projects:
       artifact: {path: .local/function.zip}
 ```
 
-Run setup with this configuration before dev. Bothy creates the artifact bucket, validates the ZIP and optional ELF architecture, uploads it under a SHA-256 key, and changes the workload’s ConfigMap when the code changes. Replace `path` with `url` for an HTTPS download, or use a release asset provider.
+For your own `bothy.yaml`, run `bothy up`. For the checkout example, repeat `make setup` with the same `DEV_CONFIG` before `make dev`. Bothy creates the artifact bucket, validates the ZIP and optional ELF architecture, uploads it under a SHA-256 key, and changes the workload’s ConfigMap when the code changes. Replace `path` with `url` for an HTTPS download, or use a release asset provider.
 
 ```yaml
 artifact: {github: owner/project, tag: latest, asset: "*_linux_arm64.zip"}
@@ -219,4 +221,4 @@ Apple nodes reclaim temporary image archives and unused blocks after imports, st
 
 Zot keeps the five most recently pushed tags per image and every tag pushed within the last hour. Its [retention policy](../deployments/assets/zot/config.json) also removes untagged manifests. The cache at `~/Library/Caches/Bothy/registry` survives cluster deletion.
 
-`make disk-usage` warns when the selected nodes, registry container, Zot cache and native builder together reach 60 GB. If a component cannot be measured, the report marks the total as incomplete and still warns when the measured components reach the threshold.
+In a [Bothy checkout](checkout.md), `make disk-usage` warns when the selected nodes, registry container, Zot cache and native builder together reach 60 GB. If a component cannot be measured, the report marks the total as incomplete and still warns when the measured components reach the threshold.

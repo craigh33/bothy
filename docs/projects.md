@@ -26,7 +26,7 @@ If the shared project uses `ports`, repeat the full list in your override to cha
 
 ## Top-level keys
 
-`projects` is required. Give each project or job a unique lowercase name starting with a letter, using letters, digits and internal hyphens, up to 63 characters. A project name becomes its Kubernetes workload name and, when it exposes ports, its service address.
+`projects` is required. Give each project or job a unique lowercase name starting with a letter, using letters, digits and internal hyphens, up to 63 characters. Generated workloads and Services use the project name. Helm charts can use [different resource names](#helm-settings).
 
 | Key | Value and default |
 | --- | --- |

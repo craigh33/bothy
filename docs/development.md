@@ -1,6 +1,6 @@
 # Working on Bothy
 
-To use Bothy in an application, start with [your first project](getting-started.md) or the [project settings](projects.md). To change Bothy itself, work from the repository root with Go 1.23 or newer.
+To use Bothy in an application, start with [your first project](getting-started.md) or the [project settings](projects.md). For changes to Bothy itself, read [Contributing](../CONTRIBUTING.md) and work from the repository root.
 
 ## Build and test
 
@@ -38,6 +38,6 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 
 ## GitHub releases
 
-Once CI passes on `main`, Release Please uses Conventional Commits to prepare the changelog and version. Check both in the release PR. After merge, CI verifies the tested source tree and publishes macOS and Linux archives for ARM64 and AMD64 with the manifest and checksums.
+Once CI passes on `main`, Release Please uses Conventional Commits to prepare the changelog and version. Check both in the release PR. After merge, CI verifies the tested source tree and publishes macOS and Linux archives for ARM64 and AMD64 with the manifest and checksums. Each archive contains `bothy` and [`LICENSE.md`](../LICENSE.md).
 
 For manual tags, publish a candidate such as `v0.2.0-pre.1` first. The stable tag must match its repository, version and Git tree.
