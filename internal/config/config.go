@@ -269,12 +269,16 @@ func (c *Config) Resolve(o Options) error {
 		if !job {
 			p = c.Projects[n]
 		}
-		build, deploy := c.selection(n, p, job, o)
-		if err := p.resolveHelm(n, base, job || o.Checkout); err != nil {
+		build, deploy, err := c.selection(n, p, job, o)
+		if err != nil {
+			return err
+		}
+		jobOrCheckout := job || o.Checkout
+		if err := p.resolveHelm(n, base, jobOrCheckout); err != nil {
 			return err
 		}
 		p.Build, p.Deploy = &build, &deploy
-		p.resolvePaths(n, base, job || o.Checkout)
+		p.resolvePaths(n, base, jobOrCheckout)
 		if err := p.resolvePorts(n, job); err != nil {
 			return err
 		}
@@ -315,7 +319,7 @@ func (c *Config) validateSelection(o Options) error {
 	return nil
 }
 
-func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, bool) {
+func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, bool, error) {
 	if job {
 		deploy := p.Deploy == nil || *p.Deploy
 		if p.When != nil {
@@ -324,7 +328,7 @@ func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, boo
 				return app != nil && *app.Deploy
 			})
 		}
-		return p.Build != nil && *p.Build, deploy
+		return p.Build != nil && *p.Build, deploy, nil
 	}
 	deploy := !o.Checkout
 	if p.Deploy != nil {
@@ -336,27 +340,46 @@ func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, boo
 	if o.Checkout && o.Published {
 		deploy = true
 	}
-	local := slices.Contains(o.Services, n)
-	return p.localBuild(n, o, local), deploy || local
+	if source := o.Sources[n]; source != "" && !o.Published && len(o.Services) == 0 && deploy {
+		if err := c.ValidateSource(n, source); err != nil {
+			return false, false, fmt.Errorf("%w or run bothy use default %s", err, n)
+		}
+		return source == "local", true, nil
+	}
+	selected := slices.Contains(o.Services, n)
+	return p.localBuild(o, selected), deploy || selected, nil
 }
 
-func (p *Project) localBuild(n string, o Options, selected bool) bool {
+// ValidateSource checks a source preference before path and build defaults are applied.
+func (c *Config) ValidateSource(name, source string) error {
+	p := c.Projects[name]
+	if p == nil {
+		return fmt.Errorf("unknown service %s", name)
+	}
+	if source == "local" && p.chartOnly() {
+		return fmt.Errorf("%s: chart has no local build, set context to the application directory", name)
+	}
+	return nil
+}
+
+func (p *Project) chartOnly() bool {
+	return p.Helm != nil && p.Context == "" && p.Repo == "" && p.Dockerfile == "" &&
+		p.Ko == nil && p.Custom == nil && p.CGOMain == "" && (p.Build == nil || !*p.Build)
+}
+
+func (p *Project) localBuild(o Options, selected bool) bool {
 	if o.Published {
 		return false
 	}
-	chartOnly := p.Helm != nil && p.Context == "" && p.Repo == "" && p.Dockerfile == "" &&
-		p.Ko == nil && p.Custom == nil && p.CGOMain == "" && (p.Build == nil || !*p.Build)
 	switch {
-	case selected && !chartOnly:
-		return true
-	case len(o.Services) > 0 && !selected && p.Image != "":
+	case selected:
+		return !p.chartOnly()
+	case len(o.Services) > 0 && p.Image != "":
 		return false
-	case len(o.Services) == 0 && o.Sources[n] != "":
-		return o.Sources[n] == "local"
 	case p.Build != nil:
 		return *p.Build
 	default:
-		return !o.Checkout && p.Image == "" && !chartOnly
+		return !o.Checkout && p.Image == "" && !p.chartOnly()
 	}
 }
 

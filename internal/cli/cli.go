@@ -305,13 +305,15 @@ func (cmd *invocation) sources(action string, args []string, w *workspace.Worksp
 	if action == actionDiscover {
 		return project.Discover(w.File, c.Projects, cmd.opt.Services, cmd.clone)
 	}
+	for _, name := range args[1:] {
+		if err := c.ValidateSource(name, args[0]); err != nil {
+			return err
+		}
+	}
 	if w.State.Sources == nil {
 		w.State.Sources = map[string]string{}
 	}
 	for _, name := range args[1:] {
-		if c.Projects[name] == nil {
-			return fmt.Errorf("unknown service %s", name)
-		}
 		if args[0] == defaultChoice {
 			delete(w.State.Sources, name)
 		} else {

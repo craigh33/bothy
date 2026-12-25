@@ -75,3 +75,33 @@ func TestResolveRemoteCharts(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveHelmSources(t *testing.T) {
+	for _, tc := range []struct {
+		name, context  string
+		opt            Options
+		build, invalid bool
+	}{
+		{"watch", "", Options{Services: []string{"web"}}, false, false},
+		{"stale", "", Options{Sources: map[string]string{"web": "local"}}, false, true},
+		{"published", "", Options{Published: true, Sources: map[string]string{"web": "local"}}, false, false},
+		{"selected build", "src", Options{Services: []string{"web"}}, true, false},
+		{"saved build", "src", Options{Sources: map[string]string{"web": "local"}}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := false
+			p := &Project{Helm: &Helm{Chart: "./chart"}, Context: tc.context, Build: &build}
+			cfg := Config{Projects: map[string]*Project{"web": p}}
+			err := cfg.Resolve(tc.opt)
+			if tc.invalid {
+				if err == nil || !strings.Contains(err.Error(), "bothy use default web") {
+					t.Fatalf("wanted recovery instructions, got %v", err)
+				}
+				return
+			}
+			if err != nil || !*p.Deploy || *p.Build != tc.build {
+				t.Fatalf("got %+v, %v, want build=%t", p, err, tc.build)
+			}
+		})
+	}
+}

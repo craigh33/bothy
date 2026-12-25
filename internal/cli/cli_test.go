@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,6 +127,48 @@ func TestEnvironment(t *testing.T) {
 		); err == nil ||
 			(!strings.Contains(err.Error(), "environment") && !strings.Contains(err.Error(), "--workspace")) {
 			t.Fatal(args, err)
+		}
+	}
+}
+
+func TestUseHelmSources(t *testing.T) {
+	var app App
+	home := t.TempDir()
+	t.Setenv("BOTHY_HOME", home)
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	const projects = `projects:
+  web: {context: ./site, build: false, helm: {chart: ./chart}}
+  api: {helm: {chart: oci://registry.example.test/charts/api, version: 1.2.3}}
+`
+	if err := os.WriteFile(file, []byte(projects), 0600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := workspace.Workspace{Home: home, File: file}
+	for _, tc := range []struct {
+		args    []string
+		wantErr string
+		sources map[string]string
+	}{
+		{[]string{"published", "web"}, "", map[string]string{"web": "published"}},
+		{[]string{"local", "web", "api"}, "api: chart has no local build, set context", map[string]string{"web": "published"}},
+		{[]string{"local", "web"}, "", map[string]string{"web": "local"}},
+		{[]string{"published", "api"}, "", map[string]string{"web": "local", "api": "published"}},
+		{[]string{"default", "api"}, "", map[string]string{"web": "local"}},
+	} {
+		args := append([]string{"use", "-f", file}, tc.args...)
+		err = app.Run(args)
+		if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if _, err = w.Open("", "", false); err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(w.State.Sources, tc.sources) {
+			t.Fatalf("%v saved %v, want %v", args, w.State.Sources, tc.sources)
 		}
 	}
 }
