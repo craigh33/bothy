@@ -1,5 +1,1 @@
-FROM postgres:16.6-alpine3.19
-
-RUN apk add --no-cache postgis=3.4.2-r0 \
-    && cp /usr/share/postgresql16/extension/postgis* "$(pg_config --sharedir)/extension/" \
-    && cp /usr/lib/postgresql16/postgis*.so "$(pg_config --pkglibdir)/"
+FROM imresamu/postgis:17-3.5-alpine@sha256:a21c3eac018915b6797f9ab2729112762efd5976b3e69b83108bdb95f2fb571d
