@@ -41,6 +41,7 @@ type State struct {
 	Projects    []string                `json:"projects"`
 	Builds      []string                `json:"builds"`
 	Selected    []string                `json:"selected"`
+	Addons      []string                `json:"addons,omitempty"`
 	Sources     map[string]string       `json:"sources"`
 }
 
