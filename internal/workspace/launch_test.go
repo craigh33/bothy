@@ -1,0 +1,187 @@
+package workspace
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/craigh33/bothy/deployments"
+	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/tests/mocks"
+)
+
+func TestLaunchRecovery(t *testing.T) {
+	for _, tc := range []launchCase{
+		{"failed up", "up", true, phaseFailed},
+		{"failed watch", "dev", true, phaseFailed},
+		{"completed watch", "dev", false, phaseWatchEnded},
+	} {
+		t.Run(tc.name, tc.run)
+	}
+}
+
+type launchCase struct {
+	name, action string
+	fail         bool
+	phase        string
+}
+
+func launchWorkspace(t *testing.T) (*Workspace, config.Config) {
+	t.Helper()
+	home := t.TempDir()
+	root, err := deployments.Install(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Bind sets tool environment variables for hooks in this process.
+	for key := range strings.FieldsSeq("KUBECONFIG EXPECTED_K8S_CONTEXT SELECTED_CLUSTER_NAME KIND_CLUSTER_NAME BOTHY_WORKSPACE BOTHY_CLUSTER BOTHY_IMAGE_BACKEND BOTHY_LOCAL_REGISTRY K8S_NAMESPACE BOTHY_ROOT DEV_SELECTION") {
+		t.Setenv(key, os.Getenv(key))
+	}
+	t.Setenv("PATH", home)
+	for _, tool := range []string{"kubectl", "kustomize", "skaffold", "docker", "kind"} {
+		if err = os.WriteFile(filepath.Join(home, tool), nil, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := Workspace{Home: home, File: filepath.Join(home, "bothy.yaml")}
+	w.Root = root
+	if err = os.WriteFile(w.File, []byte("name: shop\nprojects: {web: {image: nginx}}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Read(w.File, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.Resolve(config.Options{File: w.File}); err != nil {
+		t.Fatal(err)
+	}
+	return &w, c
+}
+
+type launchRunner struct {
+	failAt  string
+	failed  error
+	deleted []string
+}
+
+func (r *launchRunner) install(t *testing.T, w *Workspace) {
+	t.Helper()
+	w.Commands = &mocks.MockRunner{
+		OutputFunc: func(cmd *exec.Cmd) (string, error) {
+			switch {
+			case cmd.Args[0] == "docker":
+				return "", nil
+			case cmd.Args[0] == "kind":
+				return "bothy-local bothy-other", nil
+			case cmd.Args[1] == "config":
+				return fmt.Sprintf(`{"contexts":[{"name":%q,"context":{"cluster":%q}}]}`, w.Context, w.Context), nil
+			case slices.Contains(cmd.Args, "namespace"):
+				return w.Owner, nil
+			}
+			t.Fatalf("unexpected query %v", cmd.Args)
+			return "", nil
+		},
+		RunFunc: func(cmd *exec.Cmd) error {
+			if slices.Contains(cmd.Args, "delete") {
+				r.deleted = append(r.deleted, cmd.Args[2])
+				if r.failAt == "delete" {
+					return r.failed
+				}
+			}
+			if cmd.Args[0] == r.failAt {
+				return r.failed
+			}
+			return nil
+		},
+	}
+}
+
+func (tc launchCase) run(t *testing.T) {
+	t.Helper()
+	w, c := launchWorkspace(t)
+	r := launchRunner{failed: errors.New("command failed")}
+	r.install(t, w)
+	var err error
+	launch := func(action, backend, cluster string) error {
+		if _, err := w.Open("", "", false); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.SelectRuntime(backend, cluster); err != nil {
+			t.Fatal(err)
+		}
+		return w.Launch(action, c)
+	}
+	r.failAt = "kind"
+	if err = launch("up", "kind", "other"); !errors.Is(err, r.failed) || w.State.needsCleanup() {
+		t.Fatalf("unconfirmed target %v: %v", w.State, err)
+	}
+	r.failAt = ""
+	if err = launch("up", "kind", ""); err != nil {
+		t.Fatal(err)
+	}
+	if tc.fail {
+		r.failAt = "skaffold"
+	}
+	if err = launch(
+		tc.action,
+		"kind",
+		"",
+	); errors.Is(err, r.failed) != tc.fail || w.State.Phase != tc.phase ||
+		len(w.State.Ports) != 0 {
+		t.Fatalf("relaunch: %v, %v", w.State, err)
+	}
+	for _, target := range []struct{ backend, cluster string }{{"kind", "other"}, {"apple", ""}} {
+		if err = launch(
+			"up",
+			target.backend,
+			target.cluster,
+		); err == nil ||
+			!strings.Contains(err.Error(), "bothy down") {
+			t.Fatalf("allowed target switch: %v", err)
+		}
+	}
+	r.cleanup(t, w)
+	if err = launch("up", "kind", "other"); err != nil || w.State.Cluster != "bothy-other" {
+		t.Fatalf("switch after cleanup: %v, %v", w.State, err)
+	}
+}
+
+func (r *launchRunner) cleanup(t *testing.T, w *Workspace) {
+	t.Helper()
+	var err error
+	for _, step := range []string{"delete", ""} {
+		if _, err = w.Open("", "", false); err != nil {
+			t.Fatal(err)
+		}
+		if w.State.Cluster != "bothy-local" || w.State.Runtime != "kind" || !w.State.needsCleanup() {
+			t.Fatalf("lost target %v", w.State)
+		}
+		if err = w.SelectRuntime("", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err = w.Bind(); err != nil {
+			t.Fatal(err)
+		}
+		r.failAt = step
+		if err = w.Operate("down", nil); errors.Is(err, r.failed) != (step != "") {
+			t.Fatalf("down: %v", err)
+		}
+	}
+	if !slices.Equal(r.deleted, []string{"kind-bothy-local", "kind-bothy-local"}) {
+		t.Fatalf("cleanup targets %v", r.deleted)
+	}
+}
+
+func TestLegacyCleanup(t *testing.T) {
+	for _, phase := range []string{phaseFailed, phaseWatchEnded, phaseStarting, phaseRunning, phaseWatching, "stopped"} {
+		st := State{Phase: phase, Selected: []string{"web"}}
+		if st.needsCleanup() != (phase != "stopped") {
+			t.Errorf("incorrect cleanup guard for %s", phase)
+		}
+	}
+}

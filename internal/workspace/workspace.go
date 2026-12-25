@@ -26,6 +26,8 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
+	CleanupPending bool `json:"cleanupPending,omitempty"`
+
 	Releases    map[string]helm.Release `json:"releases,omitempty"`
 	Environment string                  `json:"environment,omitempty"`
 	HTTP        map[string]int          `json:"http,omitempty"`
@@ -58,34 +60,65 @@ type Workspace struct {
 	State                          State
 	ports                          map[string]Binding
 	reserved                       map[int]bool
+	unknownReservations            bool
 }
 
-// List reads the state records under the given Bothy home.
-func List(home string) ([]State, error) {
-	files, err := filepath.Glob(filepath.Join(home, "stacks", "*", "state.json"))
+// Inventory contains readable records and the errors that prevent proving alias or port ownership.
+type Inventory struct {
+	States     []State
+	Unreadable error
+}
+
+// List keeps per-workspace failures separate from a failure to enumerate the state directory.
+func List(home string) (Inventory, error) {
+	root := filepath.Join(home, "stacks")
+	dirs, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return Inventory{}, nil
+	}
 	if err != nil {
-		return nil, err
+		return Inventory{}, err
 	}
-	var list []State
-	for _, file := range files {
-		data, err := os.ReadFile(file)
+	var list Inventory
+	var skipped []error
+	for _, dir := range dirs {
+		if !dir.IsDir() && dir.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		state, err := readState(filepath.Join(root, dir.Name(), "state.json"), dir.Name())
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
-			return nil, err
+			skipped = append(skipped, err)
+			continue
 		}
-		var st State
-		if err = json.Unmarshal(data, &st); err != nil {
-			return nil, err
-		}
-		list = append(list, st)
+		list.States = append(list.States, state)
 	}
+	list.Unreadable = errors.Join(skipped...)
 	return list, nil
 }
 
-// Select finds one workspace by ID or project and environment name.
-func Select(states []State, selector string) (State, error) {
+func readState(path, owner string) (State, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return State{}, fmt.Errorf("check workspace file permissions: %w", err)
+	}
+	var state *State
+	if err = json.Unmarshal(data, &state); err != nil {
+		return State{}, fmt.Errorf("restore workspace file %s from backup: %w", path, err)
+	}
+	if state == nil || (state.active() || state.Namespace != "") && state.Namespace != "bothy-"+owner {
+		return State{}, fmt.Errorf("invalid workspace identity in %s, restore it from backup", path)
+	}
+	return *state, nil
+}
+
+// Select finds one workspace by ID, or by name and environment when all records are readable.
+func (list Inventory) Select(selector string) (State, error) {
 	var selected State
 	selector = strings.TrimSuffix(selector, "@default")
-	for _, s := range states {
+	for _, s := range list.States {
 		if s.Namespace == "" {
 			continue
 		}
@@ -95,6 +128,13 @@ func Select(states []State, selector string) (State, error) {
 			}
 			selected = s
 		}
+	}
+	if list.Unreadable != nil && selected.Namespace != "bothy-"+selector {
+		return State{}, fmt.Errorf(
+			"cannot verify workspace %q, use an ID from bothy list: %w",
+			selector,
+			list.Unreadable,
+		)
 	}
 	if selected.Path == "" {
 		return State{}, fmt.Errorf("unknown workspace %q, run bothy list", selector)
@@ -127,11 +167,8 @@ func (w *Workspace) Open(environment, namespace string, exclusive bool) (*os.Fil
 		}
 	}
 	w.StatePath = filepath.Join(w.DataDir, "state.json")
-	w.State = State{}
-	data, err := os.ReadFile(w.StatePath)
-	if err == nil {
-		err = json.Unmarshal(data, &w.State)
-	} else if errors.Is(err, os.ErrNotExist) {
+	w.State, err = readState(w.StatePath, w.Owner)
+	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
 	if err != nil {

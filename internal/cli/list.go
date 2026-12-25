@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
+	"io"
 	"strings"
 	"text/tabwriter"
 
@@ -12,16 +12,27 @@ import (
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
-func listWorkspaces(home string, states []workspace.State, asJSON bool) error {
-	rows := status.Summaries(context.Background(), home, states)
+func listWorkspaces(home string, asJSON bool, out, warnings io.Writer) error {
+	list, err := workspace.List(home)
+	if err != nil {
+		return err
+	}
+	if list.Unreadable != nil {
+		fmt.Fprintln(warnings, "bothy:", list.Unreadable)
+	}
+	rows := status.Summaries(context.Background(), home, list.States)
 	if asJSON {
-		return json.NewEncoder(os.Stdout).Encode(rows)
+		return json.NewEncoder(out).Encode(rows)
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(os.Stdout, "No workspaces yet. Run bothy up in a project.")
-		return nil
+		message := "No workspaces yet. Run bothy up in a project."
+		if list.Unreadable != nil {
+			message = "No readable workspaces."
+		}
+		_, err = fmt.Fprintln(out, message)
+		return err
 	}
-	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	if _, err := fmt.Fprintln(table, "PROJECT\tID\tRUNTIME\tCLUSTER\tREADY\tSTATUS\tCONFIG"); err != nil {
 		return err
 	}

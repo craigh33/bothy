@@ -53,12 +53,22 @@ type Plan struct {
 
 // Setup prepares the cluster, verifies the namespace and provisions add-ons.
 func (s *Stack) Setup() error {
+	if err := s.SetupNamespace(); err != nil {
+		return err
+	}
+	return s.Provision()
+}
+
+// SetupNamespace establishes the cleanup target before provisioning workloads.
+func (s *Stack) SetupNamespace() error {
 	if err := s.Target.Setup(); err != nil {
 		return err
 	}
-	if err := s.Addon(namespaceField); err != nil {
-		return err
-	}
+	return s.Addon(namespaceField)
+}
+
+// Provision installs the selected services in the verified namespace.
+func (s *Stack) Provision() error {
 	for _, name := range slices.Concat(s.Plan.Addons, s.Plan.Extensions) {
 		if err := s.Addon(name); err != nil {
 			return err

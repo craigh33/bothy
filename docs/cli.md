@@ -41,6 +41,8 @@ Here `preview` gets its own namespace, database and ports. The last command stop
 - `-f path/to/team.yaml` selects a file. Combine it with `-e NAME` to choose an environment. Use `-w` on its own to select a saved workspace from anywhere.
 - `doctor`, `render`, `up` and `dev` accept `--runtime kind` for Docker or `--runtime apple` for Apple Container. Add `--cluster demo` for a [separate cluster](dev-config.md#cli-workspaces).
 
+If a workspace file is unreadable, `bothy list --json` still prints healthy workspaces and reports the affected path on stderr. Use `-w ID` and `api.shop.<id>.localhost` while short names are unavailable. Bothy can reuse forwards it verifies, but cannot reserve new ports until you fix the file permissions or restore the affected `state.json` from backup.
+
 ## Inspect and troubleshoot
 
 Open `bothy ui` for the [interactive dashboard](observability.md). For a terminal or a script, start with the following checks.
@@ -64,7 +66,7 @@ bothy logs api --tail 50 --follow=false
 
 ## Stop
 
-Press Ctrl-C to end a `dev` watch. Use `bothy down` to stop a workspace started with `up`. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](manifests.md#release-lifecycle) can also delete chart-managed data.
+Press Ctrl-C to end a `dev` watch. Run `bothy down` before switching clusters or runtimes, even after a failed launch or an ended watch. You can retry `up` or `dev` on the same cluster without stopping first. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](manifests.md#release-lifecycle) can also delete chart-managed data.
 
 Run `bothy --help` for the command list and `bothy COMMAND --help` for flags in your installed version.
 

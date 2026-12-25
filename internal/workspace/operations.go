@@ -40,6 +40,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 		w.State.Addons = nil
 		w.State.HTTP = nil
 		w.State.Phase = "stopped"
+		w.State.CleanupPending = false
 		w.State.Ports = nil
 		if err := store.Save(w.StatePath, w.State); err != nil {
 			return err
