@@ -35,7 +35,7 @@ func (s *Stack) Skaffold(action string) error {
 		cmd.Args = append(cmd.Args, args...)
 		cmd.Args = append(cmd.Args, "-f", file)
 		cmd.Dir = s.Root
-		return command.Run(cmd)
+		return s.Commands.Run(cmd)
 	}
 	if action == "render" {
 		return sk("render", "--offline", "--digest-source=none")
