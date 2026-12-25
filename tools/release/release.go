@@ -93,7 +93,7 @@ func bundle(ctx context.Context, tag string) error {
 		return err
 	}
 	var sums strings.Builder
-	for _, platform := range strings.Fields(platforms) {
+	for platform := range strings.FieldsSeq(platforms) {
 		system, arch, _ := strings.Cut(platform, "_")
 		file := filepath.Join(dir, "bothy")
 		cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-buildvcs=false")
@@ -160,7 +160,7 @@ func run(ctx context.Context, action string) error {
 		return err
 	}
 	files := []string{manifestFile, "dist/checksums.txt"}
-	for _, platform := range strings.Fields(platforms) {
+	for platform := range strings.FieldsSeq(platforms) {
 		files = append(files, "dist/bothy_"+platform+".tar.gz")
 	}
 	if action == attach {

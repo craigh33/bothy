@@ -33,7 +33,7 @@ func (api Client) gateway(function, id, path, method string) error {
 		ids[v.Path] = v.ID
 	}
 	current, parent := "", ids["/"]
-	for _, part := range strings.Split(path, "/") {
+	for part := range strings.SplitSeq(path, "/") {
 		if part == "" {
 			continue
 		}

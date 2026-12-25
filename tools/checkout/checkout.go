@@ -89,7 +89,7 @@ func configure(s *stack.Stack, watch bool) error {
 		return err
 	}
 	opt := config.Options{Checkout: true, File: file}
-	for _, flag := range strings.Fields(os.Getenv("DEV_FLAGS")) {
+	for flag := range strings.FieldsSeq(os.Getenv("DEV_FLAGS")) {
 		if flag != "--published" {
 			return fmt.Errorf("unknown DEV_FLAGS option %s", flag)
 		}
