@@ -1,0 +1,52 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /examples/cgo
+      - /examples/function
+      - /examples/welcome/api
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      go-modules:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /deployments/assets
+      - /deployments/k8s/overlays/local/*/resources
+      - /deployments/k8s/overlays/local/postgres
+      - /deployments/k8s/overlays/local/vector
+      - /examples/function
+      - /examples/site
+      - /examples/welcome/api
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: helm
+    directory: /examples/helm/chart
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
