@@ -17,8 +17,7 @@ const LocalOverlay = "deployments/k8s/overlays/local"
 //go:embed assets k8s/base k8s/overlays/local skaffold.yaml
 var assets embed.FS
 
-// Install returns the root containing the extracted, content-addressed bundle.
-func Install(home string) (string, error) {
+func bundleName() (string, error) {
 	h := sha256.New()
 	if err := fs.WalkDir(assets, ".", func(path string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
@@ -33,7 +32,16 @@ func Install(home string) (string, error) {
 	}); err != nil {
 		return "", err
 	}
-	root := filepath.Join(home, fmt.Sprintf("assets-%x", h.Sum(nil)[:10]))
+	return fmt.Sprintf("assets-%x", h.Sum(nil)[:10]), nil
+}
+
+// Install returns the root containing the extracted, content-addressed bundle.
+func Install(home string) (string, error) {
+	name, err := bundleName()
+	if err != nil {
+		return "", err
+	}
+	root := filepath.Join(home, name)
 	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
 		return root, err
 	}

@@ -144,7 +144,7 @@ jobs:
         id: package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go run ./tools/release prepare
+        run: go run ./tools/release prepare >> "$GITHUB_OUTPUT"
       - uses: googleapis/release-please-action@v5
         with:
           config-file: .github/release-please-config.json
