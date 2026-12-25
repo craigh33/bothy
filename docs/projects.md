@@ -95,7 +95,7 @@ Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and 
 | `pod` | map | Kubernetes PodSpec fields such as `volumes`, `securityContext` or `imagePullSecrets`. Bothy supplies `containers`. |
 | `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests](manifests.md#kustomize). Define runtime settings there. `connect` is unavailable on overlays. |
 | `helm` | map | [Install a local or remote chart](manifests.md#helm) with ordered values files. [Fields below](#helm-settings). |
-| `lambda` | map | Register a [local Lambda](dev-config.md#local-aws-and-lambda). Accepts `port` (8080), `timeout` (60 seconds), `architecture` (`arm64`), `bucket` (`bothy-lambda-artifacts`), `artifact`, `buckets`, `queues` and `routes`. |
+| `lambda` | map | Register a [local Lambda](dev-config.md#local-aws-and-lambda). ZIP contents must fit the [250 MiB uncompressed limit](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html). Accepts `port` (8080), `timeout` (60 seconds), `architecture` (`arm64`), `bucket` (`bothy-lambda-artifacts`), `artifact`, `buckets`, `queues` and `routes`. |
 
 For example, `ports: [{port: 80, localPort: 8088}, {port: 9090}]` exposes both ports to other containers. Only port 80 gets a host forward. Set `httpPort: 80` for the proxy. Use `bothy ports` for actual addresses because Bothy can substitute a free port.
 

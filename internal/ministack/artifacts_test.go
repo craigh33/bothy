@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/craigh33/bothy/internal/config"
@@ -50,6 +51,35 @@ func TestVersionFor(t *testing.T) {
 			t.Fatal(other, err)
 		}
 		previous = digest
+	}
+}
+
+func TestVersionForExpandedSize(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "function.zip")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(f)
+	entry, err := z.Create("bootstrap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write([]byte("bootstrap")); err != nil {
+		t.Fatal(err)
+	}
+	// Only the header is needed to exercise the cumulative limit.
+	if _, err := z.CreateRaw(&zip.FileHeader{Name: "data", UncompressedSize64: 250 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := versionFor(path, ""); err == nil || !strings.Contains(err.Error(), "250 MiB") {
+		t.Fatalf("expanded size: %v", err)
 	}
 }
 
