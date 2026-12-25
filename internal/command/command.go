@@ -4,18 +4,28 @@ package command
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
 )
 
-// Run streams a command’s output, respecting any writers set by the caller.
+// Executor streams tool output to the selected terminal.
+type Executor struct {
+	Stdout, Stderr io.Writer
+}
+
 func Run(cmd *exec.Cmd) error {
+	return Executor{Stdout: os.Stdout, Stderr: os.Stderr}.Run(cmd)
+}
+
+// Run streams a command’s output, respecting any writers set by the caller.
+func (e Executor) Run(cmd *exec.Cmd) error {
 	if cmd.Stdout == nil {
-		cmd.Stdout = os.Stdout
+		cmd.Stdout = e.Stdout
 	}
 	if cmd.Stderr == nil {
-		cmd.Stderr = os.Stderr
+		cmd.Stderr = e.Stderr
 	}
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s: %w", cmd.Args[0], err)
@@ -23,8 +33,12 @@ func Run(cmd *exec.Cmd) error {
 	return nil
 }
 
-// Output returns trimmed standard output or an error with the command’s diagnostics.
 func Output(cmd *exec.Cmd) (string, error) {
+	return Executor{}.Output(cmd)
+}
+
+// Output returns trimmed standard output or an error with the command’s diagnostics.
+func (Executor) Output(cmd *exec.Cmd) (string, error) {
 	data, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError

@@ -1,17 +1,23 @@
 package cli
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/helm"
+	"github.com/craigh33/bothy/internal/store"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/tests/mocks"
 )
 
 func TestRun(t *testing.T) {
-	if err := Run([]string{"_make"}, "dev"); err == nil || !strings.Contains(err.Error(), "unknown command") {
+	var app App
+	if err := app.Run([]string{"_make"}); err == nil || !strings.Contains(err.Error(), "unknown command") {
 		t.Fatalf("checkout command exposed by CLI: %v", err)
 	}
 }
@@ -22,6 +28,7 @@ type initCase struct {
 }
 
 func (tc initCase) run(t *testing.T) {
+	var app App
 	chdirTemp(t)
 	var err error
 	if tc.dockerfile != "" {
@@ -33,10 +40,10 @@ func (tc initCase) run(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", t.TempDir())
-	if err = Run([]string{"init"}, "dev"); err != nil {
+	if err = app.Run([]string{"init"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = Run([]string{"init"}, "dev"); err == nil {
+	if err = app.Run([]string{"init"}); err == nil {
 		t.Fatal("overwrote existing config")
 	}
 	c, err := config.Read("bothy.yaml", false)
@@ -48,13 +55,13 @@ func (tc initCase) run(t *testing.T) {
 		t.Fatalf("project: %+v", p)
 	}
 	t.Setenv("BOTHY_HOME", t.TempDir())
-	if err = Run([]string{"use", "local", tc.project}, "dev"); err != nil {
+	if err = app.Run([]string{"use", "local", tc.project}); err != nil {
 		t.Fatal(err)
 	}
-	if err = Run([]string{"use", "default", tc.project}, "dev"); err != nil {
+	if err = app.Run([]string{"use", "default", tc.project}); err != nil {
 		t.Fatal(err)
 	}
-	if err = Run([]string{"discover"}, "dev"); err != nil {
+	if err = app.Run([]string{"discover"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -84,6 +91,7 @@ func chdirTemp(t *testing.T) {
 }
 
 func TestEnvironment(t *testing.T) {
+	var app App
 	home := t.TempDir()
 	t.Setenv("BOTHY_HOME", home)
 	file := filepath.Join(t.TempDir(), "bothy.yaml")
@@ -95,7 +103,7 @@ func TestEnvironment(t *testing.T) {
 		{"use", "published", "web", "-e", "preview", "-f", file},
 		{"use", "local", "web", "-e", "default", "-f", file},
 	} {
-		if err := Run(args, "dev"); err != nil {
+		if err := app.Run(args); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -113,9 +121,8 @@ func TestEnvironment(t *testing.T) {
 		{"ports", "-e", "../shop"}, {"ports", "-e", "abcdef123456"}, {"ports", "-e", ""},
 		{"ports", "-e", "preview", "-w", "shop"}, {"ports", "-f", file, "-w", "shop"},
 	} {
-		if err := Run(
+		if err := app.Run(
 			args,
-			"dev",
 		); err == nil ||
 			(!strings.Contains(err.Error(), "environment") && !strings.Contains(err.Error(), "--workspace")) {
 			t.Fatal(args, err)
@@ -124,9 +131,10 @@ func TestEnvironment(t *testing.T) {
 }
 
 func TestInitAddons(t *testing.T) {
+	var app App
 	chdirTemp(t)
 	for _, choice := range []string{"unknown", "mysql,mysql"} {
-		if err := Run([]string{"init", "--addons", choice}, "dev"); err == nil {
+		if err := app.Run([]string{"init", "--addons", choice}); err == nil {
 			t.Fatal(choice)
 		}
 		if _, err := os.Stat("bothy.yaml"); !os.IsNotExist(err) {
@@ -136,10 +144,12 @@ func TestInitAddons(t *testing.T) {
 	if err := os.WriteFile("compose.yaml", []byte("services: {mysql: {image: mysql}}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Run([]string{"init", "--compose", "compose.yaml", "--addons", "mysql"}, "dev"); err == nil {
+	if err := app.Run([]string{"init", "--compose", "compose.yaml", "--addons", "mysql"}); err == nil {
 		t.Fatal("duplicate service")
 	}
-	if err := Run([]string{"init", "--addons", "mysql,rabbitmq", "--addons", "kafka,postgis"}, "dev"); err != nil {
+	if err := app.Run(
+		[]string{"init", "--addons", "mysql,rabbitmq", "--addons", "kafka,postgis"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	c, err := config.Read("bothy.yaml", false)
@@ -157,17 +167,20 @@ func TestInitAddons(t *testing.T) {
 }
 
 func TestInitConnect(t *testing.T) {
+	var app App
 	chdirTemp(t)
 	var err error
 	for _, services := range []string{"{web: {image: web}, api: {image: api}}", "{api: {image: api, environment: {PGHOST: remote}}}"} {
 		if err = os.WriteFile("compose.yaml", []byte("services: "+services), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err = Run([]string{"init", "--compose", "compose.yaml", "--connect", "postgres"}, "dev"); err == nil {
+		if err = app.Run(
+			[]string{"init", "--compose", "compose.yaml", "--connect", "postgres"},
+		); err == nil {
 			t.Fatal(services)
 		}
 	}
-	if err = Run([]string{"init", "--connect", "postgres,redis", "--addons", "mailpit"}, "dev"); err != nil {
+	if err = app.Run([]string{"init", "--connect", "postgres,redis", "--addons", "mailpit"}); err != nil {
 		t.Fatal(err)
 	}
 	c, err := config.Read("bothy.yaml", false)
@@ -197,5 +210,54 @@ func TestFindConfig(t *testing.T) {
 	got, err := findConfig()
 	if err != nil || got != want {
 		t.Fatalf("findConfig() = %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestWorkspaceCommands(t *testing.T) {
+	t.Setenv("BOTHY_HOME", t.TempDir())
+	home, err := workspace.Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"KUBECONFIG", "EXPECTED_K8S_CONTEXT", "SELECTED_CLUSTER_NAME", "KIND_CLUSTER_NAME", "BOTHY_WORKSPACE", "BOTHY_CLUSTER", "BOTHY_IMAGE_BACKEND", "BOTHY_LOCAL_REGISTRY", "K8S_NAMESPACE", "BOTHY_ROOT", "DEV_SELECTION"} {
+		t.Setenv(key, "")
+	}
+	file := filepath.Join(home, "bothy.yaml")
+	if err := os.WriteFile(file, []byte("name: demo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w := workspace.Workspace{File: file, Home: home}
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	state := workspace.State{
+		Namespace: w.Namespace, Runtime: "kind", Cluster: "bothy-dev", Name: "demo", Path: file,
+		Releases: map[string]helm.Release{"api": {Deployment: "api-web"}},
+	}
+	if err := store.Save(w.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	const events = "get events --sort-by=.metadata.creationTimestamp"
+	for _, tc := range []struct{ args, want string }{
+		{"logs api", "logs --tail=100 --follow deployment/api-web"},
+		{"logs web --tail=4 --previous", "logs --tail=4 --previous deployment/web"},
+		{"events --warnings", events + " --field-selector=type=Warning"},
+		{"status --pods", "get deployments,pods"},
+		{"shell api", "exec -it deployment/api-web -- sh"},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			failed := errors.New("kubectl failed")
+			commands := &mocks.MockRunner{RunFunc: func(*exec.Cmd) error { return failed }}
+			app := App{Commands: commands}
+			args := append(strings.Fields(tc.args), "-f", file)
+			if err := app.Run(args); !errors.Is(err, failed) {
+				t.Fatalf("Run(%q) = %v", args, err)
+			}
+			calls := commands.RunCalls()
+			want := "kubectl --context kind-bothy-dev -n " + w.Namespace + " " + tc.want
+			if len(calls) != 1 || strings.Join(calls[0].Cmd.Args, " ") != want {
+				t.Fatalf("got %v, want %s", calls, want)
+			}
+		})
 	}
 }

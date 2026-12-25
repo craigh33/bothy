@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/stack"
 )
@@ -52,6 +53,7 @@ addons:
 	}
 	s := stack.Stack{
 		Target: cluster.Target{
+			Commands:  command.Executor{Stdout: os.Stdout, Stderr: os.Stderr},
 			Root:      root,
 			Dir:       dir,
 			Out:       filepath.Join(dir, "out"),

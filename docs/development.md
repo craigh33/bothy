@@ -11,7 +11,9 @@ make test
 go vet -tags integration ./...
 ```
 
-`make test` runs the unit tests. Run the tool integrations with Helm and kubectl using temporary state.
+`make test` and `make lint` generate unit test doubles in `tests/mocks` with the pinned version of [Mockery](../.mockery.yml). Run `make generate-mocks` before using `go test` directly in a fresh checkout. Add interfaces beside their callers and list them in the Mockery configuration.
+
+`make coverage` reports coverage for the internal packages and writes `coverage.out`. Run the tool integrations with Helm and kubectl using temporary state.
 
 ```sh
 BOTHY_HOME="$(mktemp -d)" go test -count=1 -tags integration ./tests/integration -skip '^TestKind$'
