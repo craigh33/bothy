@@ -18,8 +18,15 @@ const (
 	backendDocker = "docker"
 )
 
+// Runner executes the scoped commands built by a target.
+type Runner interface {
+	Run(cmd *exec.Cmd) error
+	Output(cmd *exec.Cmd) (string, error)
+}
+
 // Target identifies a single deployment and the paths shared with its child processes.
 type Target struct {
+	Commands                  Runner
 	Root, Dir, Out            string
 	Backend, Cluster, Context string
 	Namespace, Owner          string

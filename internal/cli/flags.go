@@ -8,10 +8,12 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 )
 
 type invocation struct {
+	commands                                  cluster.Runner
 	flags                                     *pflag.FlagSet
 	opt                                       config.Options
 	addons, connect                           []string

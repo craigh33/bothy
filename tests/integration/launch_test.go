@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/cli"
+	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/store"
 )
 
@@ -28,7 +29,8 @@ func TestFailedLaunch(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	err := cli.Run([]string{"up", "--runtime", "kind", "-f", file}, "dev")
+	app := cli.App{Commands: command.Executor{Stdout: os.Stdout, Stderr: os.Stderr}}
+	err := app.Run([]string{"up", "--runtime", "kind", "-f", file})
 	if err == nil || !strings.Contains(err.Error(), "missing build context") {
 		t.Fatalf("launch: %v", err)
 	}

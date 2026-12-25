@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/craigh33/bothy/internal/cli"
+	"github.com/craigh33/bothy/internal/command"
 )
 
 var version = "dev"
@@ -14,7 +15,8 @@ var version = "dev"
 func main() {
 	const privateMask = 0o077
 	syscall.Umask(privateMask)
-	if err := cli.Run(os.Args[1:], version); err != nil {
+	app := cli.App{Version: version, Commands: command.Executor{Stdout: os.Stdout, Stderr: os.Stderr}}
+	if err := app.Run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "bothy:", err)
 		os.Exit(1)
 	}

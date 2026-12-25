@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/images"
 	"github.com/craigh33/bothy/internal/ministack"
 	"github.com/craigh33/bothy/internal/stack"
@@ -129,6 +130,7 @@ func exerciseCommand(t *testing.T, name, dir string) error {
 	t.Helper()
 	s := stack.Stack{
 		Target: cluster.Target{
+			Commands:  command.Executor{Stdout: os.Stdout, Stderr: os.Stderr},
 			Cluster:   "demo",
 			Context:   "demo",
 			Backend:   "apple",
