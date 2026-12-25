@@ -177,7 +177,7 @@ flags: {welcome: false}
 
 New `postgres` volumes default to PostgreSQL 19. The override above creates a PostgreSQL 16 volume. Bothy checks the image’s `postgres --version` and reads `PG_VERSION` from existing data in a temporary pod with a read-only mount. The image must provide `sh`, `cat` and `postgres` on its path.
 
-After `bothy down`, the default image selection keeps PostgreSQL 16 data and unlabelled legacy volumes on 16. Keep the PostGIS override if your database uses its extensions. Bothy refuses an incompatible image before deployment. To change major versions, [take a snapshot](#postgresql-snapshots) and restore it into a new environment.
+After `bothy down`, the default image selection keeps PostgreSQL 16 data and unlabelled legacy volumes on 16. Keep the PostGIS override for that volume. Bothy refuses to replace a custom image with its default Alpine image, which can lack required extensions or collations. If an older volume was labelled 19 but contains 16 data, restore its original image override. To change major versions, [take a snapshot](#postgresql-snapshots) and restore it into a new environment.
 
 For the CLI, use [`bothy db`](#postgresql-snapshots) to manage data. The [checkout database targets](checkout.md#database-targets) operate on the Make examples.
 

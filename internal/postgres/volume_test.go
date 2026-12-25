@@ -31,7 +31,10 @@ func TestVolume(t *testing.T) {
 		{"override", "", postgis, server16 + "empty", current, "16"},
 		{"legacy", "postgres-data:", newImage, server19 + "empty", legacy, ""},
 		{"retained", "postgres-data:16", newImage, server19 + "16", legacy, ""},
-		{"mislabelled", "postgres-data:19", newImage, server19 + "16", legacy, ""},
+		{"mislabelled", "postgres-data:19:", newImage, server19 + "16", "", ""},
+		{"removed override", "postgres-data:16:true", newImage, server19 + "16", "", ""},
+		{"same major but custom", "postgres-data:19:true", newImage, server19 + "19", "", ""},
+		{"retained override", "postgres-data:16:true", postgis, server16 + "16", current, ""},
 		{"mislabelled with override", "postgres-data:19", postgis, server16 + "16", current, ""},
 		{"incompatible override", "postgres-data:19", postgis, server16 + "19", "", ""},
 		{"current", "postgres-data:19", newImage, server19 + "19", current, ""},
@@ -43,6 +46,7 @@ func TestVolume(t *testing.T) {
 		t.Run(tc.name, tc.run)
 	}
 }
+
 func (tc volumeCase) run(t *testing.T) {
 	t.Helper()
 	commands := &mocks.MockRunner{
@@ -77,6 +81,9 @@ func (tc volumeCase) run(t *testing.T) {
 				t.Fatalf("unexpected creation %v", cmd.Args)
 			}
 			body, err := io.ReadAll(cmd.Stdin)
+			if strings.Contains(string(body), `"bothy.dev/postgres-custom":"true"`) != (tc.image == postgis) {
+				t.Fatalf("incorrect image marker: %s", body)
+			}
 			if err != nil || !strings.Contains(string(body), `"bothy.dev/postgres-major":"`+tc.create+`"`) {
 				t.Fatalf("invalid claim %s (%v)", body, err)
 			}

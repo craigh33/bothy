@@ -21,16 +21,20 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 )
 
-const majorLabel = "bothy.dev/postgres-major"
+const (
+	majorLabel  = "bothy.dev/postgres-major"
+	customLabel = "bothy.dev/postgres-custom"
+)
 
 // Volume selects a compatible overlay without changing any existing claim.
 func Volume(target *cluster.Target, current, legacy string) (string, error) {
-	const format = `jsonpath={.metadata.name}:{.metadata.labels.bothy\.dev/postgres-major}`
+	const format = `jsonpath={.metadata.name}:{.metadata.labels.bothy\.dev/postgres-major}:{.metadata.labels.bothy\.dev/postgres-custom}`
 	claim, err := target.Commands.Output(target.Kube("get", "pvc", "postgres-data", "--ignore-not-found", "-o", format))
 	if err != nil {
 		return "", err
 	}
-	major, ok := strings.CutPrefix(claim, "postgres-data:")
+	metadata, ok := strings.CutPrefix(claim, "postgres-data:")
+	major, custom, _ := strings.Cut(metadata, ":")
 	switch {
 	case claim == "":
 		major = ""
@@ -47,13 +51,19 @@ func Volume(target *cluster.Target, current, legacy string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("check PostgreSQL image %s and volume: %w", image, err)
 	}
+	stock := image == "postgres:"+server+"-alpine"
 	if claim == "" {
-		if err = createClaim(target, server); err != nil {
+		if err = createClaim(target, server, !stock); err != nil {
 			return "", err
 		}
 		return current, nil
 	}
-	// Earlier releases labelled new claims 19 even when an override initialized 16.
+	// Custom images can provide extensions and collations absent from Alpine.
+	if stock && (custom == "true" || disk != "" && disk != major && disk != server) {
+		return "", errors.New(
+			"postgres-data was initialized with a different image: restore the original PostgreSQL image override or restore a snapshot into a new environment",
+		)
+	}
 	if disk != "" {
 		major = disk
 	}
@@ -154,7 +164,7 @@ if [ -e pgdata ]; then cat pgdata/PG_VERSION; else echo empty; fi`
 	return match[1], match[2], nil
 }
 
-func createClaim(target *cluster.Target, major string) error {
+func createClaim(target *cluster.Target, major string, custom bool) error {
 	path := filepath.Join(target.Root, deployments.LocalOverlay, config.Postgres, "resources/pvc.yaml")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -168,7 +178,11 @@ func createClaim(target *cluster.Target, major string) error {
 	if !ok {
 		return errors.New("missing PostgreSQL claim metadata")
 	}
-	metadata["labels"] = map[string]string{majorLabel: major}
+	labels := map[string]string{majorLabel: major}
+	if custom {
+		labels[customLabel] = "true"
+	}
+	metadata["labels"] = labels
 	data, err = json.Marshal(pvc)
 	if err != nil {
 		return err
