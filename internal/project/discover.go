@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -36,52 +37,76 @@ func Discover(file string, projects map[string]*config.Project, names []string, 
 			dir = filepath.Join(root, dir)
 		}
 		dir = filepath.Clean(dir)
-		dockerfile := p.Dockerfile
-		if dockerfile == "" {
-			dockerfile = "Dockerfile"
-		}
 		if clone && p.Repo != "" {
-			_, err := os.Lstat(dir)
-			if errors.Is(err, os.ErrNotExist) {
-				if filepath.Dir(dir) != filepath.Dir(root) || strings.HasPrefix(filepath.Base(dir), ".") {
-					return fmt.Errorf("%s: clone target must be a visible sibling directory", name)
-				}
-				u, err := url.Parse(p.Repo)
-				https := err == nil && u.Scheme == "https" && u.User == nil
-				ssh := err == nil && u.Scheme == "ssh" && u.User != nil && u.User.Username() == "git" &&
-					u.User.String() == "git"
-				if (!https && !ssh) || u.Hostname() == "" || strings.HasPrefix(u.Hostname(), "-") || u.Path == "" ||
-					u.RawQuery != "" ||
-					u.Fragment != "" {
-					return fmt.Errorf("%s: use an HTTPS or ssh://git@host/path repository URL without credentials", name)
-				}
-				args := []string{"clone", "--no-recurse-submodules"}
-				if p.Ref != "" {
-					args = append(args, "--branch", p.Ref)
-				}
-				args = append(args, "--", p.Repo, dir)
-				cmd := exec.Command("git", args...)
-				cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=https:ssh")
-				if err = command.Run(cmd); err != nil {
-					return fmt.Errorf("%s: clone failed: %w", name, err)
-				}
-			} else if err != nil {
+			if err := cloneMissing(root, name, dir, p); err != nil {
 				return err
 			}
 		}
-		target := dockerfile
-		wantDir := p.CGOMain != "" || p.Ko != nil || p.Custom != nil
-		if wantDir {
-			target = p.CGOMain
-		}
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(dir, target)
-		}
 		status := "missing"
-		if info, err := os.Stat(target); err == nil && (wantDir && info.IsDir() || !wantDir && info.Mode().IsRegular()) {
+		if checkoutExists(dir, p) {
 			status = "found"
 		}
-		fmt.Printf("%-22s %-9s %s\n", name, status, dir)
+		fmt.Fprintf(os.Stdout, "%-22s %-9s %s\n", name, status, dir)
 	}
 	return nil
+}
+
+func checkoutExists(dir string, p *config.Project) bool {
+	target := p.Dockerfile
+	wantDir := p.CGOMain != "" || p.Ko != nil || p.Custom != nil
+	if wantDir {
+		target = p.CGOMain
+	} else if target == "" {
+		target = "Dockerfile"
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(dir, target)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return false
+	}
+	if wantDir {
+		return info.IsDir()
+	}
+	return info.Mode().IsRegular()
+}
+
+func cloneMissing(root, name, dir string, p *config.Project) error {
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if filepath.Dir(dir) != filepath.Dir(root) || strings.HasPrefix(filepath.Base(dir), ".") {
+		return fmt.Errorf("%s: clone target must be a visible sibling directory", name)
+	}
+	if !validRepository(p.Repo) {
+		return fmt.Errorf("%s: use an HTTPS or ssh://git@host/path repository URL without credentials", name)
+	}
+	args := []string{"clone", "--no-recurse-submodules"}
+	if p.Ref != "" {
+		args = append(args, "--branch", p.Ref)
+	}
+	args = append(args, "--", p.Repo, dir)
+	cmd := exec.CommandContext(context.Background(), "git", args...)
+	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=https:ssh")
+	if err := command.Run(cmd); err != nil {
+		return fmt.Errorf("%s: clone failed: %w", name, err)
+	}
+	return nil
+}
+
+func validRepository(repo string) bool {
+	u, err := url.Parse(repo)
+	if err != nil || u.Hostname() == "" || strings.HasPrefix(u.Hostname(), "-") || u.Path == "" ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return u.User == nil
+	case "ssh":
+		return u.User != nil && u.User.String() == "git"
+	default:
+		return false
+	}
 }

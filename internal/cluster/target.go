@@ -2,6 +2,7 @@
 package cluster
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -9,6 +10,12 @@ import (
 	"regexp"
 
 	"github.com/craigh33/bothy/internal/config"
+)
+
+const (
+	backendKind   = "kind"
+	backendApple  = "apple"
+	backendDocker = "docker"
 )
 
 // Target identifies a single deployment and the paths shared with its child processes.
@@ -28,15 +35,15 @@ func (s *Target) Bind() error {
 	}
 	s.Context = s.Cluster
 	switch s.Backend {
-	case "kind":
+	case backendKind:
 		s.Context = "kind-" + s.Cluster
-	case "apple":
+	case backendApple:
 		s.Native = true
 		if s.Owner == "" {
 			switch os.Getenv("APPLE_IMAGE_BACKEND") {
-			case "docker":
+			case backendDocker:
 				s.Native = false
-			case "apple", "":
+			case backendApple, "":
 			default:
 				return errors.New("invalid Apple image backend")
 			}
@@ -60,9 +67,9 @@ func (s *Target) Bind() error {
 	if err = os.MkdirAll(s.Dir, 0700); err != nil {
 		return err
 	}
-	backend := "docker"
+	backend := backendDocker
 	if s.Native {
-		backend = "apple"
+		backend = backendApple
 	}
 	for k, v := range map[string]string{
 		"KUBECONFIG":           filepath.Join(s.Dir, s.Backend+"-"+s.Cluster+".kubeconfig"),
@@ -80,5 +87,8 @@ func (s *Target) Bind() error {
 
 // Kube builds a kubectl command scoped to the selected context and namespace.
 func (s *Target) Kube(args ...string) *exec.Cmd {
-	return exec.Command("kubectl", append([]string{"--context", s.Context, "-n", s.Namespace}, args...)...)
+	cmd := exec.CommandContext(context.Background(), "kubectl")
+	cmd.Args = append(cmd.Args, "--context", s.Context, "-n", s.Namespace)
+	cmd.Args = append(cmd.Args, args...)
+	return cmd
 }
