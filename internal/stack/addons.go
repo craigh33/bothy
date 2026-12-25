@@ -288,15 +288,48 @@ func (s *Stack) ensureServiceSecrets(name string) error {
 	return nil
 }
 
+const postgres16Overlay = ".postgres-16"
+
+// postgresVolume selects the server for the claim without relabelling existing data.
+func (s *Stack) postgresVolume() (string, error) {
+	const format = `jsonpath={.metadata.name}:{.metadata.labels.bothy\.dev/postgres-major}`
+	claim, err := s.Commands.Output(s.Kube("get", "pvc", "postgres-data", "--ignore-not-found", "-o", format))
+	if err != nil {
+		return "", err
+	}
+	switch claim {
+	case "":
+		path := filepath.Join(s.Root, deployments.LocalOverlay, config.Postgres, "resources/pvc.yaml")
+		if err = s.Commands.Run(s.Kube("create", "-f", path)); err != nil {
+			return "", err
+		}
+		return config.Postgres, nil
+	case "postgres-data:", "postgres-data:16":
+		return postgres16Overlay, nil
+	case "postgres-data:19":
+		return config.Postgres, nil
+	default:
+		return "", fmt.Errorf("unrecognized PostgreSQL volume version %q", claim)
+	}
+}
+
 func (s *Stack) deployAddon(name string) error {
-	if slices.Contains([]string{config.Postgres, config.Valkey, config.Ministack}, name) {
+	overlay := name
+	switch name {
+	case config.Postgres:
+		var err error
+		overlay, err = s.postgresVolume()
+		if err != nil {
+			return err
+		}
+	case config.Valkey, config.Ministack:
 		if err := command.Run(
 			s.Kube("apply", "-f", filepath.Join(s.Root, deployments.LocalOverlay, name, "resources/pvc.yaml")),
 		); err != nil {
 			return err
 		}
 	}
-	if err := command.Run(s.Kube("apply", "-k", filepath.Join(s.Out, "addons", name))); err != nil {
+	if err := command.Run(s.Kube("apply", "-k", filepath.Join(s.Out, "addons", overlay))); err != nil {
 		return err
 	}
 	timeout := "--timeout=300s"

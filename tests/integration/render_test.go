@@ -81,7 +81,7 @@ addons:
 	if _, err = exec.LookPath("kubectl"); err != nil {
 		t.Skip("kubectl required for rendered labels")
 	}
-	for path, want := range map[string]string{"apps/api": "localhost:5099/test@sha256:", "addons/postgres": "postgres", "addons/lgtm": "bothy-vector-abc", "addons/mail": "axllent/mailpit:v1.27.0"} {
+	for path, want := range map[string]string{"apps/api": "localhost:5099/test@sha256:", "addons/postgres": "postgres:19-alpine", "addons/.postgres-16": "postgres:16-alpine", "addons/lgtm": "bothy-vector-abc", "addons/mail": "axllent/mailpit:v1.27.0"} {
 		b, err := exec.Command("kubectl", "kustomize", filepath.Join(s.Out, path)).CombinedOutput()
 		if err != nil || !bytes.Contains(b, []byte(want)) || !bytes.Contains(b, []byte("bothy.dev/workspace: abc")) {
 			t.Fatalf("%s: %v %s", path, err, b)
