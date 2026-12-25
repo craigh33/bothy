@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,23 +9,32 @@ import (
 )
 
 func TestSelect(t *testing.T) {
-	states := []State{
+	list := Inventory{States: []State{
 		{Name: "shop", Namespace: "bothy-aaaaaaaaaaaa", Path: "a"},
 		{Name: "shop", Namespace: "bothy-bbbbbbbbbbbb", Path: "b"},
 		{Name: "tools", Namespace: "bothy-cccccccccccc", Path: "c"},
 		{Name: "shop", Environment: "review", Namespace: "bothy-dddddddddddd", Path: "d"},
 		{Name: "unused"},
-	}
+	}}
 	for selector, want := range map[string]string{"aaaaaaaaaaaa": "a", "bbbbbbbbbbbb": "b", "tools": "c", "tools@default": "c", "shop@review": "d", "dddddddddddd": "d"} {
-		got, err := Select(states, selector)
+		got, err := list.Select(selector)
 		if err != nil || got.Path != want {
 			t.Fatalf("%s: got %q, %v", selector, got.Path, err)
 		}
 	}
 	for selector, want := range map[string]string{"shop": "ambiguous", "unused": "unknown", "missing": "unknown"} {
-		if _, err := Select(states, selector); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := list.Select(selector); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", selector, err)
 		}
+	}
+	list.Unreadable = errors.New("broken/state.json")
+	for _, selector := range []string{"tools", "shop@review", "tools@default"} {
+		if _, err := list.Select(selector); !errors.Is(err, list.Unreadable) {
+			t.Fatalf("unverified alias %s: %v", selector, err)
+		}
+	}
+	if got, err := list.Select("cccccccccccc"); err != nil || got.Path != "c" {
+		t.Fatal(got, err)
 	}
 }
 
@@ -50,11 +60,18 @@ func TestOpen(t *testing.T) {
 	if err := lock.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(w.StatePath, []byte("{"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := other.Open("preview", w.Namespace, true); err == nil {
-		t.Fatal("accepted invalid state")
+	for _, data := range []string{"{", "null", `{"namespace":"bothy-other"}`, `{"phase":"running"}`} {
+		if err := os.WriteFile(w.StatePath, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := other.Open(
+			"preview",
+			w.Namespace,
+			true,
+		); err == nil ||
+			!strings.Contains(err.Error(), w.StatePath) {
+			t.Fatalf("invalid state %s: %v", data, err)
+		}
 	}
 	if err := os.WriteFile(w.StatePath, []byte(`{"name":"shop","phase":"stopped"}`), 0600); err != nil {
 		t.Fatal(err)

@@ -107,11 +107,11 @@ func TestEnvironment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	states, err := workspace.List(home)
-	if err != nil || len(states) != 2 {
-		t.Fatal(states, err)
+	list, err := workspace.List(home)
+	if err != nil || list.Unreadable != nil || len(list.States) != 2 {
+		t.Fatal(list, err)
 	}
-	for _, st := range states {
+	for _, st := range list.States {
 		if want := map[string]string{"": "local", "preview": "published"}[st.Environment]; want == "" ||
 			st.Sources["web"] != want {
 			t.Fatal(st.Sources)
