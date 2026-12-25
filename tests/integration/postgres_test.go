@@ -26,7 +26,7 @@ func (k kindSuite) postgres(t *testing.T) {
 			if tc.name == "override" {
 				file := filepath.Join(t.TempDir(), "postgres.yaml")
 				const config = `projects:
-  web: {image: nginx:stable-alpine}
+  web: {deploy: true, image: nginx:stable-alpine}
 addons:
   postgres:
     images: [{name: postgres, newName: postgis/postgis, newTag: "16-3.5"}]
