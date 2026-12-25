@@ -83,6 +83,7 @@ func Hook(args []string, stdin io.Reader) error {
 	path := os.Getenv("DEV_SELECTION")
 	s := Stack{
 		Target: cluster.Target{
+			Commands:  command.Executor{Stdout: os.Stdout, Stderr: os.Stderr},
 			Root:      os.Getenv("BOTHY_ROOT"),
 			Dir:       filepath.Dir(os.Getenv("KUBECONFIG")),
 			Out:       filepath.Dir(path),

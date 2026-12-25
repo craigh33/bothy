@@ -10,7 +10,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -20,7 +19,7 @@ func printStatus(w *workspace.Workspace, pods, metrics, asJSON bool) error {
 		if asJSON || metrics {
 			return errors.New("use --pods separately from --json and --metrics")
 		}
-		if err := command.Run(w.Kube("get", "deployments,pods")); err != nil {
+		if err := w.Commands.Run(w.Kube("get", "deployments,pods")); err != nil {
 			return err
 		}
 		workspace.PrintPorts(w.State.Ports)

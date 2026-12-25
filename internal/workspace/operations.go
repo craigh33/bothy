@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/store"
 )
@@ -26,7 +25,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 		}
 		w.State.Releases = nil
 		w.stop(w.State.Ports)
-		if err := command.Run(
+		if err := w.Commands.Run(
 			w.Kube(
 				"delete",
 				"deployment,daemonset,job,service",
@@ -55,12 +54,12 @@ func (w *Workspace) Operate(action string, args []string) error {
 	case "shell":
 		cmd := w.Kube("exec", "-it", target, "--", "sh")
 		cmd.Stdin = os.Stdin
-		return command.Run(cmd)
+		return w.Commands.Run(cmd)
 	case "restart":
-		if err := command.Run(w.Kube("rollout", "restart", target)); err != nil {
+		if err := w.Commands.Run(w.Kube("rollout", "restart", target)); err != nil {
 			return err
 		}
-		if err := command.Run(w.Kube("rollout", "status", target, "--timeout=300s")); err != nil {
+		if err := w.Commands.Run(w.Kube("rollout", "status", target, "--timeout=300s")); err != nil {
 			return err
 		}
 		if w.State.Phase == phaseRunning {

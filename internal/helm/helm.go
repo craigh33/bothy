@@ -15,7 +15,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 )
 
@@ -35,11 +34,15 @@ func Chart(
 	p *config.Project,
 	image map[string]string,
 ) (map[string]any, Release, error) {
+	if _, err := exec.LookPath("helm"); err != nil {
+		return nil, Release{}, errors.New("install Helm to use helm.chart")
+	}
+	return client{target: s}.chart(name, p, image)
+}
+
+func (c client) chart(name string, p *config.Project, image map[string]string) (map[string]any, Release, error) {
 	h := p.Helm
 	target := Release{Name: h.Release, Deployment: h.Deployment, Service: h.Service}
-	if _, err := exec.LookPath("helm"); err != nil {
-		return nil, target, errors.New("install Helm to use helm.chart")
-	}
 	for _, v := range h.Values {
 		if info, err := os.Stat(v); err != nil || !info.Mode().IsRegular() {
 			return nil, target, fmt.Errorf("missing helm.values file %s", v)
@@ -50,7 +53,7 @@ func Chart(
 	if h.Version != "" {
 		// Fetch once so preflight, Skaffold and development upgrades use the same archive.
 		var err error
-		chart, err = pullChart(ctx, filepath.Join(s.Out, "charts", name), h)
+		chart, err = c.pullChart(ctx, filepath.Join(c.target.Out, "charts", name), h)
 		if err != nil {
 			return nil, target, err
 		}
@@ -58,17 +61,17 @@ func Chart(
 		return nil, target, fmt.Errorf("expected Chart.yaml in helm.chart %s", chart)
 	}
 	ref := projectImage(name, *p.Build, image)
-	release, args, err := releaseSettings(h, chart, s.Namespace, ref)
+	release, args, err := releaseSettings(h, chart, c.target.Namespace, ref)
 	if err != nil {
 		return nil, target, err
 	}
 	// Check the actual rendered resources before changing a running workspace.
-	rendered, err := command.Output(exec.CommandContext(ctx, "helm", args...))
+	rendered, err := c.target.Commands.Output(exec.CommandContext(ctx, "helm", args...))
 	if err != nil {
 		return nil, target, err
 	}
 	var resources chartResources
-	if err = resources.read(rendered, s.Namespace); err != nil {
+	if err = resources.read(rendered, c.target.Namespace); err != nil {
 		return nil, target, err
 	}
 	if err = resources.selectNames(name, &target, len(p.Ports) > 0); err != nil {
@@ -80,7 +83,7 @@ func Chart(
 	return release, target, nil
 }
 
-func pullChart(ctx context.Context, dir string, h *config.Helm) (string, error) {
+func (c client) pullChart(ctx context.Context, dir string, h *config.Helm) (string, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}
@@ -90,7 +93,7 @@ func pullChart(ctx context.Context, dir string, h *config.Helm) (string, error) 
 	}
 	cmd := exec.CommandContext(ctx, "helm", pull...)
 	cmd.Dir = dir
-	if _, err := command.Output(cmd); err != nil {
+	if _, err := c.target.Commands.Output(cmd); err != nil {
 		return "", fmt.Errorf("pull %s version %s: %w", h.Chart, h.Version, err)
 	}
 	files, err := os.ReadDir(dir)
@@ -102,11 +105,11 @@ func pullChart(ctx context.Context, dir string, h *config.Helm) (string, error) 
 	}
 
 	chart := filepath.Join(dir, files[0].Name())
-	return chart, checkArchive(ctx, chart, h)
+	return chart, c.checkArchive(ctx, chart, h)
 }
 
-func checkArchive(ctx context.Context, chart string, h *config.Helm) error {
-	metadata, err := command.Output(exec.CommandContext(ctx, "helm", "show", "chart", chart))
+func (c client) checkArchive(ctx context.Context, chart string, h *config.Helm) error {
+	metadata, err := c.target.Commands.Output(exec.CommandContext(ctx, "helm", "show", "chart", chart))
 	if err != nil {
 		return err
 	}
@@ -302,59 +305,5 @@ func (r *chartResources) check(target Release, servicePorts []config.Port, image
 		)
 	}
 
-	return nil
-}
-
-// Reconcile runs only after the workspace namespace has been verified.
-// A matching release name alone does not authorize an upgrade or uninstall.
-func Reconcile(s *cluster.Target, current, previous map[string]Release) error {
-	if len(previous) == 0 && len(current) == 0 {
-		return nil
-	}
-	if s.Owner == "" || s.Namespace != "bothy-"+s.Owner {
-		return errors.New("a Helm release requires a workspace namespace")
-	}
-	ctx := context.Background()
-	scope := []string{"--kube-context", s.Context, "--namespace", s.Namespace}
-	list := append(
-		slices.Clone(scope),
-		"list",
-		"--short",
-		"--deployed",
-		"--failed",
-		"--pending",
-		"--uninstalling",
-		"--max",
-		"0",
-	)
-	all, err := command.Output(exec.CommandContext(ctx, "helm", list...))
-	if err != nil {
-		return err
-	}
-	if all == "" {
-		return nil
-	}
-	cmd := exec.CommandContext(ctx, "helm", list...)
-	cmd.Args = append(cmd.Args, "--selector", "bothy.dev/workspace="+s.Owner)
-	owned, err := command.Output(cmd)
-	if err != nil {
-		return err
-	}
-	wanted := map[string]bool{}
-	for _, r := range current {
-		if slices.Contains(strings.Fields(all), r.Name) && !slices.Contains(strings.Fields(owned), r.Name) {
-			return fmt.Errorf("refusing to upgrade unowned Helm release %s in %s", r.Name, s.Namespace)
-		}
-		wanted[r.Name] = true
-	}
-	for _, r := range previous {
-		if !wanted[r.Name] && slices.Contains(strings.Fields(owned), r.Name) {
-			uninstall := exec.CommandContext(ctx, "helm", scope...)
-			uninstall.Args = append(uninstall.Args, "uninstall", r.Name, "--wait")
-			if err = command.Run(uninstall); err != nil {
-				return err
-			}
-		}
-	}
 	return nil
 }

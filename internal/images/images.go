@@ -271,7 +271,7 @@ func (i nodeImport) importArchive(ctx context.Context, s *cluster.Target) error 
 	}
 	defer func() {
 		if s.Node(i.node, "rm", "-rf", "--", remote).Run() == nil {
-			cluster.ReclaimNode(i.node)
+			s.ReclaimNode(i.node)
 		}
 	}()
 	copyArchive := exec.CommandContext(ctx, "container", "cp")

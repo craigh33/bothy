@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/craigh33/bothy/deployments"
-	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/project"
 	"github.com/craigh33/bothy/internal/proxy"
@@ -73,8 +73,14 @@ const usage = `Usage: bothy COMMAND [options]
 Use -e NAME for an isolated environment or -w PROJECT[@NAME] to select a workspace.
 Run bothy COMMAND --help for options.`
 
+// App holds the dependencies shared by command invocations.
+type App struct {
+	Version  string
+	Commands cluster.Runner
+}
+
 // Run dispatches the requested command and returns any error to the entry point.
-func Run(args []string, version string) error {
+func (app App) Run(args []string) error {
 	if len(args) == 0 || slices.Contains([]string{"help", "--help", "-h"}, args[0]) {
 		fmt.Fprintln(os.Stdout, usage)
 		return nil
@@ -83,12 +89,12 @@ func Run(args []string, version string) error {
 	args = args[1:]
 	switch action {
 	case "version", "--version":
-		fmt.Fprintln(os.Stdout, "bothy", buildVersion(version))
+		fmt.Fprintln(os.Stdout, "bothy", buildVersion(app.Version))
 		return nil
 	case "_hook":
 		return stack.Hook(args, os.Stdin)
 	}
-	var cmd invocation
+	cmd := invocation{commands: app.Commands}
 	if err := cmd.parse(action, args); err != nil {
 		if errors.Is(err, pflag.ErrHelp) {
 			return nil
@@ -215,6 +221,7 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 		}
 	}
 	w := workspace.Workspace{Home: home, File: cmd.opt.File}
+	w.Commands = cmd.commands
 	exclusive := cmd.repair ||
 		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart, actionDown}, action)
 	lock, err := w.Open(cmd.environment, namespace, exclusive)
@@ -279,7 +286,7 @@ func (cmd *invocation) operate(action string, args []string, w *workspace.Worksp
 		if r, ok := w.State.Releases[name]; ok {
 			name = r.Deployment
 		}
-		return command.Run(w.Kube(append(opts, "deployment/"+name)...))
+		return w.Commands.Run(w.Kube(append(opts, "deployment/"+name)...))
 	case actionUI:
 		return tui.Run(*w)
 	case actionEvents:
@@ -287,7 +294,7 @@ func (cmd *invocation) operate(action string, args []string, w *workspace.Worksp
 		if cmd.warnings {
 			opts = append(opts, "--field-selector=type=Warning")
 		}
-		return command.Run(w.Kube(opts...))
+		return w.Commands.Run(w.Kube(opts...))
 	case actionStatus:
 		return printStatus(w, cmd.pods, cmd.metrics, cmd.asJSON)
 	}

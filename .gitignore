@@ -12,3 +12,6 @@ deployments/k8s/overlays/.bothy-*/
 
 /dist/
 /bothy
+
+/tests/mocks/
+/coverage.out

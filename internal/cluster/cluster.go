@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,11 +15,10 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/deployments"
-	"github.com/craigh33/bothy/internal/command"
 )
 
 func (s *Target) contextOwner() (string, error) {
-	data, err := command.Output(exec.CommandContext(context.Background(), "kubectl", "config", "view", "-o", "json"))
+	data, err := s.Commands.Output(exec.CommandContext(context.Background(), "kubectl", "config", "view", "-o", "json"))
 	if err != nil {
 		return "", err
 	}
@@ -53,9 +53,9 @@ func (s *Target) Delete() error {
 		}
 		cmd := exec.CommandContext(context.Background(), backendKind, "delete", "cluster")
 		cmd.Args = append(cmd.Args, "--name", s.Cluster)
-		return command.Run(cmd)
+		return s.Commands.Run(cmd)
 	}
-	list, err := command.Output(exec.CommandContext(context.Background(), "container", "cluster", "list", "--quiet"))
+	list, err := s.Commands.Output(exec.CommandContext(context.Background(), "container", "cluster", "list", "--quiet"))
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func (s *Target) Delete() error {
 		}()
 		cmd.Env = append(os.Environ(), "KUBECONFIG="+filepath.Join(dir, "config"))
 	}
-	return command.Run(cmd)
+	return s.Commands.Run(cmd)
 }
 
 // Verify checks that the selected namespace belongs to this workspace.
@@ -88,7 +88,7 @@ func (s *Target) Verify() error {
 	if owner != s.Context {
 		return fmt.Errorf("cannot verify local context %s", s.Context)
 	}
-	label, err := command.Output(
+	label, err := s.Commands.Output(
 		s.Kube("get", "namespace", s.Namespace, "-o", `jsonpath={.metadata.labels.bothy\.dev/workspace}`),
 	)
 	if err != nil {
@@ -125,7 +125,7 @@ func (s *Target) Setup() error {
 }
 
 func (s *Target) setupKind(ctx context.Context) error {
-	list, err := command.Output(exec.CommandContext(ctx, backendKind, "get", "clusters"))
+	list, err := s.Commands.Output(exec.CommandContext(ctx, backendKind, "get", "clusters"))
 	if err != nil {
 		return err
 	}
@@ -141,11 +141,11 @@ func (s *Target) setupKind(ctx context.Context) error {
 		cmd.Args = append(cmd.Args, "--config", config)
 	}
 	cmd.Args = append(cmd.Args, "--name", s.Cluster, "--kubeconfig", os.Getenv("KUBECONFIG"))
-	return command.Run(cmd)
+	return s.Commands.Run(cmd)
 }
 
 func (s *Target) setupApple(ctx context.Context) error {
-	list, err := command.Output(exec.CommandContext(ctx, "container", "cluster", "list", "--quiet"))
+	list, err := s.Commands.Output(exec.CommandContext(ctx, "container", "cluster", "list", "--quiet"))
 	if err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func (s *Target) setupApple(ctx context.Context) error {
 		}
 		create := exec.CommandContext(ctx, "container", "cluster", "create")
 		create.Args = append(create.Args, "--name", s.Cluster, "--memory", memory)
-		if err = command.Run(create); err != nil {
+		if err = s.Commands.Run(create); err != nil {
 			return err
 		}
 	}
@@ -166,13 +166,13 @@ func (s *Target) setupApple(ctx context.Context) error {
 	storage := filepath.Join(s.Root, deployments.LocalOverlay, "apple-storage")
 	apply := exec.CommandContext(ctx, "kubectl")
 	apply.Args = append(apply.Args, "--context", s.Context, "apply", "-k", storage)
-	if err = command.Run(apply); err != nil {
+	if err = s.Commands.Run(apply); err != nil {
 		return err
 	}
 	rollout := exec.CommandContext(ctx, "kubectl")
 	rollout.Args = append(rollout.Args, "--context", s.Context, "-n", "local-path-storage",
 		"rollout", "status", "deployment/local-path-provisioner", "--timeout=180s")
-	return command.Run(rollout)
+	return s.Commands.Run(rollout)
 }
 
 // Nodes lists the nodes of the selected cluster.
@@ -184,7 +184,7 @@ func (s *Target) Nodes() ([]string, error) {
 		cmd = exec.CommandContext(context.Background(), backendKind, "get", "nodes")
 		cmd.Args = append(cmd.Args, "--name", s.Cluster)
 	}
-	data, err := command.Output(cmd)
+	data, err := s.Commands.Output(cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -207,13 +207,14 @@ func (s *Target) Node(node string, args ...string) *exec.Cmd {
 }
 
 // ReclaimNode flushes deleted blocks and releases unused Apple Container storage.
-func ReclaimNode(node string) {
+func (s *Target) ReclaimNode(node string) {
 	ctx := context.Background()
 	for _, cmd := range []*exec.Cmd{
 		exec.CommandContext(ctx, "container", "exec", node, "sync", "-f", "/"),
 		exec.CommandContext(ctx, "container", "clean", node),
 	} {
-		if err := cmd.Run(); err != nil {
+		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+		if err := s.Commands.Run(cmd); err != nil {
 			fmt.Fprintf(os.Stderr, "Could not reclaim space on %s: %v\n", node, err)
 		}
 	}
@@ -236,7 +237,7 @@ func (s *Target) Reclaim() error {
 		return err
 	}
 	for _, n := range nodes {
-		opts, err := command.Output(s.Node(n, "findmnt", "-no", "OPTIONS", "/"))
+		opts, err := s.Commands.Output(s.Node(n, "findmnt", "-no", "OPTIONS", "/"))
 		if err != nil {
 			return err
 		}
@@ -249,7 +250,7 @@ func (s *Target) Reclaim() error {
 		if err = s.configureImageGC(n); err != nil {
 			return err
 		}
-		ReclaimNode(n)
+		s.ReclaimNode(n)
 	}
 	return nil
 }
@@ -258,33 +259,38 @@ func (s *Target) removeTrimUnits(n string) error {
 	changed := false
 	for _, unit := range []string{"bothy-trim.timer", "bothy-trim.service"} {
 		path := "/etc/systemd/system/" + unit
-		if s.Node(n, "test", "-f", path).Run() != nil {
+		check := s.Node(n, "test", "-f", path)
+		check.Stdout, check.Stderr = io.Discard, io.Discard
+		if s.Commands.Run(check) != nil {
 			continue
 		}
 		args := []string{"systemctl", "stop", unit}
 		if strings.HasSuffix(unit, "timer") {
 			args = []string{"systemctl", "disable", "--now", unit}
 		}
-		if err := command.Run(s.Node(n, args...)); err != nil {
+		if err := s.Commands.Run(s.Node(n, args...)); err != nil {
 			return err
 		}
-		if err := command.Run(s.Node(n, "rm", "-f", path)); err != nil {
+		if err := s.Commands.Run(s.Node(n, "rm", "-f", path)); err != nil {
 			return err
 		}
 		changed = true
 	}
 	if changed {
-		return command.Run(s.Node(n, "systemctl", "daemon-reload"))
+		return s.Commands.Run(s.Node(n, "systemctl", "daemon-reload"))
 	}
 	return nil
 }
 
 func (s *Target) configureImageGC(n string) error {
 	const path = "/var/lib/kubelet/config.yaml"
-	data, err := s.Node(n, "cat", path).Output()
-	if err != nil {
+	var config bytes.Buffer
+	read := s.Node(n, "cat", path)
+	read.Stdout, read.Stderr = &config, io.Discard
+	if err := s.Commands.Run(read); err != nil {
 		return err
 	}
+	data := config.Bytes()
 	age := regexp.MustCompile("(?m)^imageMaximumGCAge:.*$")
 	switch string(age.Find(data)) {
 	case "":
@@ -296,8 +302,8 @@ func (s *Target) configureImageGC(n string) error {
 	}
 	cmd := exec.CommandContext(context.Background(), "container", "exec", "-i", n, "tee", path)
 	cmd.Stdin = bytes.NewReader(data)
-	if _, err = command.Output(cmd); err != nil {
+	if _, err := s.Commands.Output(cmd); err != nil {
 		return err
 	}
-	return command.Run(s.Node(n, "systemctl", "restart", "kubelet"))
+	return s.Commands.Run(s.Node(n, "systemctl", "restart", "kubelet"))
 }

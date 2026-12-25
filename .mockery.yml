@@ -1,0 +1,14 @@
+dir: tests/mocks
+pkgname: mocks
+filename: "{{.InterfaceName | snakecase}}.go"
+structname: "Mock{{.InterfaceName}}"
+template: matryer
+template-data:
+  skip-ensure: true
+packages:
+  github.com/craigh33/bothy/internal/cluster:
+    interfaces:
+      Runner:
+  github.com/craigh33/bothy/internal/helm:
+    interfaces:
+      ReleaseStore:

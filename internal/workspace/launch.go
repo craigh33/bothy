@@ -11,7 +11,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/store"
@@ -160,7 +159,7 @@ func (w *Workspace) reconcile(c config.Config) error {
 		_, wasHelm := w.State.Releases[n]
 		_, isHelm := w.Plan.Releases[n]
 		if (!slices.Contains(selected, n) || isHelm && !wasHelm) && config.Name.MatchString(n) {
-			if err := command.Run(
+			if err := w.Commands.Run(
 				w.Kube("delete", "deployment,service", "-l", "bothy.dev/workspace="+w.Owner+",bothy.dev/project="+n),
 			); err != nil {
 				return err

@@ -20,6 +20,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/stack"
@@ -84,6 +85,7 @@ func (tc helmCase) configure(t *testing.T, root string) {
 	}
 	s := stack.Stack{
 		Target: cluster.Target{
+			Commands:  command.Executor{Stdout: os.Stdout, Stderr: os.Stderr},
 			Root:      root,
 			Owner:     "test",
 			Namespace: "bothy-test",
@@ -218,7 +220,8 @@ func (tc pullCase) pull(t *testing.T, root, pkg string) {
 	if err := c.Resolve(config.Options{File: filepath.Join(root, "examples/helm/bothy.yaml")}); err != nil {
 		t.Fatal(err)
 	}
-	s := stack.Stack{Target: cluster.Target{Out: t.TempDir(), Namespace: "bothy-test"}}
+	s := stack.Stack{Target: cluster.Target{
+		Commands: command.Executor{Stdout: os.Stdout, Stderr: os.Stderr}, Out: t.TempDir(), Namespace: "bothy-test"}}
 	release, target, err := helm.Chart(&s.Target, "web", c.Projects["web"], nil)
 	if tc.name == "mismatch" {
 		if err == nil || !strings.Contains(err.Error(), "does not match helm.version") {

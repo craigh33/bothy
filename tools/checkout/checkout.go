@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/stack"
 )
@@ -112,6 +113,7 @@ func run(action string) error {
 	}
 	s := stack.Stack{
 		Target: cluster.Target{
+			Commands:  command.Executor{Stdout: os.Stdout, Stderr: os.Stderr},
 			Root:      root,
 			Dir:       filepath.Join(root, ".bothy"),
 			Backend:   "kind",
