@@ -35,7 +35,7 @@ type descriptor struct {
 	Platform    struct {
 		OS           string `json:"os"`
 		Architecture string `json:"architecture"`
-	} `json:"platform,omitempty"`
+	} `json:"platform"`
 }
 
 type index struct {
