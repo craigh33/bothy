@@ -20,7 +20,7 @@ On Apple silicon with macOS 26+ and Apple Container 1.7.1+, run `container syste
 
 ### Install with Go
 
-Install Go 1.23+, kubectl, Kustomize and Skaffold 2.25. For Docker, install Kind too. Build from the repository root to install the CLI as `bothy`.
+Install Go 1.24+, kubectl, Kustomize and Skaffold 2.25. For Docker, install Kind too. Build from the repository root to install the CLI as `bothy`.
 
 ```sh
 git clone https://github.com/craigh33/bothy.git

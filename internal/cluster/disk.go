@@ -49,7 +49,7 @@ func (p podInfo) identity() string {
 
 func dataDevice(mounts string) string {
 	device := ""
-	for _, line := range strings.Split(mounts, "\n") {
+	for line := range strings.SplitSeq(mounts, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) >= 6 && fields[4] == "/var/lib/postgresql/data" {
 			if device != "" && device != fields[2] {
@@ -63,7 +63,7 @@ func dataDevice(mounts string) string {
 
 func deviceWrites(mounts, stats string) (string, int64) {
 	device := dataDevice(mounts)
-	for _, line := range strings.Split(stats, "\n") {
+	for line := range strings.SplitSeq(stats, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 0 || fields[0] != device {
 			continue

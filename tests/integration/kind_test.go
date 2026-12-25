@@ -45,6 +45,7 @@ func TestKind(t *testing.T) {
 	k.workspaces(t)
 	k.welcome(t)
 	t.Run("helm", k.helm)
+	t.Run("postgis", k.postgis)
 	k.checkout(t)
 }
 

@@ -1,6 +1,6 @@
 # Contributing to Bothy
 
-For help setting up an application, start with the [user docs](docs/README.md). To change Bothy, work from a checkout of this repository with Go 1.23 or newer and Make.
+For help setting up an application, start with the [user docs](docs/README.md). To change Bothy, work from a checkout of this repository with Go 1.26 or newer and Make. The CLI requires Go 1.24. The function example in `make test` requires Go 1.26.
 
 ## Make a change
 
