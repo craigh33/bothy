@@ -2,12 +2,14 @@
 package proxy
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -58,63 +60,77 @@ func Serve(home string, port int) error {
 		return err
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	listener, err := net.Listen("tcp4", addr)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	var network net.ListenConfig
+	listener, err := network.Listen(ctx, "tcp4", addr)
+	cancel()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = listener.Close() }()
-	fmt.Printf("Bothy HTTP proxy on %s. Press Ctrl-C to stop.\n", addr)
+	fmt.Fprintf(os.Stdout, "Bothy HTTP proxy on %s. Press Ctrl-C to stop.\n", addr)
 	var hosts []string
 	for name := range routes(states) {
 		hosts = append(hosts, name)
 	}
 	slices.Sort(hosts)
 	for _, h := range hosts {
-		fmt.Printf("http://%s:%d\n", h, port)
+		fmt.Fprintf(os.Stdout, "http://%s:%d\n", h, port)
 	}
 	srv := http.Server{
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodConnect || r.URL.IsAbs() {
-				http.Error(w, "Expected a local HTTP request", http.StatusBadRequest)
-				return
-			}
-			host, _, err := net.SplitHostPort(r.Host)
-			if err != nil {
-				host = r.Host
-			}
-			states, err := workspace.List(home)
-			if err != nil {
-				http.Error(w, "Workspace state unavailable", http.StatusServiceUnavailable)
-				return
-			}
-			dest, ok := routes(states)[strings.ToLower(host)]
-			if !ok {
-				http.NotFound(w, r)
-				return
-			}
-			st := dest.stack
-			key := fmt.Sprintf("%s:%d", dest.service, st.HTTP[dest.service])
-			forward := st.Ports[key]
-			var ws workspace.Workspace
-			ws.Namespace = st.Namespace
-			ws.Context = st.Cluster
-			if st.Runtime == "kind" {
-				ws.Context = "kind-" + st.Cluster
-			}
-			if forward.Local < 1 || forward.Local > 65535 || forward.Local == port || !ws.Owns(key, forward) {
-				http.Error(w, "Forward offline. Run bothy ports --repair.", http.StatusBadGateway)
-				return
-			}
-			target := url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", forward.Local)}
-			proxy := httputil.ReverseProxy{Rewrite: func(req *httputil.ProxyRequest) {
-				req.SetURL(&target)
-				req.Out.Host = req.In.Host
-				req.SetXForwarded()
-			}}
-			proxy.ServeHTTP(w, r)
-		}),
+		Handler:           handler(home, port),
 	}
 	return srv.Serve(listener)
+}
+
+func handler(home string, port int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect || r.URL.IsAbs() {
+			http.Error(w, "Expected a local HTTP request", http.StatusBadRequest)
+			return
+		}
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		states, err := workspace.List(home)
+		if err != nil {
+			http.Error(w, "Workspace state unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		dest, ok := routes(states)[strings.ToLower(host)]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		target, ok := dest.forwardURL(port)
+		if !ok {
+			http.Error(w, "Forward offline. Run bothy ports --repair.", http.StatusBadGateway)
+			return
+		}
+		proxy := httputil.ReverseProxy{Rewrite: func(req *httputil.ProxyRequest) {
+			req.SetURL(target)
+			req.Out.Host = req.In.Host
+			req.SetXForwarded()
+		}}
+		proxy.ServeHTTP(w, r)
+	}
+}
+
+func (dest route) forwardURL(port int) (*url.URL, bool) {
+	st := dest.stack
+	key := fmt.Sprintf("%s:%d", dest.service, st.HTTP[dest.service])
+	forward := st.Ports[key]
+	var ws workspace.Workspace
+	ws.Namespace = st.Namespace
+	ws.Context = st.Cluster
+	if st.Runtime == "kind" {
+		ws.Context = "kind-" + st.Cluster
+	}
+	if forward.Local < 1 || forward.Local > 65535 || forward.Local == port || !ws.Owns(key, forward) {
+		return nil, false
+	}
+	return &url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", forward.Local)}, true
 }

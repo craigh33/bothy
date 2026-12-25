@@ -8,20 +8,47 @@ import (
 	"time"
 )
 
+type eventObject struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	UID  string `json:"uid"`
+}
+
+func (r Service) matchesEvent(obj eventObject) bool {
+	switch obj.Kind {
+	case "Deployment":
+		return obj.Name == r.Deployment
+	case "Service":
+		return obj.Name == r.service
+	case "Pod":
+		return slices.ContainsFunc(r.Pods, func(p Pod) bool {
+			return p.Name == obj.Name && (obj.UID == "" || p.UID == obj.UID)
+		})
+	default:
+		return false
+	}
+}
+
 // Events selects events for this service or warnings across the namespace.
 func (r Service) Events(data []byte, warningsOnly bool) ([]string, error) {
+	const eventLimit = 150
 	var result struct {
 		Items []struct {
-			InvolvedObject struct{ Kind, Name, UID string }
-			Metadata       struct{ CreationTimestamp time.Time }
-			Series         struct {
-				LastObservedTime time.Time
-				Count            int
-			}
-			LastTimestamp, EventTime time.Time
-			Reason, Type, Message    string
-			Count                    int
-		}
+			InvolvedObject eventObject `json:"involvedObject"`
+			Metadata       struct {
+				CreationTimestamp time.Time `json:"creationTimestamp"`
+			} `json:"metadata"`
+			Series struct {
+				LastObservedTime time.Time `json:"lastObservedTime"`
+				Count            int       `json:"count"`
+			} `json:"series"`
+			LastTimestamp time.Time `json:"lastTimestamp"`
+			EventTime     time.Time `json:"eventTime"`
+			Reason        string    `json:"reason"`
+			Type          string    `json:"type"`
+			Message       string    `json:"message"`
+			Count         int       `json:"count"`
+		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
 		return nil, err
@@ -33,25 +60,8 @@ func (r Service) Events(data []byte, warningsOnly bool) ([]string, error) {
 	var entries []event
 	for _, e := range result.Items {
 		obj := e.InvolvedObject
-		if warningsOnly {
-			if e.Type != "Warning" {
-				continue
-			}
-		} else {
-			var match bool
-			switch obj.Kind {
-			case "Deployment":
-				match = obj.Name == r.Deployment
-			case "Service":
-				match = obj.Name == r.service
-			case "Pod":
-				match = slices.ContainsFunc(r.Pods, func(p Pod) bool {
-					return p.Name == obj.Name && (obj.UID == "" || p.UID == obj.UID)
-				})
-			}
-			if !match {
-				continue
-			}
+		if warningsOnly && e.Type != "Warning" || !warningsOnly && !r.matchesEvent(obj) {
+			continue
 		}
 		at := e.Metadata.CreationTimestamp
 		for _, t := range []time.Time{e.LastTimestamp, e.EventTime, e.Series.LastObservedTime} {
@@ -81,7 +91,7 @@ func (r Service) Events(data []byte, warningsOnly bool) ([]string, error) {
 	}
 	slices.SortStableFunc(entries, func(a, b event) int { return a.at.Compare(b.at) })
 	var lines []string
-	for _, e := range entries[max(0, len(entries)-150):] {
+	for _, e := range entries[max(0, len(entries)-eventLimit):] {
 		lines = append(lines, e.text)
 	}
 	return lines, nil

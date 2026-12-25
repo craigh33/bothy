@@ -39,9 +39,13 @@ func printStatus(w *workspace.Workspace, pods, metrics, asJSON bool) error {
 		return json.NewEncoder(os.Stdout).Encode(rows)
 	}
 	if len(rows) == 0 {
-		fmt.Println("No deployments. Start with bothy up.")
+		fmt.Fprintln(os.Stdout, "No deployments. Start with bothy up.")
 		return nil
 	}
+	return printServices(rows, metrics)
+}
+
+func printServices(rows []status.Service, metrics bool) error {
 	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	if _, err := fmt.Fprint(table, "SERVICE\tSOURCE\tREADY\tRESTARTS\tSTATUS\tHOST PORTS"); err != nil {
 		return err
@@ -69,19 +73,13 @@ func printStatus(w *workspace.Workspace, pods, metrics, asJSON bool) error {
 			return err
 		}
 		if metrics {
-			if row.Usage == nil {
-				if _, err := fmt.Fprint(table, "\t-\t-"); err != nil {
-					return err
-				}
-			} else {
-				if _, err := fmt.Fprintf(
-					table,
-					"\t%.1f\t%.1f",
-					row.Usage.CPU,
-					float64(row.Usage.Memory)/(1<<20),
-				); err != nil {
-					return err
-				}
+			usage := "\t-\t-"
+			if row.Usage != nil {
+				const bytesPerMiB = 1 << 20
+				usage = fmt.Sprintf("\t%.1f\t%.1f", row.Usage.CPU, float64(row.Usage.Memory)/bytesPerMiB)
+			}
+			if _, err := fmt.Fprint(table, usage); err != nil {
+				return err
 			}
 		}
 		if _, err := fmt.Fprintln(table); err != nil {
