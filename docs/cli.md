@@ -66,7 +66,7 @@ bothy logs api --tail 50 --follow=false
 
 ## Stop
 
-Press Ctrl-C to end a `dev` watch. Use `bothy down` to stop a workspace started with `up`. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](manifests.md#release-lifecycle) can also delete chart-managed data.
+Press Ctrl-C to end a `dev` watch. Run `bothy down` before switching clusters or runtimes, even after a failed launch or an ended watch. You can retry `up` or `dev` on the same cluster without stopping first. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](manifests.md#release-lifecycle) can also delete chart-managed data.
 
 Run `bothy --help` for the command list and `bothy COMMAND --help` for flags in your installed version.
 

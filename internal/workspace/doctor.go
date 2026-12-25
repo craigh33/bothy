@@ -21,7 +21,7 @@ func (w *Workspace) check(diagnostics bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	if w.Backend == kindBackend {
-		if err := exec.CommandContext(ctx, "docker", "info").Run(); err != nil {
+		if _, err := w.Commands.Output(exec.CommandContext(ctx, "docker", "info")); err != nil {
 			return errors.New("start Docker for Kind")
 		}
 	} else if !appleAvailable(ctx) {
