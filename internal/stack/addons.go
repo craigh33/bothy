@@ -290,35 +290,12 @@ func (s *Stack) ensureServiceSecrets(name string) error {
 
 const postgres16Overlay = ".postgres-16"
 
-// postgresVolume selects the server for the claim without relabelling existing data.
-func (s *Stack) postgresVolume() (string, error) {
-	const format = `jsonpath={.metadata.name}:{.metadata.labels.bothy\.dev/postgres-major}`
-	claim, err := s.Commands.Output(s.Kube("get", "pvc", "postgres-data", "--ignore-not-found", "-o", format))
-	if err != nil {
-		return "", err
-	}
-	switch claim {
-	case "":
-		path := filepath.Join(s.Root, deployments.LocalOverlay, config.Postgres, "resources/pvc.yaml")
-		if err = s.Commands.Run(s.Kube("create", "-f", path)); err != nil {
-			return "", err
-		}
-		return config.Postgres, nil
-	case "postgres-data:", "postgres-data:16":
-		return postgres16Overlay, nil
-	case "postgres-data:19":
-		return config.Postgres, nil
-	default:
-		return "", fmt.Errorf("unrecognized PostgreSQL volume version %q", claim)
-	}
-}
-
 func (s *Stack) deployAddon(name string) error {
 	overlay := name
 	switch name {
 	case config.Postgres:
 		var err error
-		overlay, err = s.postgresVolume()
+		overlay, err = postgres.Volume(&s.Target, config.Postgres, postgres16Overlay)
 		if err != nil {
 			return err
 		}

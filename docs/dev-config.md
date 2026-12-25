@@ -175,7 +175,9 @@ secrets:
 flags: {welcome: false}
 ```
 
-New `postgres` volumes use PostgreSQL 19. Bothy keeps existing unlabelled volumes on PostgreSQL 16, including after `bothy down`. To move data to 19, [take a snapshot](#postgresql-snapshots) and restore it into a new environment. Changing the `bothy.dev/postgres-major` label does not migrate the data.
+New `postgres` volumes default to PostgreSQL 19. The override above creates a PostgreSQL 16 volume. Bothy checks the image’s `postgres --version` and reads `PG_VERSION` from existing data in a temporary pod with a read-only mount. The image must provide `sh`, `cat` and `postgres` on its path.
+
+After `bothy down`, the default image selection keeps PostgreSQL 16 data and unlabelled legacy volumes on 16. Keep the PostGIS override if your database uses its extensions. Bothy refuses an incompatible image before deployment. To change major versions, [take a snapshot](#postgresql-snapshots) and restore it into a new environment.
 
 For the CLI, use [`bothy db`](#postgresql-snapshots) to manage data. The [checkout database targets](checkout.md#database-targets) operate on the Make examples.
 
