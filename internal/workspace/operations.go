@@ -37,6 +37,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 		); err != nil {
 			return err
 		}
+		w.State.Addons = nil
 		w.State.HTTP = nil
 		w.State.Phase = "stopped"
 		w.State.Ports = nil

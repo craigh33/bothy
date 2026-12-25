@@ -136,6 +136,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 		Ports:       w.ports,
 		Sources:     w.State.Sources,
 		Selected:    w.State.Selected,
+		Addons:      w.State.pendingAddons(w.Plan.Addons),
 		Builds:      w.Plan.Build,
 		Projects:    slices.Sorted(maps.Keys(c.Projects)),
 	}
@@ -165,6 +166,9 @@ func (w *Workspace) reconcile(c config.Config) error {
 				return err
 			}
 		}
+	}
+	if err := w.reconcileAddons(); err != nil {
+		return err
 	}
 	w.State.HTTP = map[string]int{}
 	for name, p := range c.Projects {
