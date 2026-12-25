@@ -21,7 +21,8 @@ func TestMeasure(t *testing.T) {
 		t.Skip("requires kubectl")
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/nodes/node-1/proxy/stats/summary" || r.URL.Query().Get("only_cpu_and_memory") != "true" {
+		if r.URL.Path != "/api/v1/nodes/node-1/proxy/stats/summary" ||
+			r.URL.Query().Get("only_cpu_and_memory") != "true" {
 			t.Errorf("unexpected request %s", r.URL)
 			http.NotFound(w, r)
 			return

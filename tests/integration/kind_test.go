@@ -16,6 +16,19 @@ import (
 	"time"
 )
 
+type kindSuite struct {
+	root, binary string
+	client       *http.Client
+}
+
+type workspaceSummary struct {
+	ID    string `json:"id"`
+	Path  string `json:"path"`
+	Phase string `json:"phase"`
+	Ready int    `json:"ready"`
+	Total int    `json:"total"`
+}
+
 func TestKind(t *testing.T) {
 	if os.Getenv("CLUSTER_NAME") != "bothy-local" || os.Getenv("RUNNER_TEMP") == "" {
 		t.Skip("requires a disposable Kind runner")
@@ -24,54 +37,79 @@ func TestKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binary := filepath.Join(os.Getenv("RUNNER_TEMP"), "bothy")
-	run := func(dir string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir = dir
-		t.Log(args)
-		data, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%v: %s", err, data)
-		}
-		return string(data)
+	k := kindSuite{
+		root:   root,
+		binary: filepath.Join(os.Getenv("RUNNER_TEMP"), "bothy"),
+		client: &http.Client{Timeout: 3 * time.Second},
 	}
-	client := http.Client{Timeout: 3 * time.Second}
-	check := func(address string) {
-		t.Helper()
-		for range 15 {
-			r, err := client.Get("http://" + address + "/")
-			if err == nil {
-				body, err := io.ReadAll(r.Body)
-				_ = r.Body.Close()
-				if err == nil && strings.Contains(string(body), "Welcome to nginx") {
-					return
-				}
+	k.workspaces(t)
+	k.welcome(t)
+	t.Run("helm", k.helm)
+	k.checkout(t)
+}
+
+func runKind(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir = dir
+	t.Log(args)
+	data, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, data)
+	}
+	return string(data)
+}
+
+func (k kindSuite) checkNginx(t *testing.T, address string) {
+	t.Helper()
+	for range 15 {
+		r, err := k.client.Get("http://" + address + "/")
+		if err == nil {
+			body, err := io.ReadAll(r.Body)
+			_ = r.Body.Close()
+			if err == nil && strings.Contains(string(body), "Welcome to nginx") {
+				return
 			}
-			time.Sleep(time.Second)
 		}
-		t.Fatalf("no Nginx response at %s", address)
+		time.Sleep(time.Second)
 	}
+	t.Fatalf("no Nginx response at %s", address)
+}
+
+func (k kindSuite) workspaces(t *testing.T) {
 	dirs := []string{t.TempDir(), t.TempDir()}
 	var addresses []string
 	for _, dir := range dirs {
-		run(dir, binary, "init")
-		run(dir, binary, "up", "--runtime", "kind")
-		fields := strings.Fields(run(dir, binary, "ports"))
+		runKind(t, dir, k.binary, "init")
+		runKind(t, dir, k.binary, "up", "--runtime", "kind")
+		fields := strings.Fields(runKind(t, dir, k.binary, "ports"))
 		if len(fields) != 2 || fields[0] != "web:80" {
 			t.Fatal(fields)
 		}
 		addresses = append(addresses, fields[1])
-		check(fields[1])
+		k.checkNginx(t, fields[1])
 	}
 	if addresses[0] == addresses[1] {
 		t.Fatal("workspace ports collided")
 	}
-	var list []struct {
-		ID, Path, Phase string
-		Ready, Total    int
+	ids := k.workspaceIDs(t, dirs, addresses)
+	k.preview(t, dirs[0], addresses)
+	if err := os.Rename(filepath.Join(dirs[0], "bothy.yaml"), filepath.Join(dirs[0], "moved.yaml")); err != nil {
+		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(run(root, binary, "list", "--json")), &list); err != nil || len(list) != len(dirs) {
+	runKind(t, k.root, k.binary, "down", "-w", ids[dirs[0]])
+	k.checkNginx(t, addresses[1])
+	runKind(t, dirs[1], k.binary, "down")
+}
+
+func (k kindSuite) workspaceIDs(t *testing.T, dirs, addresses []string) map[string]string {
+	t.Helper()
+	var list []workspaceSummary
+	if err := json.Unmarshal(
+		[]byte(runKind(t, k.root, k.binary, "list", "--json")),
+		&list,
+	); err != nil ||
+		len(list) != len(dirs) {
 		t.Fatalf("workspaces: %+v, %v", list, err)
 	}
 	ids := map[string]string{}
@@ -84,31 +122,57 @@ func TestKind(t *testing.T) {
 	for i, dir := range dirs {
 		var ports map[string]string
 		if err := json.Unmarshal(
-			[]byte(run(root, binary, "ports", "-w", ids[dir], "--json")),
+			[]byte(runKind(t, k.root, k.binary, "ports", "-w", ids[dir], "--json")),
 			&ports,
 		); err != nil ||
 			ports["web:80"] != addresses[i] {
 			t.Fatalf("ports for %s: %v, %v", dir, ports, err)
 		}
 	}
+	return ids
+}
+
+func (k kindSuite) preview(t *testing.T, dir string, addresses []string) {
 	if err := os.WriteFile(
-		filepath.Join(dirs[0], "bothy.local.yaml"),
+		filepath.Join(dir, "bothy.local.yaml"),
 		[]byte("projects: {web: {connect: [mysql]}}\n"),
 		0600,
 	); err != nil {
 		t.Fatal(err)
 	}
-	run(dirs[0], binary, "up", "--runtime", "kind", "-e", "preview")
+	runKind(t, dir, k.binary, "up", "--runtime", "kind", "-e", "preview")
+	k.previewStatus(t, dir)
+	var preview map[string]string
+	if err := json.Unmarshal(
+		[]byte(runKind(t, dir, k.binary, "ports", "-e", "preview", "--repair", "--json")),
+		&preview,
+	); err != nil {
+		t.Fatal(err)
+	}
+	address := preview["web:80"]
+	if address == "" || address == addresses[0] || address == addresses[1] {
+		t.Fatal("named workspace port collision", preview)
+	}
+	k.checkNginx(t, address)
+	k.checkNginx(t, addresses[0])
+	runKind(t, dir, k.binary, "down", "-e", "preview")
+	k.checkNginx(t, addresses[0])
+}
+
+func (k kindSuite) previewStatus(t *testing.T, dir string) {
 	var services []struct {
-		Name, Source, Status string
-		Ready, Restarts      int
-		Usage                *struct {
-			CPUMillicores   *float64
-			WorkingSetBytes uint64
-		}
+		Name     string `json:"name"`
+		Source   string `json:"source"`
+		Status   string `json:"status"`
+		Ready    int    `json:"ready"`
+		Restarts int    `json:"restarts"`
+		Usage    *struct {
+			CPUMillicores   *float64 `json:"cpuMillicores"`
+			WorkingSetBytes uint64   `json:"workingSetBytes"`
+		} `json:"usage"`
 	}
 	if err := json.Unmarshal(
-		[]byte(run(dirs[0], binary, "status", "-e", "preview", "--json")),
+		[]byte(runKind(t, dir, k.binary, "status", "-e", "preview", "--json")),
 		&services,
 	); err != nil ||
 		len(services) != 2 {
@@ -126,7 +190,7 @@ func TestKind(t *testing.T) {
 	for attempt := 1; ; attempt++ {
 		services = nil
 		if err := json.Unmarshal(
-			[]byte(run(dirs[0], binary, "status", "-e", "preview", "--metrics", "--json")),
+			[]byte(runKind(t, dir, k.binary, "status", "-e", "preview", "--metrics", "--json")),
 			&services,
 		); err != nil ||
 			len(services) != 2 {
@@ -140,34 +204,16 @@ func TestKind(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 	}
-	var preview map[string]string
-	if err := json.Unmarshal(
-		[]byte(run(dirs[0], binary, "ports", "-e", "preview", "--repair", "--json")),
-		&preview,
-	); err != nil {
-		t.Fatal(err)
-	}
-	address := preview["web:80"]
-	if address == "" || address == addresses[0] || address == addresses[1] {
-		t.Fatal("named workspace port collision", preview)
-	}
-	check(address)
-	check(addresses[0])
-	run(dirs[0], binary, "down", "-e", "preview")
-	check(addresses[0])
-	if err := os.Rename(filepath.Join(dirs[0], "bothy.yaml"), filepath.Join(dirs[0], "moved.yaml")); err != nil {
-		t.Fatal(err)
-	}
-	run(root, binary, "down", "-w", ids[dirs[0]])
-	check(addresses[1])
-	run(dirs[1], binary, "down")
-	welcome := filepath.Join(root, "examples", "welcome")
-	run(welcome, binary, "up", "--runtime", "kind")
+}
+
+func (k kindSuite) welcome(t *testing.T) {
+	welcome := filepath.Join(k.root, "examples", "welcome")
+	runKind(t, welcome, k.binary, "up", "--runtime", "kind")
 	var demo map[string]string
-	if err := json.Unmarshal([]byte(run(welcome, binary, "ports", "--json")), &demo); err != nil {
+	if err := json.Unmarshal([]byte(runKind(t, welcome, k.binary, "ports", "--json")), &demo); err != nil {
 		t.Fatal(err)
 	}
-	sent, err := client.Post("http://"+demo["api:8080"]+"/welcome", "text/plain", nil)
+	sent, err := k.client.Post("http://"+demo["api:8080"]+"/welcome", "text/plain", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +221,7 @@ func TestKind(t *testing.T) {
 	if sent.StatusCode != http.StatusOK {
 		t.Fatal(sent.Status)
 	}
-	inbox, err := client.Get("http://" + demo["mailpit:8025"] + "/api/v1/messages")
+	inbox, err := k.client.Get("http://" + demo["mailpit:8025"] + "/api/v1/messages")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,143 +230,171 @@ func TestKind(t *testing.T) {
 	if err != nil || !strings.Contains(string(messages), "Welcome to Bothy") {
 		t.Fatalf("welcome inbox: %s, %v", messages, err)
 	}
-	run(welcome, binary, "down")
-	t.Run("helm", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := os.CopyFS(dir, os.DirFS(filepath.Join(root, "examples", "helm"))); err != nil {
-			t.Fatal(err)
+	runKind(t, welcome, k.binary, "down")
+}
+
+func (k kindSuite) helm(t *testing.T) {
+	dir := copyHelmExample(t, k.root)
+	if err := os.WriteFile(
+		filepath.Join(dir, "bothy.local.yaml"),
+		[]byte("projects: {web: {context: ./site}}\n"),
+		0600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	runKind(t, dir, k.binary, "up", "--runtime", "kind")
+	var ports map[string]string
+	if err := json.Unmarshal([]byte(runKind(t, dir, k.binary, "ports", "--json")), &ports); err != nil {
+		t.Fatal(err)
+	}
+	k.checkNginx(t, ports["web:80"])
+	var list []workspaceSummary
+	if err := json.Unmarshal([]byte(runKind(t, dir, k.binary, "list", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	var namespace string
+	for _, row := range list {
+		if filepath.Dir(row.Path) == dir {
+			namespace = "bothy-" + row.ID
 		}
-		if err := os.CopyFS(filepath.Join(dir, "site"), os.DirFS(filepath.Join(root, "examples", "site"))); err != nil {
-			t.Fatal(err)
+	}
+	if namespace == "" {
+		t.Fatal("missing Helm workspace")
+	}
+	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
+	if names := runKind(t, dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "web" {
+		t.Fatal(names)
+	}
+	runKind(t, dir, k.binary, "up")
+	revision := runKind(t, dir, "helm", "list", "-n", namespace, "-o", "json")
+	if !strings.Contains(revision, `"revision":"2"`) {
+		t.Fatal(revision)
+	}
+	k.watchHelm(t, dir, namespace, ports["web:80"])
+	runKind(t, dir, k.binary, "down")
+	if names := runKind(t, dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "" {
+		t.Fatal(names)
+	}
+}
+
+func (k kindSuite) watchHelm(t *testing.T, dir, namespace, address string) {
+	watch := exec.Command(k.binary, "dev", "web")
+	watch.Dir = dir
+	watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	log, err := os.Create(filepath.Join(t.TempDir(), "dev.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := log.Close(); err != nil {
+			t.Error(err)
 		}
-		if err := os.WriteFile(
-			filepath.Join(dir, "bothy.local.yaml"),
-			[]byte("projects: {web: {context: ./site}}\n"),
-			0600,
-		); err != nil {
-			t.Fatal(err)
+	}()
+	watch.Stdout, watch.Stderr = log, log
+	if err := watch.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if watch.ProcessState == nil {
+			_ = syscall.Kill(-watch.Process.Pid, syscall.SIGINT)
+			_ = watch.Wait()
 		}
-		run(dir, binary, "up", "--runtime", "kind")
-		var ports map[string]string
-		if err := json.Unmarshal([]byte(run(dir, binary, "ports", "--json")), &ports); err != nil {
-			t.Fatal(err)
-		}
-		check(ports["web:80"])
-		if err := json.Unmarshal([]byte(run(dir, binary, "list", "--json")), &list); err != nil {
-			t.Fatal(err)
-		}
-		var namespace string
-		for _, row := range list {
-			if filepath.Dir(row.Path) == dir {
-				namespace = "bothy-" + row.ID
-			}
-		}
-		if namespace == "" {
-			t.Fatal("missing Helm workspace")
-		}
-		t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
-		if names := run(dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "web" {
-			t.Fatal(names)
-		}
-		run(dir, binary, "up")
-		if revision := run(
-			dir,
-			"helm",
-			"list",
-			"-n",
-			namespace,
-			"-o",
-			"json",
-		); !strings.Contains(
-			revision,
-			`"revision":"2"`,
-		) {
-			t.Fatal(revision)
-		}
-		watch := exec.Command(binary, "dev", "web")
-		watch.Dir = dir
-		watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		log, err := os.Create(filepath.Join(t.TempDir(), "dev.log"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			if err := log.Close(); err != nil {
-				t.Error(err)
-			}
-		}()
-		watch.Stdout, watch.Stderr = log, log
-		if err := watch.Start(); err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			if watch.ProcessState == nil {
-				_ = syscall.Kill(-watch.Process.Pid, syscall.SIGINT)
-				_ = watch.Wait()
-			}
-		}()
-		for attempt := 0; ; attempt++ {
-			resp, err := client.Get("http://" + ports["web:80"] + "/")
-			if err == nil {
-				body, _ := io.ReadAll(resp.Body)
-				_ = resp.Body.Close()
-				out, _ := os.ReadFile(log.Name())
-				if strings.Contains(string(body), "Hello from Bothy") &&
-					strings.Contains(string(out), "Watching for changes") {
-					break
-				}
-			}
-			if attempt == 90 {
-				out, _ := os.ReadFile(log.Name())
-				t.Fatalf("web did not switch to the local image: %s", out)
-			}
-			time.Sleep(time.Second)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "values/local.yaml"), []byte("replicaCount: 2\n"), 0600); err != nil {
-			t.Fatal(err)
-		}
-		for attempt := 0; ; attempt++ {
-			replicas := run(
-				dir,
-				"kubectl",
-				"-n",
-				namespace,
-				"get",
-				"deployment",
-				"web-site",
-				"-o",
-				"jsonpath={.status.readyReplicas}",
-			)
-			if replicas == "2" {
+	}()
+	k.waitForLocalImage(t, address, log.Name())
+	if err := os.WriteFile(filepath.Join(dir, "values/local.yaml"), []byte("replicaCount: 2\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	waitForScale(t, dir, namespace, log.Name())
+	if err := syscall.Kill(-watch.Process.Pid, syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Wait(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (k kindSuite) waitForLocalImage(t *testing.T, address, logfile string) {
+	t.Helper()
+	for attempt := 0; ; attempt++ {
+		resp, err := k.client.Get("http://" + address + "/")
+		if err == nil {
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			out, _ := os.ReadFile(logfile)
+			if strings.Contains(string(body), "Hello from Bothy") &&
+				strings.Contains(string(out), "Watching for changes") {
 				break
 			}
-			if attempt == 40 {
-				out, _ := os.ReadFile(log.Name())
-				t.Fatalf("values change did not scale web-site: %s", out)
-			}
-			time.Sleep(time.Second)
 		}
-		if err := syscall.Kill(-watch.Process.Pid, syscall.SIGINT); err != nil {
-			t.Fatal(err)
+		if attempt == 90 {
+			out, _ := os.ReadFile(logfile)
+			t.Fatalf("web did not switch to the local image: %s", out)
 		}
-		if err := watch.Wait(); err != nil {
-			t.Fatal(err)
+		time.Sleep(time.Second)
+	}
+}
+
+func waitForScale(t *testing.T, dir, namespace, logfile string) {
+	t.Helper()
+	for attempt := 0; ; attempt++ {
+		replicas := runKind(
+			t,
+			dir,
+			"kubectl",
+			"-n",
+			namespace,
+			"get",
+			"deployment",
+			"web-site",
+			"-o",
+			"jsonpath={.status.readyReplicas}",
+		)
+		if replicas == "2" {
+			break
 		}
-		run(dir, binary, "down")
-		if names := run(dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "" {
-			t.Fatal(names)
+		if attempt == 40 {
+			out, _ := os.ReadFile(logfile)
+			t.Fatalf("values change did not scale web-site: %s", out)
 		}
-	})
-	t.Setenv("KUBECONFIG", filepath.Join(root, ".bothy/kind-bothy-local.kubeconfig"))
-	run(root, "make", "setup", "DEV_CONFIG=examples/smoke.yaml")
-	run(root, "make", "run", "DEV_CONFIG=examples/smoke.yaml")
-	run(root, "kubectl", "-n", "bothy", "wait", "--for=condition=complete", "job/prepare", "--timeout=60s")
-	page := run(root, "kubectl", "-n", "bothy", "exec", "deployment/web", "--", "wget", "-qO-", "http://site:80")
+		time.Sleep(time.Second)
+	}
+}
+
+func (k kindSuite) checkout(t *testing.T) {
+	t.Setenv("KUBECONFIG", filepath.Join(k.root, ".bothy/kind-bothy-local.kubeconfig"))
+	runKind(t, k.root, "make", "setup", "DEV_CONFIG=examples/smoke.yaml")
+	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/smoke.yaml")
+	runKind(t, k.root, "kubectl", "-n", "bothy", "wait", "--for=condition=complete", "job/prepare", "--timeout=60s")
+	page := runKind(
+		t,
+		k.root,
+		"kubectl",
+		"-n",
+		"bothy",
+		"exec",
+		"deployment/web",
+		"--",
+		"wget",
+		"-qO-",
+		"http://site:80",
+	)
 	if !strings.Contains(page, "Hello from Bothy") {
 		t.Fatal(page)
 	}
-	run(root, "make", "run", "DEV_CONFIG=examples/cgo.yaml")
-	vips := run(root, "kubectl", "-n", "bothy", "exec", "deployment/site", "--", "wget", "-qO-", "http://vips:8080")
+	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/cgo.yaml")
+	vips := runKind(
+		t,
+		k.root,
+		"kubectl",
+		"-n",
+		"bothy",
+		"exec",
+		"deployment/site",
+		"--",
+		"wget",
+		"-qO-",
+		"http://vips:8080",
+	)
 	if !regexp.MustCompile(`^libvips [0-9]+\.[0-9]+\.[0-9]+$`).MatchString(strings.TrimSpace(vips)) {
 		t.Fatalf("unexpected CGO response %q", vips)
 	}
