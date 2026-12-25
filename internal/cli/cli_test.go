@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -142,38 +143,33 @@ func TestUseHelmSources(t *testing.T) {
 	if err := os.WriteFile(file, []byte(projects), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Run([]string{"use", "published", "web", "-f", file}); err != nil {
-		t.Fatal(err)
-	}
-	err := app.Run([]string{"use", "local", "web", "api", "-f", file})
-	if err == nil || !strings.Contains(err.Error(), "api") || !strings.Contains(err.Error(), "context") {
-		t.Fatalf("expected local build guidance for api, got %v", err)
-	}
-	file, err = filepath.EvalSymlinks(file)
+	file, err := filepath.EvalSymlinks(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := workspace.Workspace{Home: home, File: file}
-	if _, err := w.Open("", "", false); err != nil {
-		t.Fatal(err)
-	}
-	if len(w.State.Sources) != 1 || w.State.Sources["web"] != "published" {
-		t.Fatalf("previous source selection changed: %+v", w.State.Sources)
-	}
-	for _, args := range [][]string{
-		{"use", "local", "web", "-f", file},
-		{"use", "published", "api", "-f", file},
-		{"use", "default", "api", "-f", file},
+	for _, tc := range []struct {
+		args    []string
+		wantErr string
+		sources map[string]string
+	}{
+		{[]string{"published", "web"}, "", map[string]string{"web": "published"}},
+		{[]string{"local", "web", "api"}, "api: chart has no local build, set context", map[string]string{"web": "published"}},
+		{[]string{"local", "web"}, "", map[string]string{"web": "local"}},
+		{[]string{"published", "api"}, "", map[string]string{"web": "local", "api": "published"}},
+		{[]string{"default", "api"}, "", map[string]string{"web": "local"}},
 	} {
-		if err := app.Run(args); err != nil {
-			t.Fatal(args, err)
+		args := append([]string{"use", "-f", file}, tc.args...)
+		err = app.Run(args)
+		if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) {
+			t.Fatalf("%v: %v", args, err)
 		}
-	}
-	if _, err := w.Open("", "", false); err != nil {
-		t.Fatal(err)
-	}
-	if len(w.State.Sources) != 1 || w.State.Sources["web"] != "local" {
-		t.Fatalf("expected only web to build locally: %+v", w.State.Sources)
+		if _, err = w.Open("", "", false); err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(w.State.Sources, tc.sources) {
+			t.Fatalf("%v saved %v, want %v", args, w.State.Sources, tc.sources)
+		}
 	}
 }
 
