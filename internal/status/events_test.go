@@ -14,11 +14,13 @@ func TestEvents(t *testing.T) {
         {"involvedObject":{"kind":"Deployment","name":"web-other"},"type":"Warning","reason":"Unavailable"}
     ]}`)
 	lines, err := row.Events(raw, false)
-	if err != nil || len(lines) != 2 || !strings.Contains(lines[0], "Scale") || !strings.Contains(lines[1], "BackOff ×3") {
+	if err != nil || len(lines) != 2 || !strings.Contains(lines[0], "Scale") ||
+		!strings.Contains(lines[1], "BackOff ×3") {
 		t.Fatal(lines, err)
 	}
 	lines, err = row.Events(raw, true)
-	if err != nil || len(lines) != 2 || !strings.Contains(lines[0], "Unavailable") || !strings.Contains(lines[1], "BackOff") {
+	if err != nil || len(lines) != 2 || !strings.Contains(lines[0], "Unavailable") ||
+		!strings.Contains(lines[1], "BackOff") {
 		t.Fatal(lines, err)
 	}
 }

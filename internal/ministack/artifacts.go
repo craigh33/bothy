@@ -2,8 +2,12 @@ package ministack
 
 import (
 	"archive/zip"
+	"cmp"
+	"context"
 	"crypto/sha256"
+	"debug/elf"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,181 +25,223 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 )
 
+const (
+	latest     = "latest"
+	prerelease = "pre"
+	https      = "https"
+)
+
 func download(a config.Artifact, file string) (string, error) {
-	if a.Path != "" {
+	const timeout = 5 * time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	a.Asset = cmp.Or(a.Asset, "*.zip")
+	a.Tag = cmp.Or(a.Tag, latest)
+	switch {
+	case a.Path != "":
 		return a.Path, nil
-	}
-	pattern, tag := a.Asset, a.Tag
-	if pattern == "" {
-		pattern = "*.zip"
-	}
-	if tag == "" {
-		tag = "latest"
-	}
-	if a.URL != "" {
-		u, err := url.Parse(a.URL)
-		if err != nil || u.Scheme != "https" {
-			return "", errors.New("expected an HTTPS artifact URL")
-		}
-		client := http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
-			if r.URL.Scheme != "https" || len(via) > 10 {
-				return errors.New("invalid artifact redirect")
-			}
-			return nil
-		}}
-		res, err := client.Get(a.URL)
-		if err != nil {
-			return "", err
-		}
-		defer func() { _ = res.Body.Close() }()
-		if res.StatusCode/100 != 2 {
-			return "", fmt.Errorf("artifact download: %s", res.Status)
-		}
-		f, err := os.Create(file)
-		if err != nil {
-			return "", err
-		}
-		_, err = io.Copy(f, res.Body)
-		return file, errors.Join(err, f.Close())
-	}
-	if a.GitHub != "" {
-		if tag == "pre" {
-			data, err := command.Output(
-				exec.Command("gh", "api", "--paginate", "--slurp", "repos/"+a.GitHub+"/releases?per_page=100"),
-			)
-			if err != nil {
-				return "", err
-			}
-			var pages [][]struct {
-				Draft, Prerelease bool
-				Tag               string `json:"tag_name"`
-			}
-			if err = json.Unmarshal([]byte(data), &pages); err != nil {
-				return "", err
-			}
-			tag = ""
-		outer:
-			for _, page := range pages {
-				for _, r := range page {
-					if !r.Draft && r.Prerelease {
-						tag = r.Tag
-						break outer
-					}
-				}
-			}
-			if tag == "" {
-				return "", errors.New("no published prerelease")
-			}
-		}
-		args := []string{"release", "download", "--repo", a.GitHub, "--pattern", pattern, "--output", file}
-		if tag != "latest" {
-			args = append(args, "--", tag)
-		}
-		return file, command.Run(exec.Command("gh", args...))
-	}
-	if a.GitLab == "" {
+	case a.URL != "":
+		return file, downloadURL(ctx, a.URL, file)
+	case a.GitHub != "":
+		return file, downloadGitHub(ctx, a, file)
+	case a.GitLab != "":
+		return file, downloadGitLab(ctx, a, file)
+	default:
 		return "", errors.New("specify a Lambda artifact path, url, github or gitlab")
 	}
-	host := a.Host
-	if host == "" {
-		host = "gitlab.com"
+}
+
+func downloadURL(ctx context.Context, address, file string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil || req.URL.Scheme != https || req.URL.Host == "" {
+		return errors.New("expected an HTTPS artifact URL")
 	}
-	project := "projects/" + url.PathEscape(a.GitLab)
-	api := []string{"api", "--hostname", host}
-	rolling := tag == "latest" || tag == "pre"
-	args := []string{project + "/releases/" + url.PathEscape(tag)}
-	if rolling {
-		args = []string{"--paginate", project + "/releases?per_page=100"}
+	client := http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if r.URL.Scheme != https || len(via) > 10 {
+			return errors.New("invalid artifact redirect")
+		}
+		return nil
+	}}
+	res, err := client.Do(req)
+	if err != nil {
+		return err
 	}
-	data, err := command.Output(exec.Command("glab", append(api, args...)...))
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode/100 != 2 {
+		return fmt.Errorf("artifact download: %s", res.Status)
+	}
+	f, err := os.Create(file)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, res.Body)
+	return errors.Join(err, f.Close())
+}
+
+func downloadGitHub(ctx context.Context, a config.Artifact, file string) error {
+	if a.Tag == prerelease {
+		tag, err := githubPrerelease(ctx, a.GitHub)
+		if err != nil {
+			return err
+		}
+		a.Tag = tag
+	}
+	cmd := exec.CommandContext(ctx, "gh", "release", "download")
+	cmd.Args = append(cmd.Args, "--repo", a.GitHub, "--pattern", a.Asset, "--output", file)
+	if a.Tag != latest {
+		cmd.Args = append(cmd.Args, "--", a.Tag)
+	}
+	return command.Run(cmd)
+}
+
+func githubPrerelease(ctx context.Context, repo string) (string, error) {
+	cmd := exec.CommandContext(ctx, "gh", "api", "--paginate", "--slurp")
+	cmd.Args = append(cmd.Args, "repos/"+repo+"/releases?per_page=100")
+	data, err := command.Output(cmd)
 	if err != nil {
 		return "", err
 	}
-	type release struct {
-		Tag    string `json:"tag_name"`
-		Assets struct{ Links []struct{ Name, URL string } }
+	var pages [][]struct {
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+		Tag        string `json:"tag_name"`
 	}
-	var releases []release
+	if err := json.Unmarshal([]byte(data), &pages); err != nil {
+		return "", err
+	}
+	for _, page := range pages {
+		for _, r := range page {
+			if !r.Draft && r.Prerelease && r.Tag != "" {
+				return r.Tag, nil
+			}
+		}
+	}
+	return "", errors.New("no published prerelease")
+}
+
+type gitlabRelease struct {
+	Tag    string `json:"tag_name"`
+	Assets struct {
+		Links []struct {
+			Name string `json:"name"`
+			URL  string `json:"url"`
+		} `json:"links"`
+	} `json:"assets"`
+}
+
+func downloadGitLab(ctx context.Context, a config.Artifact, file string) error {
+	a.Host = cmp.Or(a.Host, "gitlab.com")
+	project := "projects/" + url.PathEscape(a.GitLab)
+	rolling := a.Tag == latest || a.Tag == prerelease
+	list := exec.CommandContext(ctx, "glab", "api")
+	list.Args = append(list.Args, "--hostname", a.Host)
 	if rolling {
-		dec := json.NewDecoder(strings.NewReader(data))
-		for {
-			var page []release
-			err = dec.Decode(&page)
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				return "", err
-			}
-			releases = append(releases, page...)
-		}
+		list.Args = append(list.Args, "--paginate", project+"/releases?per_page=100")
 	} else {
-		var r release
-		if err = json.Unmarshal([]byte(data), &r); err != nil {
-			return "", err
-		}
-		releases = append(releases, r)
+		list.Args = append(list.Args, project+"/releases/"+url.PathEscape(a.Tag))
 	}
-	endpoint := ""
-search:
-	for _, r := range releases {
-		if rolling && strings.Contains(r.Tag, "-") != (tag == "pre") {
-			continue
-		}
-		for _, link := range r.Assets.Links {
-			match, err := path.Match(pattern, link.Name)
-			if err != nil {
-				return "", err
-			}
-			if !match {
-				continue
-			}
-			u, err := url.Parse(link.URL)
-			if err != nil || u.Scheme != "https" || u.Host != host || u.User != nil || !strings.HasPrefix(u.EscapedPath(), "/api/v4/") {
-				return "", errors.New("GitLab asset must be on the configured GitLab API host")
-			}
-			endpoint = strings.TrimPrefix(u.EscapedPath(), "/api/v4/")
-			break search
-		}
+	data, err := command.Output(list)
+	if err != nil {
+		return err
+	}
+	endpoint, err := gitlabAsset(a, data, rolling)
+	if err != nil {
+		return err
 	}
 	if endpoint == "" && rolling && a.JobArtifact != "" {
-		if a.Ref == "" {
-			a.Ref = "main"
-		}
-		if a.Job == "" {
-			a.Job = "build"
-		}
 		asset := strings.Split(a.JobArtifact, "/")
 		for i, v := range asset {
 			asset[i] = url.PathEscape(v)
 		}
-		endpoint = project + "/jobs/artifacts/" + url.PathEscape(
-			a.Ref,
-		) + "/raw/" + strings.Join(
-			asset,
-			"/",
-		) + "?job=" + url.QueryEscape(
-			a.Job,
-		)
+		ref := url.PathEscape(cmp.Or(a.Ref, "main"))
+		job := url.QueryEscape(cmp.Or(a.Job, "build"))
+		endpoint = project + "/jobs/artifacts/" + ref + "/raw/" + strings.Join(asset, "/") + "?job=" + job
 	}
 	if endpoint == "" {
-		return "", errors.New("no matching release ZIP")
+		return errors.New("no matching release ZIP")
 	}
 	f, err := os.Create(file)
 	if err != nil {
-		return "", err
+		return err
 	}
-	cmd := exec.Command("glab", append(api, endpoint)...)
+	cmd := exec.CommandContext(ctx, "glab", "api")
+	cmd.Args = append(cmd.Args, "--hostname", a.Host, endpoint)
 	cmd.Stdout = f
-	return file, errors.Join(command.Run(cmd), f.Close())
+	return errors.Join(command.Run(cmd), f.Close())
+}
+
+func gitlabAsset(a config.Artifact, data string, rolling bool) (string, error) {
+	if !rolling {
+		var release gitlabRelease
+		if err := json.Unmarshal([]byte(data), &release); err != nil {
+			return "", err
+		}
+		return release.match(a.Host, a.Asset)
+	}
+	dec := json.NewDecoder(strings.NewReader(data))
+	for {
+		var page []gitlabRelease
+		if err := dec.Decode(&page); errors.Is(err, io.EOF) {
+			return "", nil
+		} else if err != nil {
+			return "", err
+		}
+		for _, release := range page {
+			if strings.Contains(release.Tag, "-") != (a.Tag == prerelease) {
+				continue
+			}
+			if endpoint, err := release.match(a.Host, a.Asset); endpoint != "" || err != nil {
+				return endpoint, err
+			}
+		}
+	}
+}
+
+func (r gitlabRelease) match(host, pattern string) (string, error) {
+	const apiPrefix = "/api/v4/"
+	for _, link := range r.Assets.Links {
+		match, err := path.Match(pattern, link.Name)
+		if err != nil {
+			return "", err
+		}
+		if !match {
+			continue
+		}
+		u, err := url.Parse(link.URL)
+		if err != nil || u.Scheme != https || u.Host != host || u.User != nil ||
+			!strings.HasPrefix(u.EscapedPath(), apiPrefix) {
+			return "", errors.New("GitLab asset must be on the configured GitLab API host")
+		}
+		return strings.TrimPrefix(u.EscapedPath(), apiPrefix), nil
+	}
+	return "", nil
 }
 
 func versionFor(file, arch string) (string, error) {
-	z, err := zip.OpenReader(file)
+	f, err := os.Open(file)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = z.Close() }()
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	z, err := zip.NewReader(f, info.Size())
+	if err != nil {
+		return "", err
+	}
+	if err := validateArchive(z, arch); err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func validateArchive(z *zip.Reader, arch string) error {
 	const maxExpanded = 250 << 20
 	tooLarge := errors.New("uncompressed Lambda ZIP exceeds 250 MiB")
 	// Leave one byte for detecting overflow while still checking CRC at the limit.
@@ -203,52 +249,49 @@ func versionFor(file, arch string) (string, error) {
 	found := false
 	for _, entry := range z.File {
 		if !filepath.IsLocal(entry.Name) || entry.Mode()&os.ModeSymlink != 0 {
-			return "", errors.New("unsafe Lambda ZIP entry")
+			return errors.New("unsafe Lambda ZIP entry")
 		}
 		if payload.N <= 0 || entry.UncompressedSize64 >= uint64(payload.N) {
-			return "", tooLarge
+			return tooLarge
+		}
+		if entry.Name == "bootstrap" && found {
+			return errors.New("ambiguous Lambda bootstrap")
 		}
 		r, err := entry.Open()
 		if err != nil {
-			return "", err
+			return err
 		}
 		payload.R = r
 		if entry.Name == "bootstrap" {
-			if found {
-				_ = r.Close()
-				return "", errors.New("ambiguous Lambda bootstrap")
-			}
 			found = true
-			if arch != "" {
-				var header [20]byte
-				_, err = io.ReadFull(&payload, header[:])
-				machine := map[string]uint16{"arm64": 183, "x86_64": 62}[arch]
-				if err != nil || machine == 0 || string(header[:4]) != "\x7fELF" ||
-					binary.LittleEndian.Uint16(header[18:]) != machine {
-					_ = r.Close()
-					return "", fmt.Errorf("expected a %s ELF bootstrap", arch)
-				}
-			}
+			err = checkArchitecture(&payload, arch)
 		}
-		_, err = io.Copy(io.Discard, &payload)
-		if payload.N == 0 {
-			err = tooLarge
+		if err == nil {
+			_, err = io.Copy(io.Discard, &payload)
 		}
 		if err = errors.Join(err, r.Close()); err != nil {
-			return "", err
+			return err
 		}
 	}
+	if payload.N == 0 {
+		return tooLarge
+	}
 	if !found {
-		return "", errors.New("missing bootstrap in Lambda ZIP")
+		return errors.New("missing bootstrap in Lambda ZIP")
 	}
-	f, err := os.Open(file)
-	if err != nil {
-		return "", err
+	return nil
+}
+
+func checkArchitecture(r io.Reader, arch string) error {
+	if arch == "" {
+		return nil
 	}
-	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
-		return "", err
+	var header [20]byte
+	_, err := io.ReadFull(r, header[:])
+	want := map[string]elf.Machine{"arm64": elf.EM_AARCH64, "x86_64": elf.EM_X86_64}[arch]
+	got := elf.Machine(binary.LittleEndian.Uint16(header[18:]))
+	if err != nil || want == elf.EM_NONE || string(header[:4]) != elf.ELFMAG || got != want {
+		return fmt.Errorf("expected a %s ELF bootstrap", arch)
 	}
-	return fmt.Sprintf("%x", h.Sum(nil)), nil
+	return nil
 }

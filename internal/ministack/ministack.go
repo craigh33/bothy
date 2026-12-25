@@ -3,6 +3,7 @@ package ministack
 
 import (
 	"archive/zip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/command"
@@ -36,9 +38,15 @@ func arn(service, name string) string {
 
 // Call executes the AWS CLI against the emulator with isolated credentials.
 func (api Client) Call(result any, args ...string) error {
-	cmd := exec.Command(
-		"aws",
-		append([]string{"--endpoint-url", string(api), "--region", region, "--output", "json"}, args...)...)
+	if len(args) < 2 {
+		return errors.New("expected AWS service and operation")
+	}
+	const timeout = 5 * time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "aws")
+	cmd.Args = append(cmd.Args, "--endpoint-url", string(api), "--region", region, "--output", "json")
+	cmd.Args = append(cmd.Args, args...)
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "AWS_") {
 			cmd.Env = append(cmd.Env, entry)
@@ -74,7 +82,8 @@ func (api Client) Call(result any, args ...string) error {
 		return nil
 	}
 	// AWS CLI prints nothing for a bucket without notification rules.
-	if args[0] == "s3api" && args[1] == "get-bucket-notification-configuration" && len(strings.TrimSpace(string(b))) == 0 {
+	if args[0] == "s3api" && args[1] == "get-bucket-notification-configuration" &&
+		len(strings.TrimSpace(string(b))) == 0 {
 		return nil
 	}
 	if err := json.Unmarshal(b, result); err != nil {
@@ -107,33 +116,7 @@ func Apply(s *cluster.Target, aws config.AWSConfig, functions map[string]config.
 		}
 	}()
 	if action == "stage" {
-		for name, f := range functions {
-			if f.Artifact == nil {
-				continue
-			}
-			file, err := download(*f.Artifact, filepath.Join(dir, name+".zip"))
-			if err != nil {
-				return err
-			}
-			version, err := versionFor(file, f.Architecture)
-			if err != nil {
-				return err
-			}
-			if err = api.Call(
-				nil,
-				"s3",
-				"cp",
-				file,
-				"s3://"+f.ArtifactBucket()+"/"+name+"/"+version+".zip",
-				"--only-show-errors",
-			); err != nil {
-				return err
-			}
-			if err = manifest.Resolve(filepath.Join(s.Out, "apps", name), "", version); err != nil {
-				return err
-			}
-		}
-		return nil
+		return api.stage(s.Out, dir, functions)
 	}
 	previous := map[string]config.Function{}
 	if b, e := os.ReadFile(StatePath(s)); e == nil {
@@ -144,6 +127,46 @@ func Apply(s *cluster.Target, aws config.AWSConfig, functions map[string]config.
 		return e
 	}
 	archive := filepath.Join(dir, "proxy.zip")
+	if err := writeProxy(archive); err != nil {
+		return err
+	}
+	if err = api.functions(functions, previous, archive); err != nil {
+		return err
+	}
+	return store.Save(StatePath(s), functions)
+}
+
+func (api Client) stage(out, dir string, functions map[string]config.Function) error {
+	for name, f := range functions {
+		if f.Artifact == nil {
+			continue
+		}
+		file, err := download(*f.Artifact, filepath.Join(dir, name+".zip"))
+		if err != nil {
+			return err
+		}
+		version, err := versionFor(file, f.Architecture)
+		if err != nil {
+			return err
+		}
+		if err = api.Call(
+			nil,
+			"s3",
+			"cp",
+			file,
+			"s3://"+f.ArtifactBucket()+"/"+name+"/"+version+".zip",
+			"--only-show-errors",
+		); err != nil {
+			return err
+		}
+		if err = manifest.Resolve(filepath.Join(out, "apps", name), "", version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeProxy(archive string) error {
 	file, err := os.Create(archive)
 	if err != nil {
 		return err
@@ -153,11 +176,5 @@ func Apply(s *cluster.Target, aws config.AWSConfig, functions map[string]config.
 	if err == nil {
 		_, err = entry.Write([]byte("MiniStack proxy"))
 	}
-	if err = errors.Join(err, z.Close(), file.Close()); err != nil {
-		return err
-	}
-	if err = api.functions(functions, previous, archive); err != nil {
-		return err
-	}
-	return store.Save(StatePath(s), functions)
+	return errors.Join(err, z.Close(), file.Close())
 }

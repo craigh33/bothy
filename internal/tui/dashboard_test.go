@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -47,9 +49,50 @@ func TestDraw(t *testing.T) {
 			visible.WriteString(string(cell.Runes))
 		}
 		text := visible.String()
-		if !strings.Contains(text, tc.want) || strings.Contains(text, "unrelated") || strings.ContainsRune(text, '\x1b') {
-			t.Fatalf("%s at %d: %q", panes[tc.view], tc.width, text)
+		if !strings.Contains(text, tc.want) || strings.Contains(text, "unrelated") ||
+			strings.ContainsRune(text, '\x1b') {
+			t.Fatalf("%s at %d: %q", tc.view, tc.width, text)
 		}
 		d.filter = ""
+	}
+}
+
+func TestHandleEvent(t *testing.T) {
+	ctx := context.Background()
+	pendingCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	d := dashboardSession{pending: make(chan snapshot), cancel: cancel}
+	d.rows = []status.Service{{Name: "api"}, {Name: "web"}}
+	for _, event := range []tcell.Event{
+		tcell.NewEventPaste(true),
+		tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone),
+		tcell.NewEventPaste(false),
+		tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone),
+		tcell.NewEventKey(tcell.KeyRune, 'r', tcell.ModNone),
+	} {
+		if err := d.handleEvent(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.quit || d.confirm != "web" || d.pending != nil || pendingCtx.Err() == nil {
+		t.Fatalf("quit=%t, confirm=%q, pending=%v, context=%v", d.quit, d.confirm, d.pending, pendingCtx.Err())
+	}
+	if err := d.handleEvent(ctx, tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone)); err != nil || d.confirm != "" {
+		t.Fatal(d.confirm, err)
+	}
+}
+
+func TestPick(t *testing.T) {
+	d := dashboardSession{w: workspace.Workspace{Home: t.TempDir()}}
+	d.picker = true
+	d.choices = []workspace.State{{Namespace: "bothy-aabbccddeeff", Name: "shop"}}
+	d.rows = []status.Service{{Name: "other"}}
+	d.pick('\r')
+	want := filepath.Join(d.w.Home, "stacks", "aabbccddeeff", "state.json")
+	if d.w.StatePath != want || d.w.Namespace != d.state.Namespace || d.state.Name != "shop" {
+		t.Fatal(d.w.StatePath, d.w.Namespace, d.state)
+	}
+	if d.picker || !d.refresh || len(d.rows) > 0 {
+		t.Fatal("workspace switch kept old dashboard state")
 	}
 }

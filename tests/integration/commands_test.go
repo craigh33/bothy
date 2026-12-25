@@ -21,47 +21,55 @@ import (
 func TestMain(m *testing.M) {
 	tool := filepath.Base(os.Args[0])
 	if os.Getenv("BOTHY_FIXTURE") != "" && (tool == "kubectl" || tool == "container" || tool == "aws") {
-		args := strings.Join(os.Args[1:], " ")
-		f, err := os.OpenFile(os.Getenv("BOTHY_FIXTURE"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-		if err != nil {
-			os.Exit(20)
-		}
-		if _, err := fmt.Fprintln(f, tool, args); err != nil {
-			os.Exit(20)
-		}
-		if err := f.Close(); err != nil {
-			os.Exit(20)
-		}
-		switch {
-		case tool == "aws":
-			if os.Getenv("AWS_PROFILE") != "" || os.Getenv("AWS_CONFIG_FILE") != os.DevNull ||
-				os.Getenv("AWS_ACCESS_KEY_ID") != "test" ||
-				!strings.HasPrefix(args, "--endpoint-url http://127.0.0.1:12345 ") {
-				os.Exit(19)
-			}
-			if !strings.Contains(args, "get-bucket-notification-configuration") {
-				fmt.Println("{}")
-			}
-		case args == "config view -o json":
-			fmt.Printf(`{"contexts":[{"name":"demo","context":{"cluster":"%s"}}]}`, os.Getenv("FAKE_CLUSTER"))
-		case strings.Contains(args, "get namespace"):
-			fmt.Print("another")
-		case strings.Contains(args, "get nodes"):
-			fmt.Println("node-a")
-		case strings.Contains(args, "findmnt"):
-			fmt.Println("rw,relatime")
-		case strings.Contains(args, "test -f"):
-			os.Exit(1)
-		case strings.Contains(args, "cat /var/lib/kubelet"):
-			fmt.Println("imageMaximumGCAge: 24h")
-		case strings.HasPrefix(args, "build ") && os.Getenv("FAIL_BUILD") == "1":
-			os.Exit(23)
-		case strings.HasPrefix(args, "image push") && os.Getenv("FAIL_PUSH") == "1":
-			os.Exit(31)
-		}
-		os.Exit(0)
+		os.Exit(fixtureCommand(tool, strings.Join(os.Args[1:], " ")))
 	}
 	os.Exit(m.Run())
+}
+
+func fixtureCommand(tool, args string) int {
+	f, err := os.OpenFile(os.Getenv("BOTHY_FIXTURE"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return 20
+	}
+	if _, err := fmt.Fprintln(f, tool, args); err != nil {
+		return 20
+	}
+	if err := f.Close(); err != nil {
+		return 20
+	}
+	switch {
+	case tool == "aws":
+		return fixtureAWS(args)
+	case args == "config view -o json":
+		fmt.Fprintf(os.Stdout, `{"contexts":[{"name":"demo","context":{"cluster":"%s"}}]}`, os.Getenv("FAKE_CLUSTER"))
+	case strings.Contains(args, "get namespace"):
+		fmt.Fprint(os.Stdout, "another")
+	case strings.Contains(args, "get nodes"):
+		fmt.Fprintln(os.Stdout, "node-a")
+	case strings.Contains(args, "findmnt"):
+		fmt.Fprintln(os.Stdout, "rw,relatime")
+	case strings.Contains(args, "test -f"):
+		return 1
+	case strings.Contains(args, "cat /var/lib/kubelet"):
+		fmt.Fprintln(os.Stdout, "imageMaximumGCAge: 24h")
+	case strings.HasPrefix(args, "build ") && os.Getenv("FAIL_BUILD") == "1":
+		return 23
+	case strings.HasPrefix(args, "image push") && os.Getenv("FAIL_PUSH") == "1":
+		return 31
+	}
+	return 0
+}
+
+func fixtureAWS(args string) int {
+	if os.Getenv("AWS_PROFILE") != "" || os.Getenv("AWS_CONFIG_FILE") != os.DevNull ||
+		os.Getenv("AWS_ACCESS_KEY_ID") != "test" ||
+		!strings.HasPrefix(args, "--endpoint-url http://127.0.0.1:12345 ") {
+		return 19
+	}
+	if !strings.Contains(args, "get-bucket-notification-configuration") {
+		fmt.Fprintln(os.Stdout, "{}")
+	}
+	return 0
 }
 
 func TestCommands(t *testing.T) {
@@ -77,9 +85,6 @@ func TestCommands(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("FAKE_CLUSTER", "demo")
-	s := stack.Stack{
-		Target: cluster.Target{Cluster: "demo", Context: "demo", Backend: "apple", Namespace: "bothy-app", Owner: "mine"},
-	}
 	for _, tc := range []struct {
 		name         string
 		fail         bool
@@ -97,41 +102,7 @@ func TestCommands(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join(dir, tc.name+".log")
 			t.Setenv("BOTHY_FIXTURE", file)
-			var err error
-			switch tc.name {
-			case "forwardExit":
-				w := workspace.Workspace{
-					Stack: s, DataDir: dir,
-					State: workspace.State{
-						Phase: "running",
-						Ports: map[string]workspace.Binding{"api:80": {Local: 8080}},
-					},
-				}
-				err = w.Operate("restart", []string{"api"})
-				if err == nil || !strings.Contains(err.Error(), "exited before api:80 was ready") {
-					t.Fatalf("early exit: %v", err)
-				}
-			case "unowned":
-				err = s.Verify()
-			case "foreign":
-				t.Setenv("FAKE_CLUSTER", "other")
-				err = s.Setup()
-			case "reclaim":
-				err = s.Reclaim()
-			case "aws":
-				t.Setenv("AWS_PROFILE", "unavailable")
-				rules := map[string]any{}
-				err = ministack.Client("http://127.0.0.1:12345").
-					Call(&rules, "s3api", "get-bucket-notification-configuration", "--bucket", "demo")
-			default:
-				if tc.name == "buildFailure" {
-					t.Setenv("FAIL_BUILD", "1")
-				}
-				if tc.name == "pushFailure" {
-					t.Setenv("FAIL_PUSH", "1")
-				}
-				err = images.AppleBuild("registry/image", ".")
-			}
+			err := exerciseCommand(t, tc.name, dir)
 			if (err != nil) != tc.fail {
 				t.Fatalf("unexpected result: %v", err)
 			}
@@ -152,4 +123,53 @@ func TestCommands(t *testing.T) {
 			}
 		})
 	}
+}
+
+func exerciseCommand(t *testing.T, name, dir string) error {
+	t.Helper()
+	s := stack.Stack{
+		Target: cluster.Target{
+			Cluster:   "demo",
+			Context:   "demo",
+			Backend:   "apple",
+			Namespace: "bothy-app",
+			Owner:     "mine",
+		},
+	}
+	var err error
+	switch name {
+	case "forwardExit":
+		w := workspace.Workspace{
+			Stack: s, DataDir: dir,
+			State: workspace.State{
+				Phase: "running",
+				Ports: map[string]workspace.Binding{"api:80": {Local: 8080}},
+			},
+		}
+		err = w.Operate("restart", []string{"api"})
+		if err == nil || !strings.Contains(err.Error(), "exited before api:80 was ready") {
+			t.Fatalf("early exit: %v", err)
+		}
+	case "unowned":
+		err = s.Verify()
+	case "foreign":
+		t.Setenv("FAKE_CLUSTER", "other")
+		err = s.Setup()
+	case "reclaim":
+		err = s.Reclaim()
+	case "aws":
+		t.Setenv("AWS_PROFILE", "unavailable")
+		rules := map[string]any{}
+		err = ministack.Client("http://127.0.0.1:12345").
+			Call(&rules, "s3api", "get-bucket-notification-configuration", "--bucket", "demo")
+	default:
+		if name == "buildFailure" {
+			t.Setenv("FAIL_BUILD", "1")
+		}
+		if name == "pushFailure" {
+			t.Setenv("FAIL_PUSH", "1")
+		}
+		err = images.AppleBuild("registry/image", ".")
+	}
+	return err
 }

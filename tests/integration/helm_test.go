@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,6 +25,23 @@ import (
 	"github.com/craigh33/bothy/internal/stack"
 )
 
+func copyHelmExample(t *testing.T, root string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(root, "examples/helm"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(dir, "site"), os.DirFS(filepath.Join(root, "examples/site"))); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+type helmCase struct {
+	name, project, want string
+	local               bool
+}
+
 func TestConfigureHelm(t *testing.T) {
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("requires helm")
@@ -32,10 +50,7 @@ func TestConfigureHelm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		name, project, want string
-		local               bool
-	}{
+	for _, tc := range []helmCase{
 		{"chart", "helm: {chart: chart, values: [values/common.yaml, values/local.yaml]}", "", false},
 		{"build", "context: site, build: false, helm: {chart: chart}", "", true},
 		{"published", "image: registry:5000/nginx:dev, helm: {chart: chart, release: edge}", "", false},
@@ -45,96 +60,99 @@ func TestConfigureHelm(t *testing.T) {
 		{"deployment", "helm: {chart: chart, deployment: other}", "helm.deployment", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			if err := os.CopyFS(dir, os.DirFS(filepath.Join(root, "examples/helm"))); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.CopyFS(filepath.Join(dir, "site"), os.DirFS(filepath.Join(root, "examples/site"))); err != nil {
-				t.Fatal(err)
-			}
-			file := filepath.Join(dir, "bothy.yaml")
-			if err := os.WriteFile(file, []byte("projects: {web: {"+tc.project+"}}"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := config.Read(file, false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			opt := config.Options{File: file}
-			if tc.name == "chart" || tc.local {
-				opt.Services = []string{"web"}
-			}
-			if err = cfg.Resolve(opt); err != nil {
-				t.Fatal(err)
-			}
-			s := stack.Stack{
-				Target: cluster.Target{
-					Root:      root,
-					Owner:     "test",
-					Namespace: "bothy-test",
-					Out:       filepath.Join(dir, "out"),
-					Backend:   "kind",
-				},
-			}
-			err = s.Configure(cfg, true, nil)
-			if tc.want != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("expected %s, got %v", tc.want, err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			release := s.Plan.Releases["web"]
-			if release.Service != release.Name+"-site" || release.Deployment != release.Service ||
-				slices.Contains(s.Plan.Build, "web") != tc.local {
-				t.Fatal(s.Plan)
-			}
-			data, err := os.ReadFile(filepath.Join(s.Out, "skaffold.yaml"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var pipeline struct {
-				Deploy struct {
-					Helm struct {
-						Releases []struct {
-							ChartPath string            `yaml:"chartPath"`
-							Values    []string          `yaml:"valuesFiles"`
-							Set       map[string]string `yaml:"setValues"`
-							Namespace string
-						}
-					}
-				}
-			}
-			if err = yaml.Unmarshal(data, &pipeline); err != nil || len(pipeline.Deploy.Helm.Releases) != 1 {
-				t.Fatal(err, string(data))
-			}
-			r := pipeline.Deploy.Helm.Releases[0]
-			if r.ChartPath != filepath.Join(dir, "chart") || r.Namespace != "bothy-test" ||
-				strings.Contains(string(data), "kubectl:") {
-				t.Fatal(string(data))
-			}
-			switch tc.name {
-			case "chart":
-				if len(r.Set) > 0 ||
-					!slices.Equal(
-						r.Values,
-						[]string{filepath.Join(dir, "values/common.yaml"), filepath.Join(dir, "values/local.yaml")},
-					) {
-					t.Fatal(r)
-				}
-			case "build":
-				if r.Set["image.repository"] != "web" {
-					t.Fatal(r)
-				}
-			case "published":
-				if r.Set["image.repository"] != "registry:5000/nginx" || r.Set["image.tag"] != "dev" ||
-					release.Name != "edge" {
-					t.Fatal(r)
-				}
-			}
+			tc.configure(t, root)
 		})
+	}
+}
+
+func (tc helmCase) configure(t *testing.T, root string) {
+	dir := copyHelmExample(t, root)
+	file := filepath.Join(dir, "bothy.yaml")
+	if err := os.WriteFile(file, []byte("projects: {web: {"+tc.project+"}}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Read(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt := config.Options{File: file}
+	if tc.name == "chart" || tc.local {
+		opt.Services = []string{"web"}
+	}
+	if err = cfg.Resolve(opt); err != nil {
+		t.Fatal(err)
+	}
+	s := stack.Stack{
+		Target: cluster.Target{
+			Root:      root,
+			Owner:     "test",
+			Namespace: "bothy-test",
+			Out:       filepath.Join(dir, "out"),
+			Backend:   "kind",
+		},
+	}
+	err = s.Configure(cfg, true, nil)
+	if tc.want != "" {
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("expected %s, got %v", tc.want, err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := s.Plan.Releases["web"]
+	if release.Service != release.Name+"-site" || release.Deployment != release.Service ||
+		slices.Contains(s.Plan.Build, "web") != tc.local {
+		t.Fatal(s.Plan)
+	}
+	tc.checkPipeline(t, dir, s.Out, release.Name)
+}
+
+func (tc helmCase) checkPipeline(t *testing.T, dir, out, releaseName string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(out, "skaffold.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pipeline struct {
+		Deploy struct {
+			Helm struct {
+				Releases []struct {
+					ChartPath string            `yaml:"chartPath"`
+					Values    []string          `yaml:"valuesFiles"`
+					Set       map[string]string `yaml:"setValues"`
+					Namespace string
+				}
+			}
+		}
+	}
+	if err = yaml.Unmarshal(data, &pipeline); err != nil || len(pipeline.Deploy.Helm.Releases) != 1 {
+		t.Fatal(err, string(data))
+	}
+	r := pipeline.Deploy.Helm.Releases[0]
+	if r.ChartPath != filepath.Join(dir, "chart") || r.Namespace != "bothy-test" ||
+		strings.Contains(string(data), "kubectl:") {
+		t.Fatal(string(data))
+	}
+	switch tc.name {
+	case "chart":
+		if len(r.Set) > 0 ||
+			!slices.Equal(
+				r.Values,
+				[]string{filepath.Join(dir, "values/common.yaml"), filepath.Join(dir, "values/local.yaml")},
+			) {
+			t.Fatal(r)
+		}
+	case "build":
+		if r.Set["image.repository"] != "web" {
+			t.Fatal(r)
+		}
+	case "published":
+		if r.Set["image.repository"] != "registry:5000/nginx" || r.Set["image.tag"] != "dev" ||
+			releaseName != "edge" {
+			t.Fatal(r)
+		}
 	}
 }
 
@@ -160,6 +178,64 @@ func TestPullHelm(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	server := chartServer(pkg, archive)
+	defer server.Close()
+	ca := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(
+		ca,
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}),
+		0600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", ca)
+	t.Setenv("HELM_CACHE_HOME", filepath.Join(dir, "cache"))
+	t.Setenv("HELM_CONFIG_HOME", filepath.Join(dir, "config"))
+	t.Setenv("DOCKER_CONFIG", filepath.Join(dir, "docker"))
+	for _, tc := range []pullCase{
+		{"repository", "storefront", server.URL, "0.1.0"},
+		{"oci", "oci://" + server.Listener.Addr().String() + "/charts/storefront", "", "0.1.0"},
+		{"mismatch", server.URL + "/" + pkg, "", "0.2.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.pull(t, root, pkg)
+		})
+	}
+}
+
+type pullCase struct {
+	name, chart, repo, version string
+}
+
+func (tc pullCase) pull(t *testing.T, root, pkg string) {
+	h := &config.Helm{
+		Chart:   tc.chart,
+		Repo:    tc.repo,
+		Version: tc.version,
+		Values:  []string{"values/common.yaml", "values/local.yaml"},
+	}
+	c := config.Config{Projects: map[string]*config.Project{"web": {Helm: h}}}
+	if err := c.Resolve(config.Options{File: filepath.Join(root, "examples/helm/bothy.yaml")}); err != nil {
+		t.Fatal(err)
+	}
+	s := stack.Stack{Target: cluster.Target{Out: t.TempDir(), Namespace: "bothy-test"}}
+	release, target, err := helm.Chart(&s.Target, "web", c.Projects["web"], nil)
+	if tc.name == "mismatch" {
+		if err == nil || !strings.Contains(err.Error(), "does not match helm.version") {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.Deployment != "web-site" || release["chartPath"] != filepath.Join(s.Out, "charts", "web", pkg) ||
+		!slices.Equal(release["valuesFiles"].([]string), h.Values) {
+		t.Fatal(target, release)
+	}
+}
+
+func chartServer(pkg string, archive []byte) *httptest.Server {
 	// Serve the same small package as a chart repository and a read-only OCI
 	// registry. CI exercises the real Helm client without external downloads.
 	metadata := []byte(`{"apiVersion":"v2","name":"storefront","version":"0.1.0"}`)
@@ -172,7 +248,7 @@ func TestPullHelm(t *testing.T) {
       "layers":[{"mediaType":"application/vnd.cncf.helm.chart.content.v1.tar+gzip","digest":"%s","size":%d}]
     }`, meta, len(metadata), layer, len(archive)))
 	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(manifest))
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body []byte
 		switch r.URL.Path {
 		case "/index.yaml":
@@ -195,53 +271,7 @@ func TestPullHelm(t *testing.T) {
 			return
 		}
 		w.Header().Set("Docker-Content-Digest", fmt.Sprintf("sha256:%x", sha256.Sum256(body)))
-		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		_, _ = w.Write(body)
 	}))
-	defer server.Close()
-	ca := filepath.Join(dir, "ca.pem")
-	if err := os.WriteFile(
-		ca,
-		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}),
-		0600,
-	); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SSL_CERT_FILE", ca)
-	t.Setenv("HELM_CACHE_HOME", filepath.Join(dir, "cache"))
-	t.Setenv("HELM_CONFIG_HOME", filepath.Join(dir, "config"))
-	t.Setenv("DOCKER_CONFIG", filepath.Join(dir, "docker"))
-	for _, tc := range []struct{ name, chart, repo, version string }{
-		{"repository", "storefront", server.URL, "0.1.0"},
-		{"oci", "oci://" + server.Listener.Addr().String() + "/charts/storefront", "", "0.1.0"},
-		{"mismatch", server.URL + "/" + pkg, "", "0.2.0"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := &config.Helm{
-				Chart:   tc.chart,
-				Repo:    tc.repo,
-				Version: tc.version,
-				Values:  []string{"values/common.yaml", "values/local.yaml"},
-			}
-			c := config.Config{Projects: map[string]*config.Project{"web": {Helm: h}}}
-			if err := c.Resolve(config.Options{File: filepath.Join(root, "examples/helm/bothy.yaml")}); err != nil {
-				t.Fatal(err)
-			}
-			s := stack.Stack{Target: cluster.Target{Out: t.TempDir(), Namespace: "bothy-test"}}
-			release, target, err := helm.Chart(&s.Target, "web", c.Projects["web"], nil)
-			if tc.name == "mismatch" {
-				if err == nil || !strings.Contains(err.Error(), "does not match helm.version") {
-					t.Fatal(err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if target.Deployment != "web-site" || release["chartPath"] != filepath.Join(s.Out, "charts", "web", pkg) ||
-				!slices.Equal(release["valuesFiles"].([]string), h.Values) {
-				t.Fatal(target, release)
-			}
-		})
-	}
 }

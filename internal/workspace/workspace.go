@@ -52,6 +52,7 @@ func (s State) String() string {
 // Workspace holds one launch and the state it shares with later commands.
 type Workspace struct {
 	stack.Stack
+
 	Home, File, DataDir, StatePath string
 	State                          State
 	ports                          map[string]Binding
@@ -156,6 +157,7 @@ func Home() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// #nosec G703 -- BOTHY_HOME selects the state root itself. Abs has normalized the user-selected directory.
 	if err = os.MkdirAll(home, 0700); err != nil {
 		return "", err
 	}

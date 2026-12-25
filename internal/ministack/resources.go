@@ -9,9 +9,59 @@ import (
 )
 
 func (api Client) resources(c config.AWSConfig, functions map[string]config.Function) error {
+	if err := api.createBuckets(c.Buckets, functions); err != nil {
+		return err
+	}
+	for _, topic := range c.Topics {
+		if err := api.Call(nil, "sns", "create-topic", "--name", topic); err != nil {
+			return err
+		}
+	}
+	for _, q := range c.Queues {
+		if err := api.Call(
+			nil,
+			"sqs",
+			"create-queue",
+			"--queue-name",
+			q,
+			"--attributes",
+			"VisibilityTimeout=360",
+		); err != nil {
+			return err
+		}
+	}
+	if err := api.queuePolicies(c); err != nil {
+		return err
+	}
+	if err := api.subscribe(c); err != nil {
+		return err
+	}
+	for name, path := range c.Secrets {
+		op, flag := "put-secret-value", "--secret-id"
+		if err := api.Call(
+			nil,
+			"secretsmanager",
+			"describe-secret",
+			"--secret-id",
+			name,
+		); errors.Is(
+			err,
+			os.ErrNotExist,
+		) {
+			op, flag = "create-secret", "--name"
+		} else if err != nil {
+			return err
+		}
+		if err := api.Call(nil, "secretsmanager", op, flag, name, "--secret-string", "file://"+path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
+func (api Client) createBuckets(names []string, functions map[string]config.Function) error {
 	buckets := map[string]bool{}
-	for _, name := range c.Buckets {
+	for _, name := range names {
 		buckets[name] = true
 	}
 	for _, f := range functions {
@@ -36,30 +86,18 @@ func (api Client) resources(c config.AWSConfig, functions map[string]config.Func
 			return err
 		}
 	}
-	for _, topic := range c.Topics {
-		if err := api.Call(nil, "sns", "create-topic", "--name", topic); err != nil {
-			return err
-		}
-	}
-	for _, q := range c.Queues {
-		if err := api.Call(
-			nil,
-			"sqs",
-			"create-queue",
-			"--queue-name",
-			q,
-			"--attributes",
-			"VisibilityTimeout=360",
-		); err != nil {
-			return err
-		}
-	}
+	return nil
+}
+
+func (api Client) queuePolicies(c config.AWSConfig) error {
 	policies := map[string][]string{}
 	for _, sub := range c.Subscriptions {
 		policies[sub.Queue] = append(policies[sub.Queue], arn("sns", sub.Topic))
 	}
 	for q, topics := range policies {
-		var out struct{ QueueURL string }
+		var out struct {
+			QueueURL string `json:"QueueUrl"`
+		}
 		if err := api.Call(&out, "sqs", "get-queue-url", "--queue-name", q); err != nil {
 			return err
 		}
@@ -96,8 +134,14 @@ func (api Client) resources(c config.AWSConfig, functions map[string]config.Func
 			return err
 		}
 	}
+	return nil
+}
+
+func (api Client) subscribe(c config.AWSConfig) error {
 	for _, sub := range c.Subscriptions {
-		var out struct{ SubscriptionArn string }
+		var out struct {
+			SubscriptionArn string `json:"SubscriptionArn"`
+		}
 		if err := api.Call(
 			&out,
 			"sns",
@@ -130,17 +174,6 @@ func (api Client) resources(c config.AWSConfig, functions map[string]config.Func
 			"--attribute-value",
 			string(filter),
 		); err != nil {
-			return err
-		}
-	}
-	for name, path := range c.Secrets {
-		op, flag := "put-secret-value", "--secret-id"
-		if err := api.Call(nil, "secretsmanager", "describe-secret", "--secret-id", name); errors.Is(err, os.ErrNotExist) {
-			op, flag = "create-secret", "--name"
-		} else if err != nil {
-			return err
-		}
-		if err := api.Call(nil, "secretsmanager", op, flag, name, "--secret-string", "file://"+path); err != nil {
 			return err
 		}
 	}

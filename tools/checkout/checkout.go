@@ -15,7 +15,8 @@ import (
 )
 
 func main() {
-	syscall.Umask(0o077)
+	const privateMask = 0o077
+	syscall.Umask(privateMask)
 	args := os.Args[1:]
 	var err error
 	switch {
@@ -30,6 +31,74 @@ func main() {
 		fmt.Fprintln(os.Stderr, "checkout:", err)
 		os.Exit(1)
 	}
+}
+
+const prepare = "dev-prepare"
+
+func selectCluster(s *cluster.Target) error {
+	if b, e := os.ReadFile(filepath.Join(s.Dir, "cluster")); e == nil {
+		if _, err := fmt.Sscan(string(b), &s.Backend, &s.Cluster); err != nil {
+			return err
+		}
+	} else if !errors.Is(e, os.ErrNotExist) {
+		return e
+	}
+	if v := os.Getenv("CLUSTER"); v != "" {
+		s.Backend = v
+	}
+	if v := os.Getenv("CLUSTER_NAME"); v != "" {
+		s.Cluster = v
+	}
+	if v := os.Getenv("K8S_NAMESPACE"); v != "" {
+		s.Namespace = v
+	}
+	return nil
+}
+
+func configPath() (string, error) {
+	const defaultConfig = "configs/dev.yaml"
+	file := os.Getenv("DEV_CONFIG")
+	if file != "" && file != defaultConfig {
+		return file, nil
+	}
+	if _, err := os.Lstat(defaultConfig); !errors.Is(err, os.ErrNotExist) {
+		return defaultConfig, err
+	}
+	if _, err := os.Lstat("dev.yaml"); file == "" && !errors.Is(err, os.ErrNotExist) {
+		return "dev.yaml", err
+	}
+	data, err := os.ReadFile(defaultConfig + ".example")
+	if err != nil {
+		return "", err
+	}
+	f, err := os.OpenFile(defaultConfig, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(data)
+	return defaultConfig, errors.Join(err, f.Close())
+}
+
+func configure(s *stack.Stack, watch bool) error {
+	file, err := configPath()
+	if err != nil {
+		return err
+	}
+	c, err := config.Read(file, true)
+	if err != nil {
+		return err
+	}
+	opt := config.Options{Checkout: true, File: file}
+	for _, flag := range strings.Fields(os.Getenv("DEV_FLAGS")) {
+		if flag != "--published" {
+			return fmt.Errorf("unknown DEV_FLAGS option %s", flag)
+		}
+		opt.Published = true
+	}
+	if err = c.Resolve(opt); err != nil {
+		return err
+	}
+	return s.Configure(c, watch, nil)
 }
 
 func run(action string) error {
@@ -50,25 +119,12 @@ func run(action string) error {
 			Namespace: "bothy",
 		},
 	}
-	if b, e := os.ReadFile(filepath.Join(s.Dir, "cluster")); e == nil {
-		if _, err = fmt.Sscan(string(b), &s.Backend, &s.Cluster); err != nil {
-			return err
-		}
-	} else if !errors.Is(e, os.ErrNotExist) {
-		return e
-	}
-	if v := os.Getenv("CLUSTER"); v != "" {
-		s.Backend = v
-	}
-	if v := os.Getenv("CLUSTER_NAME"); v != "" {
-		s.Cluster = v
-	}
-	if v := os.Getenv("K8S_NAMESPACE"); v != "" {
-		s.Namespace = v
+	if err := selectCluster(&s.Target); err != nil {
+		return err
 	}
 	overlays := filepath.Join(root, "deployments/k8s/overlays")
 	s.Out = filepath.Join(overlays, ".local-dev")
-	if action != "dev-config" && action != "dev-prepare" {
+	if action != "dev-config" && action != prepare {
 		s.Out, err = os.MkdirTemp(overlays, ".bothy-")
 		if err != nil {
 			return err
@@ -89,48 +145,7 @@ func run(action string) error {
 		s.DiskUsage()
 		return nil
 	}
-	const defaultConfig = "configs/dev.yaml"
-	file := os.Getenv("DEV_CONFIG")
-	if file == "" || file == defaultConfig {
-		_, currentErr := os.Lstat(defaultConfig)
-		_, legacyErr := os.Lstat("dev.yaml")
-		switch {
-		case !errors.Is(currentErr, os.ErrNotExist):
-			file = defaultConfig
-		case file == "" && !errors.Is(legacyErr, os.ErrNotExist):
-			// Use existing settings until the developer moves them to configs/.
-			file = "dev.yaml"
-		default:
-			file = defaultConfig
-			data, err := os.ReadFile(file + ".example")
-			if err != nil {
-				return err
-			}
-			f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-			if err != nil {
-				return err
-			}
-			_, err = f.Write(data)
-			if err = errors.Join(err, f.Close()); err != nil {
-				return err
-			}
-		}
-	}
-	c, err := config.Read(file, true)
-	if err != nil {
-		return err
-	}
-	opt := config.Options{Checkout: true, File: file}
-	for _, flag := range strings.Fields(os.Getenv("DEV_FLAGS")) {
-		if flag != "--published" {
-			return fmt.Errorf("unknown DEV_FLAGS option %s", flag)
-		}
-		opt.Published = true
-	}
-	if err = c.Resolve(opt); err != nil {
-		return err
-	}
-	if err = s.Configure(c, action == "dev" || action == "run", nil); err != nil {
+	if err = configure(&s, action == "dev" || action == "run"); err != nil {
 		return err
 	}
 	switch action {
@@ -140,11 +155,11 @@ func run(action string) error {
 		return s.Setup()
 	case "render", "build":
 		return s.Skaffold(action)
-	case "dev", "run", "dev-prepare":
+	case "dev", "run", prepare:
 		if err = s.Reclaim(); err != nil {
 			return err
 		}
-		if err = s.Prepare(); err != nil || action == "dev-prepare" {
+		if err = s.Prepare(); err != nil || action == prepare {
 			return err
 		}
 		return s.Skaffold(action)

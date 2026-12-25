@@ -14,15 +14,17 @@ import (
 )
 
 func listAddons(asJSON bool) error {
+	services := config.Services()
 	if asJSON {
-		return json.NewEncoder(os.Stdout).Encode(config.Services)
+		// #nosec G117 -- The built-in catalog contains Kubernetes Secret names and key names only.
+		return json.NewEncoder(os.Stdout).Encode(services)
 	}
 	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	if _, err := fmt.Fprintln(table, "ADD-ON\tSERVICE PORTS\tHOST PORTS\tSECRET\tDESCRIPTION"); err != nil {
 		return err
 	}
-	for _, name := range slices.Sorted(maps.Keys(config.Services)) {
-		service := config.Services[name]
+	for _, name := range slices.Sorted(maps.Keys(services)) {
+		service := services[name]
 		var ports, local []string
 		for _, p := range service.Ports {
 			ports = append(ports, strconv.Itoa(p.Port))

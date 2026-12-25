@@ -41,61 +41,9 @@ func Run(s *cluster.Target, service, op, db, input, file string, replace bool) e
 		if input == "" || !replace {
 			return errors.New("restore requires --input SNAPSHOT and --replace")
 		}
-		f, err := os.Open(input)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		var header [5]byte
-		if _, err = io.ReadFull(f, header[:]); err != nil || string(header[:]) != "PGDMP" {
-			return errors.New("expected a PostgreSQL custom-format snapshot")
-		}
-		if _, err = f.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
-		if s.Owner != "" {
-			if err = s.Verify(); err != nil {
-				return err
-			}
-		}
-		cmd := s.Kube(
-			"exec",
-			"-i",
-			target,
-			"--",
-			"pg_restore",
-			"-U",
-			"postgres",
-			"-d",
-			db,
-			"--clean",
-			"--if-exists",
-			"--no-owner",
-			"--no-privileges",
-			"--single-transaction",
-		)
-		cmd.Stdin = f
-		if err = command.Run(cmd); err != nil {
-			return err
-		}
-		file = ""
-		if s.Owner == "" {
-			file = os.Getenv("POST_RESTORE_SQL")
-		}
+		return restore(s, target, db, input, file)
 	case "snapshot":
-		if file == "" {
-			return errors.New("provide --output for your database snapshot")
-		}
-		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return err
-		}
-		cmd := s.Kube("exec", target, "--", "pg_dump", "-Fc", "-U", "postgres", "-d", db)
-		cmd.Stdout = f
-		if err = errors.Join(command.Run(cmd), f.Close()); err != nil {
-			err = errors.Join(err, os.Remove(file))
-		}
-		return err
+		return snapshot(s, target, db, file)
 	case "connect":
 		cmd := s.Kube("exec", "-it", target, "--", "psql", "-U", "postgres", "-d", db)
 		cmd.Stdin = os.Stdin
@@ -104,26 +52,86 @@ func Run(s *cluster.Target, service, op, db, input, file string, replace bool) e
 		if file == "" {
 			return errors.New("set SEED_FILE to a local SQL file")
 		}
+		return seed(s, target, db, file)
 	default:
 		return errors.New("unknown database operation")
 	}
-	if file != "" {
-		f, err := os.Open(file)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		cmd := s.Kube("exec", "-i", target, "--", "psql", "-U", "postgres", "-d", db, "--set=ON_ERROR_STOP=1", "--file=-")
-		cmd.Stdin = f
-		if err = command.Run(cmd); err != nil {
+}
+
+func restore(s *cluster.Target, target, db, input, post string) error {
+	f, err := os.Open(input)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	var header [5]byte
+	if _, err = io.ReadFull(f, header[:]); err != nil || string(header[:]) != "PGDMP" {
+		return errors.New("expected a PostgreSQL custom-format snapshot")
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if s.Owner != "" {
+		if err = s.Verify(); err != nil {
 			return err
 		}
 	}
-	if op == "restore" {
-		if err := command.Run(s.Kube("exec", target, "--", "psql", "-U", "postgres", "-d", db, "-c", "ANALYZE")); err != nil {
+	cmd := s.Kube(
+		"exec",
+		"-i",
+		target,
+		"--",
+		"pg_restore",
+		"-U",
+		"postgres",
+		"-d",
+		db,
+		"--clean",
+		"--if-exists",
+		"--no-owner",
+		"--no-privileges",
+		"--single-transaction",
+	)
+	cmd.Stdin = f
+	if err = command.Run(cmd); err != nil {
+		return err
+	}
+	if s.Owner == "" && post != "" {
+		if err := seed(s, target, db, post); err != nil {
 			return err
 		}
-		return s.Reclaim()
 	}
-	return nil
+	if err := command.Run(
+		s.Kube("exec", target, "--", "psql", "-U", "postgres", "-d", db, "-c", "ANALYZE"),
+	); err != nil {
+		return err
+	}
+	return s.Reclaim()
+}
+
+func snapshot(s *cluster.Target, target, db, file string) error {
+	if file == "" {
+		return errors.New("provide --output for your database snapshot")
+	}
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	cmd := s.Kube("exec", target, "--", "pg_dump", "-Fc", "-U", "postgres", "-d", db)
+	cmd.Stdout = f
+	if err = errors.Join(command.Run(cmd), f.Close()); err != nil {
+		err = errors.Join(err, os.Remove(file))
+	}
+	return err
+}
+
+func seed(s *cluster.Target, target, db, file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	cmd := s.Kube("exec", "-i", target, "--", "psql", "-U", "postgres", "-d", db, "--set=ON_ERROR_STOP=1", "--file=-")
+	cmd.Stdin = f
+	return command.Run(cmd)
 }
