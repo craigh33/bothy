@@ -107,11 +107,11 @@ func (c databaseCommand) snapshotDir(w *workspace.Workspace, op, db string) (str
 		if op != dbRestore || c.name == "" {
 			return "", errors.New("--from requires restore with --name")
 		}
-		states, err := workspace.List(w.Home)
+		list, err := workspace.List(w.Home)
 		if err != nil {
 			return "", err
 		}
-		source, err := workspace.Select(states, c.from)
+		source, err := list.Select(c.from)
 		if err != nil {
 			return "", err
 		}
