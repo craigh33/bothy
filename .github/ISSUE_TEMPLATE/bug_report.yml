@@ -1,0 +1,54 @@
+name: Bug report
+description: Report incorrect behaviour, crashes or regressions in Bothy
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Use a minimal example with public images and dummy values.
+        Remove credentials, tokens and private paths from any configuration or logs you share.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What went wrong in one or two sentences?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Include the Bothy commands and any flags you used. Redact secrets from any `bothy.yaml` snippets.
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include `bothy version`, your OS and runtime (Kind with Docker or Apple Container). Include `helm version --short` for chart issues.
+      render: markdown
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or errors
+      description: Paste only the relevant lines. Redact secrets, credentials, tokens and private paths.
+      render: markdown
+    validations:
+      required: false
