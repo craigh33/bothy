@@ -154,8 +154,9 @@ func configureAddons(projects map[string]service, addons, connect []string) erro
 		}
 	}
 	seen := map[string]bool{}
+	services := config.Services()
 	for _, addon := range slices.Concat(addons, connect) {
-		if _, ok := config.Services[addon]; !ok {
+		if _, ok := services[addon]; !ok {
 			return fmt.Errorf("unknown service add-on %q, run bothy addons", addon)
 		}
 		if _, ok := projects[addon]; ok || seen[addon] {

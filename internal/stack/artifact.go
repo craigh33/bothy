@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -20,7 +21,7 @@ func (r *renderer) artifact(name string, p *config.Project) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := object{"image": name, "context": rel}
+	a := object{imageField: name, "context": rel}
 	args := []string{r.Binary, "_hook", name}
 	var deps object
 	switch {
@@ -33,7 +34,7 @@ func (r *renderer) artifact(name string, p *config.Project) (object, error) {
 		if err != nil {
 			return nil, err
 		}
-		deps = object{"paths": []string{"**/*", df}, "ignore": []string{".git", ".git/**"}}
+		deps = object{pathsField: []string{"**/*", df}, "ignore": []string{".git", ".git/**"}}
 	case p.Ko != nil:
 		a["ko"] = p.Ko
 		return a, nil
@@ -41,32 +42,20 @@ func (r *renderer) artifact(name string, p *config.Project) (object, error) {
 		a["custom"] = p.Custom
 		return a, nil
 	default:
-		file := p.Dockerfile
-		if file == "" {
-			file = "Dockerfile"
-		}
+		file := cmp.Or(p.Dockerfile, "Dockerfile")
 		if info, err := os.Stat(config.ResolvePath(dir, file)); err != nil || info.IsDir() {
 			return nil, fmt.Errorf("%s: missing %s in %s", name, file, dir)
 		}
 		docker := object{"dockerfile": file, "buildArgs": p.BuildArgs}
 		args = append(args, "apple", file)
-		for _, k := range slices.Sorted(maps.Keys(p.BuildArgs)) {
-			args = append(args, "--build-arg", k+"="+p.BuildArgs[k])
+		args, err = appendBuildArgs(args, name, dir, p)
+		if err != nil {
+			return nil, err
 		}
-		for _, v := range p.BuildSecrets {
-			if v["id"] == "" || (v["src"] == "") == (v["env"] == "") {
-				return nil, fmt.Errorf("%s: each build secret needs id and either env or src", name)
-			}
-			from := "env=" + v["env"]
-			if v["src"] != "" {
-				from = "src=" + config.ResolvePath(dir, v["src"])
-			}
-			args = append(args, "--secret", "id="+v["id"]+","+from)
+		if len(p.BuildSecrets) > 0 {
+			docker["secrets"] = p.BuildSecrets
 		}
 		if !r.Native {
-			if len(p.BuildSecrets) > 0 {
-				docker["secrets"] = p.BuildSecrets
-			}
 			a["docker"] = docker
 			return a, nil
 		}
@@ -77,4 +66,22 @@ func (r *renderer) artifact(name string, p *config.Project) (object, error) {
 	}
 	a["custom"] = object{"buildCommand": strings.Join(args, " "), "dependencies": deps}
 	return a, nil
+}
+
+func appendBuildArgs(args []string, name, dir string, p *config.Project) ([]string, error) {
+	for _, k := range slices.Sorted(maps.Keys(p.BuildArgs)) {
+		args = append(args, "--build-arg", k+"="+p.BuildArgs[k])
+	}
+	for _, v := range p.BuildSecrets {
+		if v["id"] == "" || (v["src"] == "") == (v["env"] == "") {
+			return nil, fmt.Errorf("%s: each build secret needs id and either env or src", name)
+		}
+		from := "env=" + v["env"]
+		if v["src"] != "" {
+			from = "src=" + config.ResolvePath(dir, v["src"])
+		}
+		args = append(args, "--secret", "id="+v["id"]+","+from)
+	}
+
+	return args, nil
 }

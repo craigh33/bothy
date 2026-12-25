@@ -61,17 +61,23 @@ secrets: {one: secret.env}
 				*c.Projects["other"].Deploy != tc.other {
 				t.Fatal(c.Projects)
 			}
-			if api.Context != filepath.Join(dir, "../src") || api.HTTPPort != 9090 ||
-				c.Projects["worker"].Context != filepath.Join(dir, "../worker") ||
-				api.Ports[0].Local != 9090 ||
-				api.Image == "" {
-				t.Fatal(api)
-			}
-			if c.Secrets["one"] != filepath.Join(dir, "secret.env") || !reflect.DeepEqual(c.Databases, []string{"orders"}) ||
-				c.Addons["mail"].Ports[0].Port != 8025 {
-				t.Fatal(c)
-			}
+			checkResolvedProject(t, dir, c)
 		})
+	}
+}
+
+func checkResolvedProject(t *testing.T, dir string, c Config) {
+	t.Helper()
+	api := c.Projects["api"]
+	if api.Context != filepath.Join(dir, "../src") || api.HTTPPort != 9090 ||
+		c.Projects["worker"].Context != filepath.Join(dir, "../worker") ||
+		api.Ports[0].Local != 9090 ||
+		api.Image == "" {
+		t.Fatal(api)
+	}
+	if c.Secrets["one"] != filepath.Join(dir, "secret.env") || !reflect.DeepEqual(c.Databases, []string{"orders"}) ||
+		c.Addons["mail"].Ports[0].Port != 8025 {
+		t.Fatal(c)
 	}
 }
 
@@ -184,8 +190,8 @@ func TestProjectDocumentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, schema := range []reflect.Type{reflect.TypeOf(Project{}), reflect.TypeOf(Helm{}), reflect.TypeOf(Config{})} {
-		for i := 0; i < schema.NumField(); i++ {
+	for _, schema := range []reflect.Type{reflect.TypeFor[Project](), reflect.TypeFor[Helm](), reflect.TypeFor[Config]()} {
+		for i := range schema.NumField() {
 			field := schema.Field(i)
 			key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 			if key == "-" {

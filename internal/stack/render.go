@@ -23,6 +23,8 @@ import (
 // render replaces the plan used by the stack.
 type renderer struct {
 	*cluster.Target
+
+	services map[string]config.Service
 	plan     Plan
 	live     bool
 	allocate func(string, int, int) (int, error)
@@ -39,6 +41,7 @@ type renderer struct {
 func (s *Stack) Configure(c config.Config, live bool, allocate func(string, int, int) (int, error)) error {
 	r := renderer{
 		Target:   &s.Target,
+		services: config.Services(),
 		live:     live,
 		allocate: allocate,
 		used:     map[int]bool{},
@@ -57,29 +60,7 @@ func (s *Stack) Configure(c config.Config, live bool, allocate func(string, int,
 			Preload:   []images.Preload{},
 		},
 	}
-	for name := range c.Addons {
-		if slices.Contains(config.Builtins, name) {
-			r.enabled[name] = true
-		} else {
-			r.plan.Extensions = append(r.plan.Extensions, name)
-		}
-	}
-	slices.Sort(r.plan.Extensions)
-	if len(c.Flags) > 0 {
-		r.enabled["unleash"] = true
-	}
-	if len(c.Secrets) > 0 {
-		r.enabled["secrets"] = true
-	}
-	if r.enabled["secrets"] {
-		r.enabled["sealed-secrets"] = true
-	}
-	if len(c.Databases) > 0 {
-		r.enabled["databases"] = true
-	}
-	if r.enabled["databases"] || r.enabled["unleash"] {
-		r.enabled["postgres"] = true
-	}
+	r.enableAddons(c)
 	data, err := os.ReadFile(filepath.Join(s.Root, "deployments/skaffold.yaml"))
 	if err != nil {
 		return err
@@ -106,7 +87,11 @@ func (s *Stack) Configure(c config.Config, live bool, allocate func(string, int,
 }
 
 func (r *renderer) overlay(name string) object {
-	k := object{"apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization", "namespace": r.Namespace}
+	k := object{
+		apiVersionField: "kustomize.config.k8s.io/v1beta1",
+		kindField:       "Kustomization",
+		namespaceField:  r.Namespace,
+	}
 	if r.Owner != "" {
 		pairs := object{"bothy.dev/workspace": r.Owner}
 		if name != "" {
@@ -118,7 +103,7 @@ func (r *renderer) overlay(name string) object {
 }
 
 func (r *renderer) forward(name string, p *config.Port) error {
-	if p.Port < 1 || p.Port > 65535 || p.Local < 1 || p.Local > 65535 || p.Protocol != "" && p.Protocol != "TCP" {
+	if p.Port < 1 || p.Port > 65535 || p.Local < 1 || p.Local > 65535 || p.Protocol != "" && p.Protocol != config.TCP {
 		return fmt.Errorf("%s: forwarding requires a valid TCP port and localPort", name)
 	}
 	if r.allocate != nil {
@@ -137,7 +122,7 @@ func (r *renderer) forward(name string, p *config.Port) error {
 		object{
 			"resourceType": "service",
 			"resourceName": name,
-			"namespace":    r.Namespace,
+			namespaceField: r.Namespace,
 			"port":         p.Port,
 			"localPort":    p.Local,
 		},
@@ -145,7 +130,7 @@ func (r *renderer) forward(name string, p *config.Port) error {
 	return nil
 }
 
-func hook(args ...string) []object { return []object{{"host": object{"command": args}}} }
+func hook(args ...string) []object { return []object{{"host": object{commandField: args}}} }
 
 func (r *renderer) write() error {
 	k := r.overlay("")
@@ -157,7 +142,7 @@ func (r *renderer) write() error {
 	if err != nil {
 		return err
 	}
-	manifests := object{"kustomize": object{"paths": []string{path}}}
+	manifests := object{"kustomize": object{pathsField: []string{path}}}
 	if len(r.artifacts) > 0 {
 		build, ok := r.app["build"].(object)
 		if !ok {
@@ -169,14 +154,17 @@ func (r *renderer) write() error {
 			build["insecureRegistries"] = []string{r.Registry}
 		}
 		if r.live && r.Backend == "apple" && r.loadManifests {
-			manifests["hooks"] = object{"after": hook(r.Binary, "_hook", "load")}
+			manifests["hooks"] = object{afterHook: hook(r.Binary, "_hook", "load")}
 		}
 	} else {
 		delete(r.app, "build")
 	}
 	kubectl := object{"defaultNamespace": r.Namespace}
-	if _, err = os.Stat(ministack.StatePath(r.Target)); len(r.plan.Functions) > 0 || err == nil && r.enabled["ministack"] {
-		kubectl["hooks"] = object{"after": hook(r.Binary, "_hook", "lambdas")}
+	if _, err = os.Stat(
+		ministack.StatePath(r.Target),
+	); len(r.plan.Functions) > 0 ||
+		err == nil && r.enabled[config.Ministack] {
+		kubectl["hooks"] = object{afterHook: hook(r.Binary, "_hook", "lambdas")}
 	}
 	deploy := object{"kubeContext": r.Context}
 	if len(r.apps) > 0 {
@@ -195,4 +183,31 @@ func (r *renderer) write() error {
 		return err
 	}
 	return store.Save(filepath.Join(r.Out, "selection.json"), r.plan)
+}
+
+func (r *renderer) enableAddons(c config.Config) {
+	builtins := config.Builtins()
+	for name := range c.Addons {
+		if slices.Contains(builtins, name) {
+			r.enabled[name] = true
+		} else {
+			r.plan.Extensions = append(r.plan.Extensions, name)
+		}
+	}
+	slices.Sort(r.plan.Extensions)
+	if len(c.Flags) > 0 {
+		r.enabled[config.Unleash] = true
+	}
+	if len(c.Secrets) > 0 {
+		r.enabled["secrets"] = true
+	}
+	if r.enabled["secrets"] {
+		r.enabled["sealed-secrets"] = true
+	}
+	if len(c.Databases) > 0 {
+		r.enabled["databases"] = true
+	}
+	if r.enabled["databases"] || r.enabled[config.Unleash] {
+		r.enabled[config.Postgres] = true
+	}
 }
