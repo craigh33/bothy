@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/craigh33/bothy/deployments"
-
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/manifest"
 	"github.com/craigh33/bothy/internal/ministack"
 	"github.com/craigh33/bothy/internal/postgres"
 	"github.com/craigh33/bothy/internal/unleash"
@@ -300,29 +300,28 @@ func (s *Stack) deployAddon(name string) error {
 			return err
 		}
 	case config.Valkey, config.Ministack:
-		if err := s.Commands.Run(
-			s.Kube("apply", "-f", filepath.Join(s.Root, deployments.LocalOverlay, name, "resources/pvc.yaml")),
-		); err != nil {
+		pvc, err := manifest.Claim(s.Root, name, s.Backend == cluster.Existing)
+		if err != nil {
+			return err
+		}
+		data, err := json.Marshal(pvc)
+		if err != nil {
+			return err
+		}
+		cmd := s.Kube("apply", "-f", "-")
+		cmd.Stdin = bytes.NewReader(data)
+		if err = s.Commands.Run(cmd); err != nil {
 			return err
 		}
 	}
 	if err := s.Commands.Run(s.Kube("apply", "-k", filepath.Join(s.Out, "addons", overlay))); err != nil {
 		return err
 	}
-	timeout := "--timeout=300s"
 	if name == config.LGTM {
-		timeout = "--timeout=900s"
+		return s.waitForObservability()
 	}
-	if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/"+name, timeout)); err != nil {
+	if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/"+name, "--timeout=300s")); err != nil {
 		return err
-	}
-	if name == config.LGTM {
-		if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/alloy", "--timeout=180s")); err != nil {
-			return err
-		}
-		if slices.Contains(s.Plan.Addons, config.Ministack) {
-			return s.Commands.Run(s.Kube("rollout", "status", "daemonset/vector", "--timeout=180s"))
-		}
 	}
 	if name == config.Unleash && len(s.Plan.Flags) > 0 {
 		endpoint, stop, err := s.Tunnel(name, "4242")
@@ -331,6 +330,19 @@ func (s *Stack) deployAddon(name string) error {
 		}
 		defer stop()
 		return unleash.Seed(endpoint, s.Plan.Flags)
+	}
+	return nil
+}
+
+func (s *Stack) waitForObservability() error {
+	if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/"+config.LGTM, "--timeout=900s")); err != nil {
+		return err
+	}
+	if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/alloy", "--timeout=180s")); err != nil {
+		return err
+	}
+	if slices.Contains(s.Plan.Addons, config.Ministack) {
+		return s.Commands.Run(s.Kube("rollout", "status", "daemonset/vector", "--timeout=180s"))
 	}
 	return nil
 }

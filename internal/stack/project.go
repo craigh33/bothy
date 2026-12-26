@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/images"
@@ -99,14 +100,22 @@ func (r *renderer) projectPorts(name string, ports []config.Port, job bool) erro
 }
 
 func (r *renderer) addBuild(name string, p *config.Project) error {
+	if r.Backend == cluster.Existing {
+		if _, err := existingBuildFlags(r.Target); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
 	r.plan.Build = append(r.plan.Build, name)
 	a, err := r.artifact(name, p)
 	if err != nil {
 		return err
 	}
-	if p.Helm != nil && r.live && r.Native {
-		a["hooks"] = object{afterHook: []object{{commandField: []string{r.Binary, "_hook", "load-helm", name}}}}
-	} else {
+	switch {
+	case r.live && r.Backend == cluster.Existing && r.ImageMode == cluster.ImageMinikube:
+		a["hooks"] = object{afterHook: []object{{commandField: []string{r.Binary, hookCommand, "load-minikube", name}}}}
+	case p.Helm != nil && r.live && r.Native:
+		a["hooks"] = object{afterHook: []object{{commandField: []string{r.Binary, hookCommand, "load-helm", name}}}}
+	default:
 		r.loadManifests = true
 	}
 	r.artifacts = append(r.artifacts, a)
@@ -169,7 +178,7 @@ func (r *renderer) resource(name, stage string, p *config.Project, job, persiste
 
 		return filepath.Rel(stage, source)
 	}
-	docs, err := workload(name, p, job, persistent)
+	docs, err := r.workload(name, p, job, persistent)
 	if err != nil {
 		return "", err
 	}
@@ -182,8 +191,20 @@ func (r *renderer) jobStage(name, group, stage string) error {
 	if err != nil {
 		return err
 	}
+	remove := r.Kube("delete", "job", name, "--ignore-not-found")
+	if r.Owner != "" {
+		remove = r.Kube(
+			"delete",
+			"job",
+			"--ignore-not-found",
+			"-l",
+			"bothy.dev/workspace="+r.Owner,
+			"--field-selector",
+			"metadata.name="+name,
+		)
+	}
 	hooks := object{
-		"before":  hook(r.Kube("delete", "job", name, "--ignore-not-found").Args...),
+		"before":  hook(remove.Args...),
 		afterHook: hook(r.Kube("wait", "--for=condition=complete", "job/"+name, "--timeout=300s").Args...),
 	}
 	r.modules = append(
@@ -215,6 +236,12 @@ func (r *renderer) projectImage(name, stage string, p *config.Project, built boo
 		return nil, err
 	}
 	if p.Platform != "" {
+		if r.Backend == cluster.Existing {
+			return nil, fmt.Errorf(
+				"%s: omit platform on an existing cluster so Kubernetes can select the published image",
+				name,
+			)
+		}
 		r.plan.Preload = append(r.plan.Preload, images.Preload{Platform: p.Platform, Dir: stage, Image: image})
 	}
 	return image, nil

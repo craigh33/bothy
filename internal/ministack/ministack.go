@@ -24,7 +24,11 @@ type object = map[string]any
 
 // StatePath returns the last deployed function inventory for this namespace.
 func StatePath(s *cluster.Target) string {
-	return filepath.Join(s.Dir, s.Backend+"-"+s.Cluster+"-"+s.Namespace+"-functions.json")
+	key := s.Cluster
+	if s.Backend == cluster.Existing {
+		key = s.ClusterID
+	}
+	return filepath.Join(s.Dir, s.Backend+"-"+key+"-"+s.Namespace+"-functions.json")
 }
 
 const region = "eu-west-1"

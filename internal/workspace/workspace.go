@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/stack"
 	"github.com/craigh33/bothy/internal/store"
@@ -26,7 +27,9 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
-	CleanupPending bool `json:"cleanupPending,omitempty"`
+	CleanupPending bool   `json:"cleanupPending,omitempty"`
+	Kubeconfig     string `json:"kubeconfig,omitempty"`
+	ClusterID      string `json:"clusterID,omitempty"`
 
 	Releases    map[string]helm.Release `json:"releases,omitempty"`
 	Environment string                  `json:"environment,omitempty"`
@@ -57,6 +60,7 @@ type Workspace struct {
 	stack.Stack
 
 	Home, File, DataDir, StatePath string
+	Provider                       string
 	State                          State
 	ports                          map[string]Binding
 	reserved                       map[int]bool
@@ -110,6 +114,19 @@ func readState(path, owner string) (State, error) {
 	}
 	if state == nil || (state.active() || state.Namespace != "") && state.Namespace != "bothy-"+owner {
 		return State{}, fmt.Errorf("invalid workspace identity in %s, restore it from backup", path)
+	}
+	for _, p := range cluster.Providers() {
+		if p.Name != state.Runtime || p.Managed {
+			continue
+		}
+		if state.Cluster == "" || state.ClusterID == "" || state.Kubeconfig == "" {
+			return State{}, fmt.Errorf("missing saved Kubernetes target in %s", path)
+		}
+		for _, f := range filepath.SplitList(state.Kubeconfig) {
+			if !filepath.IsAbs(f) {
+				return State{}, fmt.Errorf("invalid kubeconfig path in %s", path)
+			}
+		}
 	}
 	return *state, nil
 }

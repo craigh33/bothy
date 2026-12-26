@@ -6,7 +6,7 @@ Start in **your application repository**. Most projects need just one new file, 
 
 ## Install
 
-On macOS or Linux, install Bothy with Homebrew and start Docker. Homebrew also installs Kind, kubectl, Kustomize and Skaffold. For [Helm projects](manifests.md#helm), install Helm separately.
+On macOS or Linux, install Bothy with Homebrew. Homebrew also installs Kind, kubectl, Kustomize and Skaffold. For [Helm projects](manifests.md#helm), install Helm separately.
 
 ```sh
 brew tap craigh33/bothy https://github.com/craigh33/bothy
@@ -14,13 +14,15 @@ brew install craigh33/bothy/bothy
 bothy version
 ```
 
+Start Docker for the default Kind setup. Already running Docker Desktop Kubernetes, OrbStack, Minikube or another development cluster? [Choose an existing cluster](providers.md) with the same `bothy.yaml`.
+
 ### Apple Container
 
 On Apple silicon with macOS 26+ and Apple Container 1.7.1+, run `container system start`. Bothy detects the running system. Select it explicitly with `bothy up --runtime apple`, or use `--runtime kind` for Docker.
 
 ### Install with Go
 
-Install Go 1.24+, kubectl, Kustomize and Skaffold 2.25. For Docker, install Kind too. Build from the repository root to install the CLI as `bothy`.
+Install Go 1.24+, kubectl, Kustomize and Skaffold 2.25. For the default Docker setup, install Kind too. Build from the repository root to install the CLI as `bothy`.
 
 ```sh
 git clone https://github.com/craigh33/bothy.git

@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
+
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
@@ -51,6 +53,12 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 	var s snapshot
 	if s.err = readWorkspace(&w); s.err != nil {
 		return s
+	}
+	if w.Backend == cluster.Existing {
+		w.Commands = command.Executor{}
+		if s.err = w.CheckContext(ctx); s.err != nil {
+			return s
+		}
 	}
 	s.state = w.State
 	s.updated = time.Now()
@@ -93,15 +101,16 @@ func readWorkspace(w *workspace.Workspace) error {
 		return err
 	}
 	w.State = state
-	if w.State.Namespace != "bothy-"+w.Owner || !config.Name.MatchString(w.State.Cluster) ||
-		(w.State.Runtime != "apple" && w.State.Runtime != "kind") {
+	if state.Namespace != "bothy-"+w.Owner || state.Runtime == "" || state.Cluster == "" {
 		return errors.New("invalid saved workspace")
 	}
-	w.Namespace, w.Cluster, w.Backend = w.State.Namespace, w.State.Cluster, w.State.Runtime
-	w.Dir = filepath.Join(w.Home, "clusters")
-	w.Context = w.Cluster
-	if w.Backend == "kind" {
-		w.Context = "kind-" + w.Cluster
+	w.Namespace = state.Namespace
+	if err := w.SelectRuntime(cluster.Options{}); err != nil {
+		return err
+	}
+	if w.Backend == cluster.Existing && state.Kubeconfig == "" ||
+		w.Backend != cluster.Existing && !config.Name.MatchString(state.Cluster) {
+		return errors.New("invalid saved workspace")
 	}
 	return nil
 }

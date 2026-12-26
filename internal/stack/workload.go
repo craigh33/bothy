@@ -6,10 +6,11 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 )
 
-func workload(name string, p *config.Project, job, persistent bool) ([]object, error) {
+func (r *renderer) workload(name string, p *config.Project, job, persistent bool) ([]object, error) {
 	labels := object{appLabel: name}
 	container := object{nameField: name, imageField: name, "imagePullPolicy": "IfNotPresent"}
 	maps.Copy(container, p.Container)
@@ -80,17 +81,20 @@ func workload(name string, p *config.Project, job, persistent bool) ([]object, e
 	}
 	if persistent {
 		spec["strategy"] = object{"type": "Recreate"}
+		storage := object{
+			"accessModes": []string{"ReadWriteOnce"},
+			"resources":   object{"requests": object{"storage": "5Gi"}},
+		}
+		if r.Backend != cluster.Existing {
+			storage["storageClassName"] = "standard"
+		}
 		docs = append(
 			docs,
 			object{
 				apiVersionField: "v1",
 				kindField:       "PersistentVolumeClaim",
 				metadataField:   object{nameField: name + "-data"},
-				specField: object{
-					"accessModes":      []string{"ReadWriteOnce"},
-					"storageClassName": "standard",
-					"resources":        object{"requests": object{"storage": "5Gi"}},
-				},
+				specField:       storage,
 			},
 		)
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/store"
@@ -28,7 +29,7 @@ const (
 func (w *Workspace) Launch(action string, c config.Config) error {
 	live := action == "dev" || action == "up"
 	if live && w.State.needsCleanup() &&
-		(w.Backend != w.State.Runtime || w.Cluster != w.State.Cluster) {
+		(w.Provider != w.State.Runtime || w.Cluster != w.State.Cluster || w.Kubeconfig != w.State.Kubeconfig) {
 		return errors.New("run bothy down before changing cluster or runtime")
 	}
 	fmt.Fprintln(os.Stderr, "Bothy ·", State{Name: c.Name, Environment: w.State.Environment})
@@ -47,6 +48,11 @@ func (w *Workspace) Launch(action string, c config.Config) error {
 	}
 	w.ports = map[string]Binding{}
 	w.reserved = map[int]bool{}
+	if live && w.Backend == cluster.Existing {
+		if err = w.PinContext(); err != nil {
+			return err
+		}
+	}
 	if live {
 		return w.launchLive(action, c)
 	}
@@ -116,6 +122,16 @@ func (w *Workspace) configurePorts(c config.Config, live bool) error {
 	if err := w.Configure(c, live, w.allocate); err != nil {
 		return err
 	}
+	if w.Backend == cluster.Existing {
+		if slices.Contains(w.Plan.Addons, "inotify") || slices.Contains(w.Plan.Addons, "sealed-secrets") {
+			return errors.New("inotify and the sealed-secrets controller require a Bothy-managed cluster")
+		}
+		if slices.Contains(w.Plan.Addons, config.LGTM) && slices.Contains(w.Plan.Addons, config.Ministack) {
+			return errors.New(
+				"the MiniStack and LGTM combination installs a node log collector and requires a Bothy-managed cluster",
+			)
+		}
+	}
 	for key, b := range w.ports {
 		name, _, _ := strings.Cut(key, ":")
 		if r, ok := w.Plan.Releases[name]; ok {
@@ -136,12 +152,13 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	w.stop(w.State.Ports)
 	w.State = State{
 		CleanupPending: true,
+		ClusterID:      w.ClusterID,
 
 		Releases:    w.State.Releases,
 		Name:        c.Name,
 		Environment: w.State.Environment,
 		Path:        w.File,
-		Runtime:     w.Backend,
+		Runtime:     w.Provider,
 		Cluster:     w.Cluster,
 		Namespace:   w.Namespace,
 		Phase:       phaseStarting,
@@ -151,6 +168,9 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 		Addons:      w.State.pendingAddons(w.Plan.Addons),
 		Builds:      w.Plan.Build,
 		Projects:    slices.Sorted(maps.Keys(c.Projects)),
+	}
+	if w.Backend == cluster.Existing {
+		w.State.Kubeconfig = w.Kubeconfig
 	}
 	return store.Save(w.StatePath, w.State)
 }

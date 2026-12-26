@@ -39,7 +39,8 @@ bothy down -w shop@preview
 Here `preview` gets its own namespace, database and ports. The last command stops only that environment. For duplicate names, copy the ID from `bothy list` and use `-w ID`.
 
 - `-f path/to/team.yaml` selects a file. Combine it with `-e NAME` to choose an environment. Use `-w` on its own to select a saved workspace from anywhere.
-- `doctor`, `render`, `up` and `dev` accept `--runtime kind` for Docker or `--runtime apple` for Apple Container. Add `--cluster demo` for a [separate cluster](dev-config.md#cli-workspaces).
+- `bothy providers` lists [runtimes and build options](providers.md#runtime-support). Try `bothy up --runtime orbstack` or `bothy up --context team-dev --published -e iona`. Use the same target flags for `doctor` and `render` before launch.
+- `up` and `dev` remember the cluster for this workspace. Repeat [`--registry PREFIX`](providers.md#build-from-source) each time you want to push a build.
 
 If a workspace file is unreadable, `bothy list --json` still prints healthy workspaces and reports the affected path on stderr. Use `-w ID` and `api.shop.<id>.localhost` while short names are unavailable. Bothy can reuse forwards it verifies, but cannot reserve new ports until you fix the file permissions or restore the affected `state.json` from backup.
 

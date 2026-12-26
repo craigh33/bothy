@@ -18,6 +18,12 @@ import (
 )
 
 func (s *Target) contextOwner() (string, error) {
+	if s.Backend == Existing {
+		if err := s.CheckContext(context.Background()); err != nil {
+			return "", err
+		}
+		return s.Context, nil
+	}
 	data, err := s.Commands.Output(exec.CommandContext(context.Background(), "kubectl", "config", "view", "-o", "json"))
 	if err != nil {
 		return "", err
@@ -43,6 +49,9 @@ func (s *Target) contextOwner() (string, error) {
 
 // Delete removes the selected local cluster after checking its identity.
 func (s *Target) Delete() error {
+	if s.Backend != backendApple && s.Backend != backendKind {
+		return errors.New("refusing to delete an unmanaged cluster")
+	}
 	owner, err := s.contextOwner()
 	if err != nil {
 		return err
@@ -102,6 +111,12 @@ func (s *Target) Verify() error {
 
 // Setup creates or reuses the selected cluster and prepares its kubeconfig.
 func (s *Target) Setup() error {
+	if s.Backend == Existing {
+		return s.CheckContext(context.Background())
+	}
+	if s.Backend != backendApple && s.Backend != backendKind {
+		return errors.New("unsupported cluster runtime")
+	}
 	owner, err := s.contextOwner()
 	if err != nil {
 		return err
@@ -177,6 +192,9 @@ func (s *Target) setupApple(ctx context.Context) error {
 
 // Nodes lists the nodes of the selected cluster.
 func (s *Target) Nodes() ([]string, error) {
+	if s.Backend == Existing {
+		return nil, errors.New("bothy does not manage nodes on existing clusters")
+	}
 	var cmd *exec.Cmd
 	if s.Backend == backendApple {
 		cmd = s.Kube("get", "nodes", "-o", `jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}`)
@@ -208,6 +226,9 @@ func (s *Target) Node(node string, args ...string) *exec.Cmd {
 
 // ReclaimNode flushes deleted blocks and releases unused Apple Container storage.
 func (s *Target) ReclaimNode(node string) {
+	if s.Backend != backendApple {
+		return
+	}
 	ctx := context.Background()
 	for _, cmd := range []*exec.Cmd{
 		exec.CommandContext(ctx, "container", "exec", node, "sync", "-f", "/"),

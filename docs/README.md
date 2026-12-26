@@ -1,12 +1,13 @@
 # Bothy documentation
 
-Bothy runs your application and its dependencies in a local Kubernetes cluster. Put [`bothy.yaml`](projects.md#files-and-overrides) in your application repository. Teammates with [Bothy installed](getting-started.md#install) can then run `bothy up` from that checkout.
+Bothy runs your application and its dependencies on Kubernetes. Put [`bothy.yaml`](projects.md#files-and-overrides) in your application repository. Teammates with [Bothy installed](getting-started.md#install) can then run `bothy up` from that checkout.
 
 ## Start with what you have
 
 | I have… | Start here |
 | --- | --- |
 | A Dockerfile or published image | [Set up my project](getting-started.md#configure-your-own-project) |
+| Docker Desktop Kubernetes, OrbStack, Minikube or another cluster | [Choose a runtime and build images](providers.md) |
 | Several services or repositories | [Choose build contexts](getting-started.md#choose-the-build-context) and [switch between source and published images](getting-started.md#work-across-repositories) |
 | A Compose file | [Import supported services](dev-config.md#compose-import) |
 | A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |

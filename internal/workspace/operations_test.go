@@ -79,6 +79,12 @@ func (tc downCase) run(t *testing.T) {
 }
 
 func TestRestart(t *testing.T) {
+	owned := func(cmd *exec.Cmd) (string, error) {
+		if cmd.Args[1] == "config" {
+			return `{"contexts":[{"name":"kind-dev","context":{"cluster":"kind-dev"}}]}`, nil
+		}
+		return "demo", nil
+	}
 	failed := errors.New("rollout failed")
 	for _, tc := range []struct {
 		name, service, resource string
@@ -91,14 +97,14 @@ func TestRestart(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := Workspace{State: State{Releases: map[string]helm.Release{"api": {Deployment: "chart-api"}}}}
-			w.Context, w.Namespace = "kind-dev", "bothy-demo"
+			w.Context, w.Namespace, w.Owner = "kind-dev", "bothy-demo", "demo"
 			prefix := "kubectl --context kind-dev -n bothy-demo rollout "
 			want := []string{
 				prefix + "restart deployment/" + tc.resource,
 				prefix + "status deployment/" + tc.resource + " --timeout=300s",
 			}
 			count := 0
-			w.Commands = &mocks.MockRunner{RunFunc: func(cmd *exec.Cmd) error {
+			w.Commands = &mocks.MockRunner{OutputFunc: owned, RunFunc: func(cmd *exec.Cmd) error {
 				if strings.Join(cmd.Args, " ") != want[count] {
 					t.Fatalf("unexpected rollout %q", cmd.Args)
 				}
@@ -109,11 +115,11 @@ func TestRestart(t *testing.T) {
 				return nil
 			}}
 			err := w.Operate("restart", []string{tc.service})
-			if tc.failAt == 0 {
-				if err != nil || count != len(want) {
-					t.Fatalf("restart = %v after %d calls", err, count)
-				}
-			} else if !errors.Is(err, failed) || count != tc.failAt {
+			wantCalls, wantErr := len(want), error(nil)
+			if tc.failAt > 0 {
+				wantCalls, wantErr = tc.failAt, failed
+			}
+			if !errors.Is(err, wantErr) || count != wantCalls {
 				t.Fatalf("restart = %v after %d calls", err, count)
 			}
 		})

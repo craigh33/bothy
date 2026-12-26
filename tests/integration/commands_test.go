@@ -44,7 +44,7 @@ func fixtureCommand(tool, args string) int {
 	case args == "config view -o json":
 		fmt.Fprintf(os.Stdout, `{"contexts":[{"name":"demo","context":{"cluster":"%s"}}]}`, os.Getenv("FAKE_CLUSTER"))
 	case strings.Contains(args, "get namespace"):
-		fmt.Fprint(os.Stdout, "another")
+		fmt.Fprint(os.Stdout, os.Getenv("FAKE_OWNER"))
 	case strings.Contains(args, "get nodes"):
 		fmt.Fprintln(os.Stdout, "node-a")
 	case strings.Contains(args, "findmnt"):
@@ -86,6 +86,7 @@ func TestCommands(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("FAKE_CLUSTER", "demo")
+	t.Setenv("FAKE_OWNER", "another")
 	for _, tc := range []struct {
 		name         string
 		fail         bool
@@ -141,6 +142,7 @@ func exerciseCommand(t *testing.T, name, dir string) error {
 	var err error
 	switch name {
 	case "forwardExit":
+		t.Setenv("FAKE_OWNER", s.Owner)
 		w := workspace.Workspace{
 			Stack: s, DataDir: dir,
 			State: workspace.State{

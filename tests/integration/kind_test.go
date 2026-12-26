@@ -43,6 +43,7 @@ func TestKind(t *testing.T) {
 		client: &http.Client{Timeout: 3 * time.Second},
 	}
 	k.workspaces(t)
+	t.Run("existing", k.existing)
 	t.Run("profiles", k.profiles)
 	k.welcome(t)
 	t.Run("helm", k.helm)

@@ -12,14 +12,14 @@ import (
 
 // Operate performs an action against the previously deployed workspace.
 func (w *Workspace) Operate(action string, args []string) error {
-	switch action {
-	case "ports":
+	if action == "ports" {
 		PrintPorts(w.State.Ports)
 		return nil
-	case "down":
-		if err := w.Verify(); err != nil {
-			return err
-		}
+	}
+	if err := w.Verify(); err != nil {
+		return err
+	}
+	if action == "down" {
 		if err := helm.Reconcile(&w.Target, w.Plan.Releases, w.State.Releases); err != nil {
 			return err
 		}

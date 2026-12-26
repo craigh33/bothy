@@ -11,12 +11,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
 // Summary reports a workspace’s saved configuration and current readiness.
 type Summary struct {
 	ports       map[string]workspace.Binding
+	kubeconfig  string
+	clusterID   string
 	Offline     []string `json:"offlinePorts,omitempty"`
 	Selector    string   `json:"selector"`
 	Environment string   `json:"environment,omitempty"`
@@ -43,6 +47,8 @@ func Summaries(ctx context.Context, home string, states []workspace.State) []Sum
 			rows,
 			Summary{
 				ports:       s.Ports,
+				kubeconfig:  s.Kubeconfig,
+				clusterID:   s.ClusterID,
 				Selector:    s.String(),
 				Environment: s.Environment,
 				Missing:     os.IsNotExist(err),
@@ -85,7 +91,26 @@ func (row *Summary) check(ctx context.Context, home string) {
 	const timeout = 4 * time.Second
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	const unreachable = "unreachable"
 	kubeconfig := filepath.Join(home, "clusters", row.Runtime+"-"+row.Cluster+".kubeconfig")
+	if row.kubeconfig != "" {
+		target := cluster.Target{
+			Commands:   command.Executor{},
+			Context:    row.Cluster,
+			Kubeconfig: row.kubeconfig,
+			ClusterID:  row.clusterID,
+			Namespace:  "bothy-" + row.ID,
+			Owner:      row.ID,
+		}
+		if row.clusterID == "" || target.CheckContext(ctx) != nil {
+			row.Phase = unreachable
+			return
+		}
+		kubeconfig = row.kubeconfig
+	} else if row.Runtime != "kind" && row.Runtime != "apple" {
+		row.Phase = unreachable
+		return
+	}
 	kubeContext := row.Cluster
 	if row.Runtime == "kind" {
 		kubeContext = "kind-" + kubeContext
@@ -93,8 +118,6 @@ func (row *Summary) check(ctx context.Context, home string) {
 	cmd := exec.CommandContext(
 		ctx,
 		"kubectl",
-		"--kubeconfig",
-		kubeconfig,
 		"--context",
 		kubeContext,
 		"-n",
@@ -107,10 +130,11 @@ func (row *Summary) check(ctx context.Context, home string) {
 		"-o",
 		"json",
 	)
+	cmd.Env = append(os.Environ(), "KUBECONFIG="+kubeconfig)
 	var data resourceList
 	out, err := cmd.Output()
 	if err != nil || json.Unmarshal(out, &data) != nil {
-		row.Phase = "unreachable"
+		row.Phase = unreachable
 		return
 	}
 	ready, total := 0, len(data.Items)
@@ -120,17 +144,18 @@ func (row *Summary) check(ctx context.Context, home string) {
 		}
 	}
 	row.Ready, row.Total = &ready, &total
-	if row.Phase == running {
-		var ws workspace.Workspace
-		ws.Namespace, ws.Context = "bothy-"+row.ID, kubeContext
-		for key, b := range row.ports {
-			if !ws.Owns(key, b) {
-				row.Offline = append(row.Offline, key)
-			}
+	if row.Phase != running {
+		return
+	}
+	var ws workspace.Workspace
+	ws.Namespace, ws.Context = "bothy-"+row.ID, kubeContext
+	for key, b := range row.ports {
+		if !ws.Owns(key, b) {
+			row.Offline = append(row.Offline, key)
 		}
-		slices.Sort(row.Offline)
-		if ready < total || total == 0 || len(row.Offline) > 0 {
-			row.Phase = "degraded"
-		}
+	}
+	slices.Sort(row.Offline)
+	if ready < total || total == 0 || len(row.Offline) > 0 {
+		row.Phase = "degraded"
 	}
 }

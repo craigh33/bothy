@@ -59,6 +59,9 @@ func (c databaseCommand) run(w *workspace.Workspace, args []string) error {
 		}
 		return postgres.Run(&w.Target, c.service, op, db, "", c.input, false)
 	default:
+		if err := w.Verify(); err != nil {
+			return err
+		}
 		return postgres.Run(&w.Target, c.service, op, db, "", "", false)
 	}
 }

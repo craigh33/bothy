@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/craigh33/bothy/internal/cluster"
 )
 
 func (w *Workspace) check(diagnostics bool) error {
@@ -20,11 +22,18 @@ func (w *Workspace) check(diagnostics bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
-	if w.Backend == kindBackend {
-		if _, err := w.Commands.Output(exec.CommandContext(ctx, "docker", "info")); err != nil {
-			return errors.New("start Docker for Kind")
+	if w.Backend == cluster.Existing && diagnostics {
+		cmd := exec.CommandContext(ctx, "kubectl", "version", "--request-timeout=10s")
+		cmd.Args = append(cmd.Args, "--context", w.Context)
+		if _, err := w.Commands.Output(cmd); err != nil {
+			return fmt.Errorf("reach Kubernetes context %q: %w", w.Context, err)
 		}
-	} else if !appleAvailable(ctx) {
+	}
+	if w.Backend == kindBackend || w.Backend == cluster.Existing && len(w.Plan.Build) > 0 {
+		if _, err := w.Commands.Output(exec.CommandContext(ctx, "docker", "info")); err != nil {
+			return fmt.Errorf("start Docker for %s", w.Provider)
+		}
+	} else if w.Backend == "apple" && !appleAvailable(ctx) {
 		return errors.New("run container system start")
 	}
 	var stat syscall.Statfs_t
@@ -33,7 +42,7 @@ func (w *Workspace) check(diagnostics bool) error {
 	}
 	fmt.Fprintf(os.Stdout,
 		"Runtime: %s  Cluster: %s  Namespace: %s  Free: %.1f GiB\n",
-		w.Backend,
+		w.Provider,
 		w.Cluster,
 		w.Namespace,
 		float64(stat.Bavail)*float64(stat.Bsize)/(1<<30),
@@ -57,9 +66,18 @@ func (w *Workspace) check(diagnostics bool) error {
 
 func (w *Workspace) checkTools() error {
 	tools := []string{"kubectl", "kustomize", "skaffold"}
-	if w.Backend == kindBackend {
+	switch w.Backend {
+	case cluster.Existing:
+		if len(w.Plan.Build) == 0 {
+			break
+		}
+		tools = append(tools, "docker")
+		if w.ImageMode == cluster.ImageMinikube {
+			tools = append(tools, cluster.ImageMinikube)
+		}
+	case kindBackend:
 		tools = append(tools, "docker", kindBackend)
-	} else {
+	default:
 		tools = append(tools, "container")
 	}
 	if slices.Contains(w.Plan.Addons, "aws-services") {
