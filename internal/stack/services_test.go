@@ -110,7 +110,8 @@ addons:
 		if !job {
 			p = c.Projects[name]
 		}
-		docs, err := workload(name, p, job, false)
+		var r renderer
+		docs, err := r.workload(name, p, job, false)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -4,7 +4,7 @@ Use this reference for `bothy.yaml` in your application repository. For a first 
 
 ## Files and overrides
 
-Bothy looks in the current directory, then each parent, for `bothy.yaml`. Use `bothy up -f path/to/team.yaml` to choose another file. The directory containing that file is the base for relative paths, even when you run commands from a subdirectory.
+Bothy looks in the current directory, then each parent, for `bothy.yaml`. Use `bothy up -f path/to/team.yaml` to choose another file. The directory containing that file is the base for relative paths in the YAML, even when you run commands from a subdirectory. Choose the [Kubernetes runtime and context](providers.md) with CLI flags.
 
 | File | What goes there | Commit it? |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ projects:
 | `context` | path | Directory sent to the builder, relative to the config. Defaults to `.` for a source-only app. With `repo` or a local build of an image-backed project it defaults to `../<name>`. [Path examples](getting-started.md#choose-the-build-context). |
 | `repo` | URL | Optional HTTPS or `ssh://git@host/path` URL for `bothy discover NAME --clone`. Clone targets must be visible sibling directories. Existing directories are left alone. |
 | `ref` | string | Optional branch or tag for that clone. Requires `repo`. Defaults to the repository’s default branch. |
-| `platform` | string | Optional platform for a published image, such as `linux/amd64`. Omit for normal image selection. Foreign binaries need emulation on the node. |
+| `platform` | string | Optional platform for a published image on a Bothy-managed cluster, such as `linux/amd64`. Omit on existing clusters so Kubernetes selects the image. Foreign binaries need emulation on the node. |
 
 `bothy use local api` and `bothy use published api` remember a source per workspace. `bothy use default api` clears the choice. For a single run, `bothy dev api` builds the API and source-only projects, using published images for other projects that have them. `--published` requires an image for each selected application unless supplied by a chart.
 

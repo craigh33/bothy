@@ -383,6 +383,9 @@ func (idx index) platformDigest(platform, fallback string) string {
 
 // PreloadImage imports an image for the target platform and returns its digest.
 func PreloadImage(s *cluster.Target, item Preload) (string, error) {
+	if s.Backend == cluster.Existing {
+		return "", errors.New("node image preloading requires a Bothy-managed cluster")
+	}
 	ctx := context.Background()
 	repo, digest := item.Image["newName"], item.Image["digest"]
 	ref := repo + ":" + item.Image["newTag"]
@@ -426,6 +429,9 @@ func PreloadImage(s *cluster.Target, item Preload) (string, error) {
 
 // Load imports built images on each node and verifies their references.
 func Load(s *cluster.Target, refs map[string]string) error {
+	if s.Backend == cluster.Existing {
+		return errors.New("node image import requires a Bothy-managed cluster")
+	}
 	nodes, err := s.Nodes()
 	if err != nil {
 		return err

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -91,9 +92,13 @@ type Service struct {
 
 // Observe queries kubectl with a per-workspace kubeconfig and a request timeout.
 func Observe(ctx context.Context, w *workspace.Workspace, args ...string) ([]byte, error) {
-	config := filepath.Join(w.Dir, w.Backend+"-"+w.Cluster+".kubeconfig")
+	config := w.Kubeconfig
+	if config == "" {
+		config = filepath.Join(w.Dir, w.Backend+"-"+w.Cluster+".kubeconfig")
+	}
 	cmd := exec.CommandContext(ctx, "kubectl")
-	cmd.Args = append(cmd.Args, "--kubeconfig", config, "--context", w.Context, "-n", w.Namespace)
+	cmd.Env = append(os.Environ(), "KUBECONFIG="+config)
+	cmd.Args = append(cmd.Args, "--context", w.Context, "-n", w.Namespace)
 	cmd.Args = append(cmd.Args, "--request-timeout=5s")
 	cmd.Args = append(cmd.Args, args...)
 	data, err := cmd.Output()

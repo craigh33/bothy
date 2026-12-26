@@ -290,7 +290,12 @@ func TestWorkspaceCommands(t *testing.T) {
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			failed := errors.New("kubectl failed")
-			commands := &mocks.MockRunner{RunFunc: func(*exec.Cmd) error { return failed }}
+			commands := &mocks.MockRunner{OutputFunc: func(cmd *exec.Cmd) (string, error) {
+				if cmd.Args[1] == "config" {
+					return `{"contexts":[{"name":"kind-bothy-dev","context":{"cluster":"kind-bothy-dev"}}]}`, nil
+				}
+				return w.Owner, nil
+			}, RunFunc: func(*exec.Cmd) error { return failed }}
 			app := App{Commands: commands}
 			args := append(strings.Fields(tc.args), "-f", file)
 			if err := app.Run(args); !errors.Is(err, failed) {

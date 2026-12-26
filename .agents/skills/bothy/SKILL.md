@@ -1,6 +1,6 @@
 ---
 name: bothy
-description: Configure and troubleshoot local Kubernetes workspaces with the Bothy CLI. Use when a developer asks to create or change bothy.yaml, run Bothy with Dockerfiles, images, Helm or Kustomize, connect dependencies, or diagnose Bothy builds, ports or services.
+description: Configure and troubleshoot Bothy workspaces on managed or existing Kubernetes clusters. Use when a developer asks to create or change bothy.yaml, run Bothy with Dockerfiles, images, Helm or Kustomize, connect dependencies, or diagnose Bothy builds, ports or services.
 ---
 
 # Bothy
@@ -12,6 +12,8 @@ Work in the developer’s application checkout. Preserve the existing build, dep
 1. Check `bothy version` and `bothy COMMAND --help` for the installed flags. If the CLI is missing, use the [installation guide](https://github.com/craigh33/bothy/blob/main/docs/getting-started.md#install). You can still prepare a config and report that validation is pending.
 2. Look for the nearest `bothy.yaml` in the current directory or its parents, or use the file specified with `-f`. Check for a sibling `bothy.local.yaml` that overrides it. Mappings merge, lists replace. Keep private overrides out of Git and avoid printing secrets.
 3. For an existing workspace, match `bothy list --json` to the checkout and environment. Use `-w ID` when names collide. Use `-f FILE` with optional `-e NAME` for a config, or `-w` alone for a saved workspace. Stop and clarify an ambiguous target before changing it.
+4. Check [runtime support](https://github.com/craigh33/bothy/blob/main/docs/providers.md) with `bothy providers --json`. For an existing cluster, verify the intended development context and trusted kubeconfig. Leave kubectl’s current context unchanged. Use a unique `-e NAME` on shared clusters. Match the runtime flags on `doctor`, `render` and the first launch.
+5. For local images, check the selected Docker engine or Minikube profile. A generic `--context` requires published images or a registry for builds. Only push to an authorised registry and repeat `--registry PREFIX` each time. Use a new environment to try another cluster without stopping existing workloads.
 
 ## Configure a project
 

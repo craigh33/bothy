@@ -143,28 +143,18 @@ func (r *renderer) write() error {
 		return err
 	}
 	manifests := object{"kustomize": object{pathsField: []string{path}}}
-	if len(r.artifacts) > 0 {
-		build, ok := r.app["build"].(object)
-		if !ok {
-			return errors.New("missing Skaffold build settings")
-		}
-		build["artifacts"] = r.artifacts
-		if r.Native {
-			build["local"] = object{"push": true}
-			build["insecureRegistries"] = []string{r.Registry}
-		}
-		if r.live && r.Backend == "apple" && r.loadManifests {
-			manifests["hooks"] = object{afterHook: hook(r.Binary, "_hook", "load")}
-		}
-	} else {
-		delete(r.app, "build")
+	if err := r.configureBuild(); err != nil {
+		return err
+	}
+	if r.live && r.Backend == "apple" && r.loadManifests {
+		manifests["hooks"] = object{afterHook: hook(r.Binary, hookCommand, "load")}
 	}
 	kubectl := object{"defaultNamespace": r.Namespace}
 	if _, err = os.Stat(
 		ministack.StatePath(r.Target),
 	); len(r.plan.Functions) > 0 ||
 		err == nil && r.enabled[config.Ministack] {
-		kubectl["hooks"] = object{afterHook: hook(r.Binary, "_hook", "lambdas")}
+		kubectl["hooks"] = object{afterHook: hook(r.Binary, hookCommand, "lambdas")}
 	}
 	deploy := object{"kubeContext": r.Context}
 	if len(r.apps) > 0 {
@@ -183,6 +173,29 @@ func (r *renderer) write() error {
 		return err
 	}
 	return store.Save(filepath.Join(r.Out, "selection.json"), r.plan)
+}
+
+func (r *renderer) configureBuild() error {
+	if len(r.artifacts) == 0 {
+		delete(r.app, "build")
+		return nil
+	}
+	build, ok := r.app["build"].(object)
+	if !ok {
+		return errors.New("missing Skaffold build settings")
+	}
+	build["artifacts"] = r.artifacts
+	if r.Native {
+		build["local"] = object{"push": true}
+		build["insecureRegistries"] = []string{r.Registry}
+	} else if r.Backend == cluster.Existing {
+		local, ok := build["local"].(object)
+		if !ok {
+			return errors.New("missing Skaffold local build settings")
+		}
+		local["push"] = r.ImageMode == cluster.ImageRegistry
+	}
+	return nil
 }
 
 func (r *renderer) enableAddons(c config.Config) {

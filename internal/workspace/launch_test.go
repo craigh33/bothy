@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/deployments"
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/tests/mocks"
 )
@@ -39,7 +40,7 @@ func launchWorkspace(t *testing.T) (*Workspace, config.Config) {
 		t.Fatal(err)
 	}
 	// Bind sets tool environment variables for hooks in this process.
-	for key := range strings.FieldsSeq("KUBECONFIG EXPECTED_K8S_CONTEXT SELECTED_CLUSTER_NAME KIND_CLUSTER_NAME BOTHY_WORKSPACE BOTHY_CLUSTER BOTHY_IMAGE_BACKEND BOTHY_LOCAL_REGISTRY K8S_NAMESPACE BOTHY_ROOT DEV_SELECTION") {
+	for key := range strings.FieldsSeq("BOTHY_IMAGE_MODE BOTHY_CLUSTER_DIR KUBECONFIG EXPECTED_K8S_CONTEXT SELECTED_CLUSTER_NAME KIND_CLUSTER_NAME BOTHY_WORKSPACE BOTHY_CLUSTER BOTHY_IMAGE_BACKEND BOTHY_LOCAL_REGISTRY K8S_NAMESPACE BOTHY_ROOT DEV_SELECTION") {
 		t.Setenv(key, os.Getenv(key))
 	}
 	t.Setenv("PATH", home)
@@ -107,11 +108,11 @@ func (tc launchCase) run(t *testing.T) {
 	r := launchRunner{failed: errors.New("command failed")}
 	r.install(t, w)
 	var err error
-	launch := func(action, backend, cluster string) error {
+	launch := func(action, backend, clusterName string) error {
 		if _, err := w.Open("", "", false); err != nil {
 			t.Fatal(err)
 		}
-		if err := w.SelectRuntime(backend, cluster); err != nil {
+		if err := w.SelectRuntime(cluster.Options{Runtime: backend, Cluster: clusterName}); err != nil {
 			t.Fatal(err)
 		}
 		return w.Launch(action, c)
@@ -161,7 +162,7 @@ func (r *launchRunner) cleanup(t *testing.T, w *Workspace) {
 		if w.State.Cluster != "bothy-local" || w.State.Runtime != "kind" || !w.State.needsCleanup() {
 			t.Fatalf("lost target %v", w.State)
 		}
-		if err = w.SelectRuntime("", ""); err != nil {
+		if err = w.SelectRuntime(cluster.Options{}); err != nil {
 			t.Fatal(err)
 		}
 		if err = w.Bind(); err != nil {

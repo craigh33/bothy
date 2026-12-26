@@ -3,8 +3,11 @@ package manifest
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/craigh33/bothy/deployments"
 )
 
 func TestResolve(t *testing.T) {
@@ -50,5 +53,49 @@ func TestResolveInvalid(t *testing.T) {
 				t.Fatalf("changed source: %s, %v", got, err)
 			}
 		})
+	}
+}
+
+func TestClaim(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, deployments.LocalOverlay, "db", "resources/pvc.yaml")
+	spec := object{"storageClassName": "standard", "resources": object{"requests": object{"storage": "1Gi"}}}
+	want := object{"metadata": object{"name": "db-data"}, "spec": spec}
+	if err := Write(path, want); err != nil {
+		t.Fatal(err)
+	}
+	existing, err := Claim(root, "db", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, err := Claim(root, "db", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(managed, want) {
+		t.Fatalf("managed storage claim changed: %v", managed)
+	}
+	delete(spec, "storageClassName")
+	if !reflect.DeepEqual(existing, want) {
+		t.Fatalf("expected only storageClassName omitted: %v", existing)
+	}
+}
+
+func TestClaimInvalid(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Claim(root, "db", true); err == nil {
+		t.Fatal("accepted missing claim")
+	}
+	path := filepath.Join(root, deployments.LocalOverlay, "db", "resources/pvc.yaml")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []string{"{", "kind: PersistentVolumeClaim", "spec: invalid"} {
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Claim(root, "db", true); err == nil {
+			t.Errorf("accepted invalid claim %q", input)
+		}
 	}
 }

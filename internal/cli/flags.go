@@ -17,7 +17,8 @@ type invocation struct {
 	flags                                     *pflag.FlagSet
 	opt                                       config.Options
 	addons, connect                           []string
-	image, composeFile, backend, cluster      string
+	image, composeFile                        string
+	target                                    cluster.Options
 	db                                        databaseCommand
 	port, tail                                int
 	previous, follow, warnings, pods, metrics bool
@@ -32,12 +33,12 @@ func (cmd *invocation) parse(action string, args []string) error {
 		fmt.Fprintln(os.Stdout, "Usage: bothy "+action+" [options]")
 		cmd.flags.PrintDefaults()
 	}
-	if !slices.Contains([]string{actionInit, actionList, actionProxy, actionAddons}, action) {
+	if !slices.Contains([]string{actionInit, actionList, actionProxy, actionAddons, actionProviders}, action) {
 		cmd.flags.StringVarP(&cmd.opt.File, "file", "f", "", "path to bothy.yaml")
 		cmd.flags.StringVarP(&cmd.selector, "workspace", "w", "", "project[@environment] or ID from bothy list")
 		cmd.flags.StringVarP(&cmd.environment, "environment", "e", "", "isolated environment for this config")
 	}
-	if slices.Contains([]string{actionList, actionPorts, actionAddons, actionStatus}, action) {
+	if slices.Contains([]string{actionList, actionPorts, actionAddons, actionProviders, actionStatus}, action) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
 	}
 	if err := cmd.commandFlags(action); err != nil {
@@ -45,6 +46,11 @@ func (cmd *invocation) parse(action string, args []string) error {
 	}
 	if err := cmd.flags.Parse(args); err != nil {
 		return err
+	}
+	for _, key := range []string{"runtime", "cluster", "context", "kubeconfig", "registry"} {
+		if cmd.flags.Changed(key) && cmd.flags.Lookup(key).Value.String() == "" {
+			return fmt.Errorf("provide a non-empty --%s", key)
+		}
 	}
 	return cmd.validateArgs(action, cmd.flags.Args())
 }
@@ -86,8 +92,26 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.composeFile, "compose", "", "import a Compose file")
 		cmd.flags.IntVar(&cmd.port, "port", 0, "container TCP port")
 	case actionUp, actionDev, actionRender, actionDoctor:
-		cmd.flags.StringVar(&cmd.backend, "runtime", "", "kind or apple")
-		cmd.flags.StringVar(&cmd.cluster, "cluster", "", "dedicated cluster name")
+		cmd.flags.StringVar(&cmd.target.Runtime, "runtime", "", "runtime name from bothy providers")
+		cmd.flags.StringVar(
+			&cmd.target.Context,
+			"context",
+			"",
+			"existing Kubernetes context (implies --runtime kubeconfig)",
+		)
+		cmd.flags.StringVar(
+			&cmd.target.Kubeconfig,
+			"kubeconfig",
+			"",
+			"trusted kubeconfig path (defaults to KUBECONFIG or ~/.kube/config)",
+		)
+		cmd.flags.StringVar(
+			&cmd.target.Registry,
+			"registry",
+			"",
+			"push builds to this registry prefix for this invocation",
+		)
+		cmd.flags.StringVar(&cmd.target.Cluster, "cluster", "", "dedicated Kind or Apple cluster name")
 		cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "select a group of projects")
 		cmd.flags.BoolVar(&cmd.opt.Published, "published", false, "use published images")
 	case actionDB:
@@ -98,7 +122,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.db.from, "from", "", "source workspace for a named restore")
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
-	case actionUI, actionList, actionShell, actionRestart, actionUse, actionDown:
+	case actionProviders, actionUI, actionList, actionShell, actionRestart, actionUse, actionDown:
 	default:
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}

@@ -25,11 +25,15 @@ import (
 	"github.com/craigh33/bothy/internal/ministack"
 )
 
+const hookCommand = "_hook"
+
 // Skaffold runs the requested action against the generated Skaffold configuration.
 func (s *Stack) Skaffold(action string) error {
+	if action == "render" {
+		return s.render(os.Stdout)
+	}
 	file := filepath.Join(s.Out, "skaffold.yaml")
 	ctx := context.Background()
-	var err error
 	sk := func(args ...string) error {
 		cmd := exec.CommandContext(ctx, "skaffold")
 		cmd.Args = append(cmd.Args, args...)
@@ -37,24 +41,15 @@ func (s *Stack) Skaffold(action string) error {
 		cmd.Dir = s.Root
 		return s.Commands.Run(cmd)
 	}
-	if action == "render" {
-		return sk("render", "--offline", "--digest-source=none")
-	}
 	args := []string{action, "-m", "local-dev", "--kube-context", s.Context}
 	if len(s.Plan.Releases) > 0 {
 		args = append(args, "--label", "bothy.dev/workspace="+s.Owner)
 	}
-	if s.Native &&
-		slices.ContainsFunc(s.Plan.Build, func(name string) bool { _, ok := s.Plan.Releases[name]; return ok }) {
-		// Cached builds skip the hook that imports a Helm image into Apple nodes.
-		args = append(args, "--cache-artifacts=false")
+	buildArgs, err := s.buildFlags()
+	if err != nil {
+		return err
 	}
-	if s.Native && len(s.Plan.Build) > 0 {
-		if err = images.StartRegistry(&s.Target); err != nil {
-			return err
-		}
-		args = append(args, "--default-repo", s.Registry)
-	}
+	args = append(args, buildArgs...)
 	if action == "dev" || action == "run" {
 		for _, stage := range s.Plan.Stages {
 			if err = sk("run", "-m", stage, "--kube-context", s.Context); err != nil {
@@ -75,6 +70,65 @@ func (s *Stack) Skaffold(action string) error {
 	return sk(args...)
 }
 
+func (s *Stack) render(out io.Writer) error {
+	// Skaffold also prints progress to stdout. Keep it out of the YAML stream.
+	const manifests = "rendered.yaml"
+	cmd := exec.CommandContext(context.Background(), "skaffold", "render", "--offline", "--digest-source=none")
+	file := filepath.Join(s.Out, "skaffold.yaml")
+	cmd.Args = append(cmd.Args, "--output", filepath.Join(s.Out, manifests), "-f", file)
+	cmd.Dir = s.Root
+	cmd.Stdout = os.Stderr
+	if err := s.Commands.Run(cmd); err != nil {
+		return err
+	}
+	data, err := fs.ReadFile(os.DirFS(s.Out), manifests)
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(data)
+	return err
+}
+
+func (s *Stack) buildFlags() ([]string, error) {
+	if len(s.Plan.Build) == 0 {
+		return nil, nil
+	}
+	if s.Backend == cluster.Existing {
+		return existingBuildFlags(&s.Target)
+	}
+	if !s.Native {
+		return nil, nil
+	}
+	if err := images.StartRegistry(&s.Target); err != nil {
+		return nil, err
+	}
+	args := []string{"--default-repo", s.Registry}
+	if slices.ContainsFunc(s.Plan.Build, func(name string) bool { _, ok := s.Plan.Releases[name]; return ok }) {
+		// Cached builds skip the hook that imports a Helm image into Apple nodes.
+		args = append(args, "--cache-artifacts=false")
+	}
+	return args, nil
+}
+
+func existingBuildFlags(target *cluster.Target) ([]string, error) {
+	switch target.ImageMode {
+	case cluster.ImageLocal:
+		return []string{"--digest-source=tag"}, nil
+	case cluster.ImageMinikube:
+		// A cache hit skips the load hook, even if the profile was recreated.
+		return []string{"--digest-source=tag", "--cache-artifacts=false"}, nil
+	case cluster.ImageRegistry:
+		if target.Registry == "" {
+			return nil, errors.New("local builds require --registry PREFIX")
+		}
+		return []string{"--default-repo", target.Registry}, nil
+	default:
+		return nil, errors.New(
+			"this context needs a published image, use --published or specify --registry PREFIX for local builds",
+		)
+	}
+}
+
 // Hook runs a Skaffold callback with the saved plan and any manifests on stdin.
 func Hook(args []string, stdin io.Reader) error {
 	if len(args) == 0 {
@@ -93,6 +147,17 @@ func Hook(args []string, stdin io.Reader) error {
 			Owner:     os.Getenv("BOTHY_WORKSPACE"),
 		},
 	}
+	if s.Backend == cluster.Existing {
+		s.Dir = os.Getenv("BOTHY_CLUSTER_DIR")
+		s.ClusterID = os.Getenv("BOTHY_CLUSTER_ID")
+		s.Kubeconfig = os.Getenv("KUBECONFIG")
+		s.Context = os.Getenv("EXPECTED_K8S_CONTEXT")
+		s.ImageMode = os.Getenv("BOTHY_IMAGE_MODE")
+		s.Registry = os.Getenv("BOTHY_LOCAL_REGISTRY")
+		if s.ClusterID == "" || s.Cluster != s.Context {
+			return errors.New("missing or inconsistent Kubernetes target for hook")
+		}
+	}
 	if !filepath.IsAbs(path) || !filepath.IsAbs(s.Root) || !filepath.IsAbs(s.Dir) {
 		return errors.New("missing Bothy deployment settings")
 	}
@@ -109,6 +174,8 @@ func Hook(args []string, stdin io.Reader) error {
 	switch {
 	case len(args) == 1 && args[0] == "lambdas":
 		return ministack.Apply(&s.Target, s.Plan.AWS, s.Plan.Functions, "lambdas")
+	case len(args) == 2 && args[0] == "load-minikube" && slices.Contains(s.Plan.Build, args[1]):
+		return images.LoadMinikube(&s.Target, args[1], os.Getenv("SKAFFOLD_IMAGE"))
 	case len(args) == 2 && args[0] == "load-helm":
 		return s.loadHelm(args[1])
 	case len(args) == 1 && args[0] == "load":

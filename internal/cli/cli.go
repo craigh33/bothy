@@ -27,6 +27,7 @@ import (
 const (
 	actionInit      = "init"
 	actionAddons    = "addons"
+	actionProviders = "providers"
 	actionDiscover  = "discover"
 	actionDoctor    = "doctor"
 	actionRender    = "render"
@@ -55,6 +56,7 @@ const (
 const usage = `Usage: bothy COMMAND [options]
 
   init                 Create bothy.yaml from Dockerfiles, Compose or an image
+  providers            Compare cluster runtimes and image support
   addons               List local services, providers and ports
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
   doctor | render      Check dependencies or print manifests
@@ -113,6 +115,9 @@ func buildVersion(version string) string {
 }
 
 func (cmd *invocation) run(action string, args []string) error {
+	if action == actionProviders {
+		return listProviders(os.Stdout, cmd.asJSON)
+	}
 	if action == actionAddons {
 		return listAddons(os.Stdout, cmd.asJSON, cmd.provider)
 	}
@@ -234,7 +239,7 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 	if action == actionUse || action == actionDiscover {
 		return cmd.sources(action, args, &w)
 	}
-	if err := w.SelectRuntime(cmd.backend, cmd.cluster); err != nil {
+	if err := w.SelectRuntime(cmd.target); err != nil {
 		return err
 	}
 	if slices.Contains([]string{actionUp, actionDev, actionDoctor, actionRender}, action) {

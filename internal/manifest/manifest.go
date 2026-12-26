@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/craigh33/bothy/deployments"
 )
 
 type object = map[string]any
@@ -63,4 +65,26 @@ func Resolve(dir, digest, version string) error {
 		}
 	}
 	return Write(path, k)
+}
+
+// Claim loads a built-in volume template, leaving storage selection to
+// Kubernetes on clusters where Bothy does not provision the storage class.
+func Claim(root, service string, useDefault bool) (map[string]any, error) {
+	path := filepath.Join(root, deployments.LocalOverlay, service, "resources/pvc.yaml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var pvc object
+	if err = yaml.Unmarshal(data, &pvc); err != nil {
+		return nil, err
+	}
+	spec, ok := pvc["spec"].(object)
+	if !ok {
+		return nil, fmt.Errorf("invalid storage claim for %s", service)
+	}
+	if useDefault {
+		delete(spec, "storageClassName")
+	}
+	return pvc, nil
 }

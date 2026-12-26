@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -16,9 +16,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/craigh33/bothy/deployments"
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/manifest"
 )
 
 const (
@@ -165,13 +165,8 @@ if [ -e pgdata ]; then cat pgdata/PG_VERSION; else echo empty; fi`
 }
 
 func createClaim(target *cluster.Target, major string, custom bool) error {
-	path := filepath.Join(target.Root, deployments.LocalOverlay, config.Postgres, "resources/pvc.yaml")
-	data, err := os.ReadFile(path)
+	pvc, err := manifest.Claim(target.Root, config.Postgres, target.Backend == cluster.Existing)
 	if err != nil {
-		return err
-	}
-	var pvc map[string]any
-	if err = yaml.Unmarshal(data, &pvc); err != nil {
 		return err
 	}
 	metadata, ok := pvc["metadata"].(map[string]any)
@@ -183,7 +178,7 @@ func createClaim(target *cluster.Target, major string, custom bool) error {
 		labels[customLabel] = "true"
 	}
 	metadata["labels"] = labels
-	data, err = json.Marshal(pvc)
+	data, err := json.Marshal(pvc)
 	if err != nil {
 		return err
 	}

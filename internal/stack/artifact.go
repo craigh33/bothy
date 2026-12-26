@@ -22,7 +22,7 @@ func (r *renderer) artifact(name string, p *config.Project) (object, error) {
 		return nil, err
 	}
 	a := object{imageField: name, "context": rel}
-	args := []string{r.Binary, "_hook", name}
+	args := []string{r.Binary, hookCommand, name}
 	var deps object
 	switch {
 	case p.CGOMain != "":

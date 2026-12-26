@@ -8,7 +8,7 @@ Use the [command guide](cli.md) to start a workspace and [project settings](proj
 
 ## CLI workspaces
 
-By default Bothy uses a running Apple Container installation on macOS or Kind with Docker. Use `--runtime apple` or `--runtime kind` to choose. The default cluster is `bothy-local`. Run `bothy up --cluster demo` for a separate `bothy-demo` cluster. Stop the workspace before switching. Runtime, cluster, selected sources, kubeconfigs and generated files live under `~/.local/share/bothy` or `BOTHY_HOME`. The state directory must be writable and private.
+Bothy can [manage a local cluster or use an existing Kubernetes context](providers.md). It saves workspace settings, selected sources, managed kubeconfigs and generated files under `~/.local/share/bothy` or `BOTHY_HOME`. Keep that directory writable and private. For an existing cluster, keep the original kubeconfig available through cleanup.
 
 `up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster and Bothy’s own secrets and persistent volumes. It also [uninstalls Helm releases](manifests.md#release-lifecycle), which can remove chart-managed data. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
 
@@ -152,6 +152,8 @@ See the [complete field reference](projects.md#project-fields), [jobs](projects.
 ## Infrastructure
 
 Select optional services under `addons` in `bothy.yaml`. Bothy starts them with `bothy up` or `bothy dev` and includes the dependencies they need.
+
+On an existing cluster, check the [limits on node settings, controllers and log collection](providers.md#existing-cluster-requirements) before enabling infrastructure.
 
 | Add-on | Configuration |
 | --- | --- |

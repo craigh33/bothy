@@ -94,8 +94,8 @@ func Build(s *cluster.Target, args []string) error {
 	if memory == "" {
 		memory = "6g"
 	}
-	if s.Native && (os.Getenv("PUSH_IMAGE") != "true" || !strings.HasPrefix(image, s.Registry+"/")) {
-		return errors.New("expected a Bothy local registry image")
+	if err := checkPush(s, image, os.Getenv("PUSH_IMAGE") == "true"); err != nil {
+		return err
 	}
 	if args[0] == "apple" {
 		if !s.Native {
@@ -142,7 +142,36 @@ func Build(s *cluster.Target, args []string) error {
 	if s.Native {
 		return build.apple(ctx, tmp, opts)
 	}
-	return build.docker(ctx, tmp, opts)
+	if err = build.docker(ctx, tmp, opts); err != nil {
+		return err
+	}
+	if s.Backend == cluster.Existing && s.ImageMode == cluster.ImageRegistry {
+		push := exec.CommandContext(ctx, "docker", "push")
+		push.Args = append(push.Args, image)
+		return s.Commands.Run(push)
+	}
+	return nil
+}
+
+func checkPush(s *cluster.Target, image string, push bool) error {
+	if s.Backend == cluster.Existing {
+		switch s.ImageMode {
+		case cluster.ImageRegistry:
+		case cluster.ImageLocal, cluster.ImageMinikube:
+			if push {
+				return errors.New("refusing to push a local build without --registry")
+			}
+			return nil
+		default:
+			return errors.New("local builds are disabled for this context")
+		}
+	} else if !s.Native {
+		return nil
+	}
+	if !push || s.Registry == "" || !strings.HasPrefix(image, s.Registry+"/") {
+		return errors.New("expected a build for the selected registry")
+	}
+	return nil
 }
 
 func (b cgoBuild) baseImages(ctx context.Context, native bool) error {
