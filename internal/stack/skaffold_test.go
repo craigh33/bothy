@@ -2,6 +2,7 @@ package stack
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -11,8 +12,139 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/tests/mocks"
 )
+
+func TestWatch(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ready := make(chan struct{})
+	runner := &mocks.MockRunner{RunFunc: func(cmd *exec.Cmd) error {
+		if cmd.Cancel == nil || cmd.WaitDelay <= 0 {
+			t.Fatal("expected graceful cancellation with a timeout")
+		}
+		select {
+		case <-ready:
+			if cmd.Args[1] != "dev" {
+				t.Fatal("watch ready during a prerequisite job")
+			}
+			cancel()
+		default:
+			if cmd.Args[1] == "dev" {
+				t.Fatal("watch not ready before dev")
+			}
+		}
+		return nil
+	}}
+	s := Stack{
+		Target: cluster.Target{Commands: runner, Context: "test", Owner: "team"},
+		Plan:   Plan{Stages: []string{"job-init", "job-seed"}, Releases: map[string]helm.Release{"web": {}}},
+	}
+	if err := s.Watch(ctx, ready); !errors.Is(err, context.Canceled) {
+		t.Fatalf("watch ended with %v", err)
+	}
+	if err := s.Watch(ctx, make(chan struct{})); !errors.Is(err, context.Canceled) {
+		t.Fatalf("started a canceled watch: %v", err)
+	}
+	want := []string{
+		"skaffold run -m job-init --kube-context test -f skaffold.yaml",
+		"skaffold run -m job-seed --kube-context test -f skaffold.yaml",
+		"skaffold dev -m local-dev --kube-context test --label bothy.dev/workspace=team " +
+			"--port-forward=user --trigger=polling --cleanup=false --no-prune -f skaffold.yaml",
+	}
+	var got []string
+	for _, call := range runner.RunCalls() {
+		got = append(got, strings.Join(call.Cmd.Args, " "))
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("unexpected commands: %v", got)
+	}
+}
+
+func TestWatchFailure(t *testing.T) {
+	failed := errors.New("child failed")
+	for _, tc := range []struct {
+		name         string
+		runErr, want error
+	}{
+		{"interrupted prerequisite", nil, context.Canceled},
+		{"failed while stopping", failed, failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			runner := &mocks.MockRunner{RunFunc: func(*exec.Cmd) error {
+				cancel()
+				return tc.runErr
+			}}
+			s := Stack{Target: cluster.Target{Commands: runner}, Plan: Plan{Stages: []string{"job-init"}}}
+			ready := make(chan struct{})
+			if err := s.Watch(ctx, ready); !errors.Is(err, tc.want) || len(runner.RunCalls()) != 1 {
+				t.Fatalf("watch: %v, commands: %v", err, runner.RunCalls())
+			}
+			select {
+			case <-ready:
+				t.Fatal("watch ready after a failed prerequisite")
+			default:
+			}
+		})
+	}
+}
+
+func TestSkaffoldDelete(t *testing.T) {
+	const config = `metadata: {name: job-init}
+deploy: {kubectl: {hooks: {before: [job]}}}
+---
+metadata: {name: local-dev}
+build: {artifacts: [{image: web}]}
+manifests: {hooks: {after: [load]}, kustomize: {paths: [apps]}}
+deploy:
+  kubeContext: test
+  kubectl: {hooks: {after: [lambdas]}, defaultNamespace: bothy-team}
+  helm: {releases: [{name: site}]}
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, skaffoldFile), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runner := &mocks.MockRunner{RunFunc: func(*exec.Cmd) error { return nil }}
+	s := Stack{
+		Target: cluster.Target{Commands: runner, Root: dir, Out: dir, Context: "test", Backend: cluster.Existing},
+		Plan: Plan{
+			Build:    []string{"web"},
+			Stages:   []string{"job-init"},
+			Releases: map[string]helm.Release{"site": {}},
+		},
+	}
+	if err := s.Skaffold("delete"); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "delete.yaml")
+	want := []string{"skaffold", "delete", "-m", "local-dev", "--kube-context", "test", "-f", file}
+	calls := runner.RunCalls()
+	if len(calls) != 1 || !slices.Equal(calls[0].Cmd.Args, want) || calls[0].Cmd.Dir != dir {
+		t.Fatalf("unexpected commands: %v", calls)
+	}
+	s.Context = "other"
+	if err := s.Skaffold("delete"); err == nil || len(runner.RunCalls()) != 1 {
+		t.Fatal("accepted a stale cleanup target")
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"build:", "hooks:", "job-init"} {
+		if bytes.Contains(data, []byte(key)) {
+			t.Fatalf("unwanted %q in %s", key, data)
+		}
+	}
+	for _, key := range []string{"name: local-dev", "name: site", "kustomize:", "defaultNamespace: bothy-team"} {
+		if !bytes.Contains(data, []byte(key)) {
+			t.Fatalf("missing %q in %s", key, data)
+		}
+	}
+}
 
 func TestSkaffoldRender(t *testing.T) {
 	const manifest = "apiVersion: v1\nkind: Service\n---\napiVersion: apps/v1\nkind: Deployment\n"

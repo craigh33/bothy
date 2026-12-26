@@ -1,0 +1,192 @@
+//go:build integration
+
+package integration
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestServiceSwitches(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "bothy")
+	runKind(t, "../..", "go", "build", "-o", bin, "./cmd")
+	t.Setenv("BOTHY_HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	dir := t.TempDir()
+	const spec = `profiles: {full: ["*"]}
+projects:
+  web: {image: nginx:stable-alpine}
+  api: {image: nginx:stable-alpine, context: .}
+`
+	if err := os.WriteFile(filepath.Join(dir, "bothy.yaml"), []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(dir, "bothy.local.yaml")
+	if err := os.WriteFile(local, []byte("projects: {web: {deploy: false}}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	type service struct {
+		Name     string `json:"name"`
+		Enabled  bool   `json:"enabled"`
+		Override string `json:"override"`
+		Source   string `json:"source"`
+	}
+	check := func(api, web service, flags ...string) {
+		t.Helper()
+		args := append([]string{bin, "services", "--json"}, flags...)
+		var rows []service
+		if err := json.Unmarshal([]byte(runKind(t, dir, args...)), &rows); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(rows, []service{api, web}) {
+			t.Fatalf("services %v: got %+v, want %+v and %+v", flags, rows, api, web)
+		}
+	}
+	api := service{"api", true, "default", "published"}
+	web := service{"web", false, "default", "none"}
+	enabled := service{"web", true, "enabled", "published"}
+	disabled := service{"api", false, "disabled", "none"}
+	check(api, web)
+	runKind(t, dir, bin, "use", "local", "api")
+	runKind(t, dir, bin, "enable", "web")
+	runKind(t, dir, bin, "disable", "api")
+	check(disabled, enabled, "--profile", "full")
+	check(api, web, "-e", "preview")
+	runKind(t, dir, bin, "disable", "api", "web", "-e", "preview")
+	check(disabled, service{"web", false, "disabled", "none"}, "-e", "preview")
+	bad := exec.Command(bin, "disable", "web", "missing")
+	bad.Dir = dir
+	if out, err := bad.CombinedOutput(); err == nil || !strings.Contains(string(out), "missing") {
+		t.Fatalf("unknown service: %v %s", err, out)
+	}
+	check(disabled, enabled)
+	runKind(t, dir, bin, "services", "--reset", "api")
+	api.Source = "local"
+	check(api, enabled)
+	runKind(t, dir, bin, "services", "--reset")
+	check(api, web)
+}
+
+func (k kindSuite) watchConfig(t *testing.T) {
+	dir := t.TempDir()
+	const spec = `name: switches
+projects:
+  api: {image: nginx:stable-alpine, ports: [{port: 80}]}
+  web: {image: nginx:stable-alpine}
+`
+	if err := os.WriteFile(filepath.Join(dir, "bothy.yaml"), []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
+	log, err := os.Create(filepath.Join(t.TempDir(), "watch.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := log.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	watch := exec.Command(k.binary, "dev", "--watch-config", "--runtime", "kind", "--published")
+	watch.Dir, watch.Stdout, watch.Stderr = dir, log, log
+	watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := watch.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { runKind(t, dir, k.binary, "down") })
+	done := make(chan struct{})
+	var result error
+	go func() {
+		result = watch.Wait()
+		close(done)
+	}()
+	defer func() {
+		select {
+		case <-done:
+			t.Errorf("watch exited before interrupt: %v", result)
+			return
+		default:
+		}
+		if err := watch.Process.Signal(os.Interrupt); err != nil {
+			t.Error(err)
+		}
+		select {
+		case <-done:
+			if result != nil {
+				t.Errorf("watch failed on interrupt: %v", result)
+			}
+		case <-time.After(45 * time.Second):
+			_ = syscall.Kill(-watch.Process.Pid, syscall.SIGKILL)
+			<-done
+			t.Error("watch did not stop after interrupt")
+		}
+	}()
+	waitForWatch(t, log.Name(), done, "Watching for changes", 0)
+	k.switchAPI(t, dir, k.namespace(t, dir), log.Name(), done)
+}
+
+func (k kindSuite) switchAPI(t *testing.T, dir, namespace, log string, done <-chan struct{}) {
+	get := []string{"kubectl", "-n", namespace, "get", "deployment/api", "-o", "jsonpath={.metadata.uid}"}
+	uid := runKind(t, dir, get...)
+	local := filepath.Join(dir, "bothy.local.yaml")
+	if err := os.WriteFile(local, []byte("projects: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	offset := waitForWatch(t, log, done, "Config reload skipped", 0)
+	if uid == "" || runKind(t, dir, get...) != uid {
+		t.Fatal("invalid override replaced api")
+	}
+	if err := os.Remove(local); err != nil {
+		t.Fatal(err)
+	}
+	runKind(t, dir, k.binary, "disable", "api")
+	offset = waitForWatch(t, log, done, "Reloading workspace", offset)
+	waitForWatch(t, log, done, "Watching for changes", offset)
+	out := runKind(
+		t,
+		dir,
+		"kubectl",
+		"-n",
+		namespace,
+		"get",
+		"deployment/api",
+		"service/api",
+		"--ignore-not-found",
+		"-o",
+		"name",
+	)
+	if strings.TrimSpace(out) != "" {
+		t.Fatalf("disabled api retained %s", out)
+	}
+	runKind(t, dir, "kubectl", "-n", namespace, "rollout", "status", "deployment/web", "--timeout=30s")
+}
+
+func waitForWatch(t *testing.T, path string, done <-chan struct{}, marker string, offset int) int {
+	t.Helper()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(90 * time.Second)
+	for {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if index := strings.Index(string(data[offset:]), marker); index >= 0 {
+			return offset + index + len(marker)
+		}
+		select {
+		case <-tick.C:
+		case <-done:
+			t.Fatalf("watch exited before %q: %s", marker, data)
+		case <-deadline:
+			t.Fatalf("timed out awaiting %q: %s", marker, data)
+		}
+	}
+}

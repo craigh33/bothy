@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -25,11 +26,51 @@ const (
 	phaseWatching   = "watching"
 )
 
-// Launch renders or deploys a resolved configuration while protecting shared setup.
-func (w *Workspace) Launch(action string, c config.Config) error {
+// Launch applies source and service choices while holding the workspace launch lock.
+func (w *Workspace) Launch(action string, opt config.Options, watch bool) error {
+	opt.File, opt.Sources = w.File, w.State.Sources
+	ctx := context.Background()
+	var changes *configWatch
+	if watch {
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		changes = w.watchFiles(opt)
+	}
+	cfg, err := w.resolve(opt)
+	if err != nil {
+		return err
+	}
+	if !watch {
+		return w.launchOnce(ctx, action, cfg, nil)
+	}
+	for {
+		changes.current, changes.next = cfg, nil
+		if err = w.launchOnce(ctx, action, cfg, changes); err != nil || changes.next == nil {
+			return err
+		}
+		cfg = *changes.next
+	}
+}
+
+func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
+	cfg, err := config.Read(opt.File, false)
+	if err != nil {
+		return cfg, err
+	}
+	opt.Enabled, err = w.ServiceOverrides()
+	if err != nil {
+		return cfg, err
+	}
+	err = cfg.Resolve(opt)
+	return cfg, err
+}
+
+func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Config, changes *configWatch) error {
 	live := action == "dev" || action == "up"
+	configChanged := w.Backend == cluster.Existing && w.Kubeconfig != w.State.Kubeconfig
 	if live && w.State.needsCleanup() &&
-		(w.Provider != w.State.Runtime || w.Cluster != w.State.Cluster || w.Kubeconfig != w.State.Kubeconfig) {
+		(w.Provider != w.State.Runtime || w.Cluster != w.State.Cluster || configChanged) {
 		return errors.New("run bothy down before changing cluster or runtime")
 	}
 	fmt.Fprintln(os.Stderr, "Bothy ·", State{Name: c.Name, Environment: w.State.Environment})
@@ -54,7 +95,7 @@ func (w *Workspace) Launch(action string, c config.Config) error {
 		}
 	}
 	if live {
-		return w.launchLive(action, c)
+		return w.launchLive(ctx, action, c, changes)
 	}
 	if err = w.configurePorts(c, false); err != nil {
 		return err
@@ -65,7 +106,7 @@ func (w *Workspace) Launch(action string, c config.Config) error {
 	return w.check(true)
 }
 
-func (w *Workspace) launchLive(action string, c config.Config) (err error) {
+func (w *Workspace) launchLive(ctx context.Context, action string, c config.Config, changes *configWatch) (err error) {
 	setup, err := store.Lock(filepath.Join(w.Home, "setup.lock"), false)
 	if err != nil {
 		return err
@@ -105,7 +146,7 @@ func (w *Workspace) launchLive(action string, c config.Config) (err error) {
 	if err != nil {
 		return err
 	}
-	return w.deploy(action)
+	return w.deploy(ctx, action, changes)
 }
 
 func (s State) needsCleanup() bool {
@@ -213,7 +254,7 @@ func (w *Workspace) reconcile(c config.Config) error {
 	return store.Save(w.StatePath, w.State)
 }
 
-func (w *Workspace) deploy(action string) error {
+func (w *Workspace) deploy(ctx context.Context, action string, changes *configWatch) error {
 	if err := w.Prepare(); err != nil {
 		return err
 	}
@@ -221,6 +262,9 @@ func (w *Workspace) deploy(action string) error {
 		w.State.Phase = phaseWatching
 		if err := store.Save(w.StatePath, w.State); err != nil {
 			return err
+		}
+		if changes != nil {
+			return changes.run(ctx, w)
 		}
 		interrupts := make(chan os.Signal, 1)
 		signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)

@@ -211,3 +211,54 @@ func TestProjectDocumentation(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveServiceOverrides(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	const yaml = `projects:
+  api: {context: ., connect: [redis]}
+  web: {image: nginx, deploy: false}
+profiles: {quick: [api], full: ["*"]}
+jobs:
+  seed: {image: busybox, when: [api], connect: [rabbitmq]}
+`
+	if err := os.WriteFile(file, []byte(yaml), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, profile string
+		watch         []string
+		published     bool
+	}{
+		{"project defaults", "", nil, false},
+		{"profile", "quick", nil, false},
+		{"wildcard", "full", nil, false},
+		{"published", "quick", nil, true},
+		{"explicit watch", "quick", []string{"api"}, false},
+	} {
+		cfg, err := Read(file, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opt := Options{
+			File: file, Profile: tc.profile, Services: tc.watch, Published: tc.published,
+			Enabled: map[string]bool{"api": false, "web": true, "removed": true},
+			Sources: map[string]string{"web": "local"},
+		}
+		if err := cfg.Resolve(opt); err != nil {
+			t.Fatal(err)
+		}
+		watched := len(tc.watch) != 0
+		api, web := cfg.Projects["api"], cfg.Projects["web"]
+		if *api.Deploy != watched || *api.Build != watched || *cfg.Jobs["seed"].Deploy != watched {
+			t.Errorf("%s: expected only an explicit watch to start api and seed", tc.name)
+		}
+		if !*web.Deploy || *web.Build != (!watched && !tc.published) {
+			t.Errorf("%s: source choice changed the enabled state or lost precedence", tc.name)
+		}
+		for _, name := range []string{"redis", "rabbitmq"} {
+			if _, ok := cfg.Addons[name]; ok != watched {
+				t.Errorf("%s: unexpected connection %s: %t", tc.name, name, ok)
+			}
+		}
+	}
+}

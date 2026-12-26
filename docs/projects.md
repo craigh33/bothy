@@ -58,7 +58,7 @@ projects:
 
 | Field | Type | Behaviour when set or omitted |
 | --- | --- | --- |
-| `deploy` | boolean | Defaults to `true`. A selected profile replaces this choice. A service named in `bothy dev NAME` is enabled. |
+| `deploy` | boolean | Defaults to `true`. A profile replaces this choice. [Workspace switches](cli.md#change-a-service) override the profile. Naming a project in `bothy dev NAME` enables it for that session. |
 | `image` | string | Published image with optional tag or digest. Without it, Bothy builds locally unless a [Helm chart](#helm-settings) supplies the image. With it, Bothy pulls the image unless a local build is selected. |
 | `tag` | string | Overrides the tag on a published image. The default is the embedded tag or `latest`. Incompatible with a digest. |
 | `build` | boolean | Set `true` to build locally even with an image. Set `false` to use a published image or the chart’s default. |
@@ -67,7 +67,7 @@ projects:
 | `ref` | string | Optional branch or tag for that clone. Requires `repo`. Defaults to the repository’s default branch. |
 | `platform` | string | Optional platform for a published image on a Bothy-managed cluster, such as `linux/amd64`. Omit on existing clusters so Kubernetes selects the image. Foreign binaries need emulation on the node. |
 
-`bothy use local api` and `bothy use published api` remember a source per workspace. `bothy use default api` clears the choice. For a single run, `bothy dev api` builds the API and source-only projects, using published images for other projects that have them. `--published` requires an image for each selected application unless supplied by a chart.
+`bothy use local api` and `bothy use published api` remember a source per workspace. Disabling a project skips its build and preserves that choice. `bothy use default api` clears it. For a single run, `bothy dev api` builds the API and enabled source-only projects, using published images for other projects that have them. `--published` requires an image for each selected application unless supplied by a chart.
 
 ### Build options
 

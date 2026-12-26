@@ -25,6 +25,9 @@ import (
 )
 
 const (
+	actionServices  = "services"
+	actionEnable    = "enable"
+	actionDisable   = "disable"
 	actionInit      = "init"
 	actionAddons    = "addons"
 	actionProviders = "providers"
@@ -62,6 +65,8 @@ const usage = `Usage: bothy COMMAND [options]
   doctor | render      Check dependencies or print manifests
   up                   Start a workspace
   dev [SERVICE…]       Watch local services in a workspace
+  services             List service choices or restore defaults with --reset
+  enable | disable SERVICE…  Change services in this workspace
   use MODE SERVICE…    Save local, published or default sources
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
@@ -236,6 +241,9 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 }
 
 func (cmd *invocation) execute(action string, args []string, w workspace.Workspace, listSnapshots bool) error {
+	if slices.Contains([]string{actionServices, actionEnable, actionDisable}, action) {
+		return cmd.services(action, args, &w)
+	}
 	if action == actionUse || action == actionDiscover {
 		return cmd.sources(action, args, &w)
 	}
@@ -333,16 +341,10 @@ func (cmd *invocation) sources(action string, args []string, w *workspace.Worksp
 }
 
 func (cmd *invocation) launch(action string, w *workspace.Workspace) error {
-	cmd.opt.Sources = w.State.Sources
-	cfg, err := config.Read(cmd.opt.File, false)
+	root, err := deployments.Install(w.Home)
 	if err != nil {
 		return err
 	}
-	if err = cfg.Resolve(cmd.opt); err != nil {
-		return err
-	}
-	if w.Root, err = deployments.Install(w.Home); err != nil {
-		return err
-	}
-	return w.Launch(action, cfg)
+	w.Root = root
+	return w.Launch(action, cmd.opt, cmd.watchConfig)
 }

@@ -26,7 +26,7 @@ For a stable HTTP address, set `httpPort` to a forwarded TCP service port, run `
 
 ### Named environments
 
-`bothy up -e preview` creates a second workspace from the current config. Each environment has its own namespace, volumes, credentials, ports and remembered source choices. Use `bothy use local api -e preview` to change just the preview. Use `-e default` or omit `-e` for the original workspace. A profile selects services within an environment, so you can combine `-e preview` with `--profile frontend`.
+`bothy up -e preview` creates a second workspace from the current config. Each environment has its own namespace, volumes, credentials, ports, [service switches](cli.md#watch-service-changes) and source choices. Use `-e default` or omit `-e` for the original workspace. A profile groups projects within an environment. For example, `bothy disable web -e preview` excludes `web` from every profile in `preview` until you enable or reset it.
 
 From any directory use `-w shop@preview` or the ID from `bothy list`. For services with `httpPort`, the proxy serves `api.shop.preview.localhost` and the worktree-specific ID address. If two worktrees share a name and environment, use their IDs.
 

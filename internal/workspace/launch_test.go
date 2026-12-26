@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -40,7 +41,7 @@ func launchWorkspace(t *testing.T) (*Workspace, config.Config) {
 		t.Fatal(err)
 	}
 	// Bind sets tool environment variables for hooks in this process.
-	for key := range strings.FieldsSeq("BOTHY_IMAGE_MODE BOTHY_CLUSTER_DIR KUBECONFIG EXPECTED_K8S_CONTEXT SELECTED_CLUSTER_NAME KIND_CLUSTER_NAME BOTHY_WORKSPACE BOTHY_CLUSTER BOTHY_IMAGE_BACKEND BOTHY_LOCAL_REGISTRY K8S_NAMESPACE BOTHY_ROOT DEV_SELECTION") {
+	for key := range strings.FieldsSeq("BOTHY_CLUSTER_ID BOTHY_IMAGE_MODE BOTHY_CLUSTER_DIR KUBECONFIG EXPECTED_K8S_CONTEXT SELECTED_CLUSTER_NAME KIND_CLUSTER_NAME BOTHY_WORKSPACE BOTHY_CLUSTER BOTHY_IMAGE_BACKEND BOTHY_LOCAL_REGISTRY K8S_NAMESPACE BOTHY_ROOT DEV_SELECTION") {
 		t.Setenv(key, os.Getenv(key))
 	}
 	t.Setenv("PATH", home)
@@ -115,7 +116,7 @@ func (tc launchCase) run(t *testing.T) {
 		if err := w.SelectRuntime(cluster.Options{Runtime: backend, Cluster: clusterName}); err != nil {
 			t.Fatal(err)
 		}
-		return w.Launch(action, c)
+		return w.launchOnce(context.Background(), action, c, nil)
 	}
 	r.failAt = "kind"
 	if err = launch("up", "kind", "other"); !errors.Is(err, r.failed) || w.State.needsCleanup() {

@@ -98,6 +98,7 @@ type Options struct {
 	Services            []string
 	Published, Checkout bool
 	Sources             map[string]string
+	Enabled             map[string]bool
 }
 
 // Retain declaration order for prerequisite jobs. Local overrides replace lists
@@ -154,7 +155,7 @@ func readDocument(file string, checkout bool) (*yaml.Node, error) {
 	}
 	for i, path := range paths {
 		data, err := os.ReadFile(path)
-		if i > 0 && (errors.Is(err, os.ErrNotExist) || err == nil && len(bytes.TrimSpace(data)) == 0) {
+		if i > 0 && errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
@@ -163,6 +164,9 @@ func readDocument(file string, checkout bool) (*yaml.Node, error) {
 		var node yaml.Node
 		if err = yaml.Unmarshal(data, &node); err != nil {
 			return nil, err
+		}
+		if i > 0 && len(node.Content) == 0 {
+			continue
 		}
 		if len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
 			return nil, fmt.Errorf("expected a mapping in %s", path)
@@ -328,7 +332,7 @@ func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, boo
 				return app != nil && *app.Deploy
 			})
 		}
-		return p.Build != nil && *p.Build, deploy, nil
+		return deploy && p.Build != nil && *p.Build, deploy, nil
 	}
 	deploy := !o.Checkout
 	if p.Deploy != nil {
@@ -340,14 +344,20 @@ func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, boo
 	if o.Checkout && o.Published {
 		deploy = true
 	}
-	if source := o.Sources[n]; source != "" && !o.Published && len(o.Services) == 0 && deploy {
+	if enabled, ok := o.Enabled[n]; ok {
+		deploy = enabled
+	}
+	selected := slices.Contains(o.Services, n)
+	if !deploy && !selected {
+		return false, false, nil
+	}
+	if source := o.Sources[n]; source != "" && !o.Published && len(o.Services) == 0 {
 		if err := c.ValidateSource(n, source); err != nil {
 			return false, false, fmt.Errorf("%w or run bothy use default %s", err, n)
 		}
 		return source == "local", true, nil
 	}
-	selected := slices.Contains(o.Services, n)
-	return p.localBuild(o, selected), deploy || selected, nil
+	return p.localBuild(o, selected), true, nil
 }
 
 // ValidateSource checks a source preference before path and build defaults are applied.
