@@ -5,25 +5,23 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"golang.org/x/term"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
 type dashboard struct {
 	snapshot
+
+	tools *toolsPanel
 
 	editor                   *serviceEditor
 	actions                  *actionPanel
@@ -44,11 +42,15 @@ func Run(w workspace.Workspace) error {
 		return errors.New("bothy ui needs a terminal, use bothy status for plain output")
 	}
 	if w.Owner != "" && w.State.Namespace == "" {
-		cfg, err := config.Read(w.File, false)
+		opened, err := app.Project(w.Home, w.File, w.State.Environment)
 		if err != nil {
 			return err
 		}
-		w.State.Name = cfg.Name
+		w = opened
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
 	}
 	screen, err := tcell.NewScreen()
 	if err != nil {
@@ -66,6 +68,7 @@ func Run(w workspace.Workspace) error {
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
 	session := dashboardSession{
+		client: app.Client{Binary: exe, Home: w.Home},
 		dashboard: dashboard{
 			snapshot: snapshot{state: w.State},
 			picker:   w.Owner == "",
@@ -85,6 +88,9 @@ func Run(w workspace.Workspace) error {
 type dashboardSession struct {
 	dashboard
 
+	client                 app.Client
+	toolDone               <-chan toolResult
+	stopTool               context.CancelFunc
 	w                      workspace.Workspace
 	screen                 tcell.Screen
 	pending                <-chan snapshot
@@ -105,8 +111,11 @@ func (d *dashboardSession) run(ctx context.Context, input <-chan tcell.Event, ti
 		case <-ctx.Done():
 			return nil
 		case <-ticks:
-			d.refresh = d.actions == nil && d.editor == nil && !d.picker && !d.paused && !d.help && d.pending == nil &&
+			d.refresh = d.tools == nil && d.actions == nil && d.editor == nil && !d.picker && !d.paused && !d.help &&
+				d.pending == nil &&
 				d.confirm == ""
+		case result := <-d.toolDone:
+			d.finishTool(result)
 		case result := <-d.actionDone:
 			d.finishAction(result)
 		case result := <-d.pending:
@@ -151,19 +160,11 @@ func (d *dashboardSession) requestRefresh(ctx context.Context) error {
 }
 
 func (d *dashboardSession) loadChoices() error {
-	list, err := workspace.List(d.w.Home)
+	var err error
+	d.choices, d.incomplete, err = app.Workspaces(d.w.Home)
 	if err != nil {
 		return err
 	}
-	validID := regexp.MustCompile("^bothy-[a-f0-9]{12}$")
-	d.choices = nil
-	d.incomplete = list.Unreadable != nil
-	for _, choice := range list.States {
-		if validID.MatchString(choice.Namespace) {
-			d.choices = append(d.choices, choice)
-		}
-	}
-	slices.SortFunc(d.choices, func(a, b workspace.State) int { return strings.Compare(a.String(), b.String()) })
 	d.cursor = max(0, slices.IndexFunc(d.choices, func(s workspace.State) bool { return s.Namespace == d.w.Namespace }))
 	return nil
 }
@@ -204,12 +205,20 @@ func (d *dashboardSession) handleEvent(ctx context.Context, event tcell.Event) e
 	case *tcell.EventPaste:
 		d.pasting = e.Start()
 	case *tcell.EventKey:
-		if d.pasting {
+		if d.pasting && d.tools == nil {
 			return nil
 		}
-		if e.Key() == tcell.KeyCtrlC {
+		if e.Key() == tcell.KeyCtrlC && !d.pasting {
 			d.quit = true
 			return nil
+		}
+		if d.tools != nil {
+			err := d.handleTools(ctx, e)
+			if err != nil && d.tools != nil {
+				d.tools.problem = err.Error()
+				err = nil
+			}
+			return err
 		}
 		if d.searching {
 			d.editFilter(e)
@@ -223,6 +232,8 @@ func (d *dashboardSession) handleEvent(ctx context.Context, event tcell.Event) e
 			d.actionError = ""
 		case d.busy != "":
 			return nil
+		case (key == ':' || e.Key() == tcell.KeyCtrlP) && d.confirm == "" && !d.help && (d.actions == nil || !d.actions.confirm):
+			d.openTools()
 		case d.actions != nil:
 			d.chooseAction(key)
 		case d.help:
@@ -278,8 +289,10 @@ func (d *dashboard) editFilter(e *tcell.EventKey) {
 func (d *dashboardSession) pick(key rune) {
 	switch key {
 	case 'j':
+		d.message = ""
 		d.cursor = min(d.cursor+1, max(0, len(d.choices)-1))
 	case 'k':
+		d.message = ""
 		d.cursor = max(0, d.cursor-1)
 	case 'w', '\x1b':
 		if d.w.Owner == "" {
@@ -293,12 +306,13 @@ func (d *dashboardSession) pick(key rune) {
 			return
 		}
 		s := d.choices[d.cursor]
-		d.w = workspace.Workspace{Home: d.w.Home, File: s.Path, State: s}
-		d.w.Owner = strings.TrimPrefix(s.Namespace, "bothy-")
-		d.w.Namespace = s.Namespace
-		d.w.DataDir = filepath.Join(d.w.Home, "stacks", d.w.Owner)
-		d.w.StatePath = filepath.Join(d.w.DataDir, "state.json")
-		d.dashboard = dashboard{snapshot: snapshot{state: s}, history: map[string][]status.Usage{}}
+		w, err := app.Open(workspace.Workspace{Home: d.w.Home, File: s.Path, State: s})
+		if err != nil {
+			d.message = err.Error()
+			return
+		}
+		d.w = w
+		d.dashboard = dashboard{snapshot: snapshot{state: w.State}, history: map[string][]status.Usage{}}
 		d.refresh = true
 	}
 }
@@ -329,6 +343,7 @@ func (d *dashboardSession) handleKey(ctx context.Context, e *tcell.EventKey, key
 	case '?':
 		d.help = true
 	case 'w':
+		d.message = ""
 		d.picker = true
 		d.refresh = true
 	case ' ':
@@ -336,7 +351,7 @@ func (d *dashboardSession) handleKey(ctx context.Context, e *tcell.EventKey, key
 		d.refresh = !d.paused
 	case '/':
 		d.searching = true
-	case 's', 'd', 'b', 'p', 'r', 'L':
+	case 's', 'd', 'b', 'p', 'u', 'r', 'L':
 		if d.err == nil && selected != "" {
 			if err := d.command(ctx, key, selected); err != nil {
 				return err
@@ -418,67 +433,4 @@ func (d *dashboard) navigate(key rune) bool {
 		return false
 	}
 	return true
-}
-
-func (d *dashboardSession) command(ctx context.Context, key rune, selected string) error {
-	if strings.HasPrefix(selected, "-") {
-		d.message = "Invalid service name."
-		return nil
-	}
-	const use = "use"
-	args := map[rune][]string{
-		's': {"shell"}, 'd': {"db", "connect", "--service"},
-		'b': {use, "local"}, 'p': {use, "published"},
-		'r': {"restart"}, 'L': {"logs"},
-	}[key]
-	if len(args) == 0 {
-		return nil
-	}
-	if key == 'd' && (d.rows[d.index].Source != addonSource ||
-		!slices.Contains([]string{"postgres", "mysql", "postgis"}, selected)) {
-		d.message = "Select a database add-on first."
-		return nil
-	}
-	if args[0] == use && !slices.Contains(d.state.Projects, selected) {
-		d.message = "Select an application first."
-		return nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	d.cancelRefresh()
-	cmd := exec.CommandContext(ctx, exe, args...)
-	cmd.Args = append(cmd.Args, selected, "-w", d.w.Owner)
-	if args[0] == use {
-		out, runErr := cmd.CombinedOutput()
-		d.message = strings.TrimSpace(string(out))
-		if runErr != nil && d.message == "" {
-			d.message = runErr.Error()
-		}
-		d.refresh = true
-		return nil
-	}
-	if err = d.screen.Suspend(); err != nil {
-		return err
-	}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	d.message = selected + " · " + strings.TrimSuffix(strings.Join(args, " "), " --service")
-	// Ctrl-C ends a foreground log stream and returns to the dashboard.
-	interrupts := make(chan os.Signal, 1)
-	signal.Notify(interrupts, os.Interrupt)
-	err = cmd.Run()
-	signal.Stop(interrupts)
-	interrupted := key == 'L' && cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == -1
-	if err != nil && !interrupted {
-		d.message += " failed"
-	} else {
-		d.message += " complete"
-	}
-	if err = d.screen.Resume(); err != nil {
-		return err
-	}
-	d.screen.EnablePaste()
-	d.refresh = true
-	return nil
 }

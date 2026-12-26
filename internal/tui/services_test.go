@@ -43,9 +43,6 @@ func switchDashboard(t *testing.T) dashboardSession {
 
 func TestEditServices(t *testing.T) {
 	d := switchDashboard(t)
-	if got := disabledSummary(&d.w); got != "Disabled (2)   api, worker" {
-		t.Fatal(got)
-	}
 	for _, event := range []tcell.Event{
 		tcell.NewEventKey(tcell.KeyRune, 't', tcell.ModNone),
 		tcell.NewEventKey(tcell.KeyRune, ' ', tcell.ModNone),
@@ -60,7 +57,7 @@ func TestEditServices(t *testing.T) {
 		}
 	}
 	e := d.editor
-	if e == nil || !e.watching || !e.rows[0].Enabled || e.rows[1].Enabled || e.original[0].Enabled || d.paused {
+	if e == nil || !e.Watching() || !e.Rows[0].Enabled || e.Rows[1].Enabled || !e.Edited(0) || d.paused {
 		t.Fatalf("staged selection: %+v", e)
 	}
 	if got, err := d.w.ServiceOverrides(); err != nil || len(got) != 0 {
@@ -116,7 +113,7 @@ func TestOpenServices(t *testing.T) {
 	d.openServices()
 	d.editServices('k')
 	d.editServices(' ')
-	if d.editor.problem == "" || !d.editor.rows[0].Enabled {
+	if d.editor.problem == "" || !d.editor.Rows[0].Enabled {
 		t.Fatal(d.editor)
 	}
 	d.editServices('j')

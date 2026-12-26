@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime/debug"
 	"slices"
 
@@ -71,7 +70,7 @@ const usage = `Usage: bothy COMMAND [options]
   use MODE SERVICE…    Save local, published or default sources
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
-  ui                   Manage workspaces with a and services with t
+  ui                   Manage workspaces (a), services (t) and tools (:)
   status | ports       Inspect a workspace or repair forwards with ports --repair
   events               Show recent workspace events, optionally --warnings only
   logs | shell | restart SERVICE
@@ -189,16 +188,9 @@ func (cmd *invocation) selectWorkspace(home string) (string, error) {
 		}
 		cmd.opt.File, cmd.environment, namespace = selected.Path, selected.Environment, selected.Namespace
 	}
-	if cmd.environment == defaultChoice {
-		cmd.environment = ""
-	}
-	if cmd.environment != "" &&
-		(!config.Slug.MatchString(cmd.environment) || regexp.MustCompile("^[a-f0-9]{12}$").MatchString(cmd.environment)) {
-		return "", errors.New(
-			"choose an environment name up to 40 characters starting with a lowercase letter, using lowercase letters, digits and hyphens, distinct from a workspace ID",
-		)
-	}
-	return namespace, nil
+	env, err := workspace.Environment(cmd.environment)
+	cmd.environment = env
+	return namespace, err
 }
 
 func findConfig() (string, error) {

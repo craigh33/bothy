@@ -49,6 +49,8 @@ func (d *dashboard) draw(screen tcell.Screen) {
 	switch {
 	case width < 44 || height < 12:
 		f.printAt(0, 0, f.warn, "Bothy · resize to 44×12 or press q")
+	case d.tools != nil:
+		f.drawTools()
 	case d.actions != nil:
 		f.drawActions()
 	case d.actionError != "":
@@ -71,7 +73,7 @@ func (d *dashboard) draw(screen tcell.Screen) {
 		f.printAt(1, 1, f.base, "Not started. Press a to start or watch.")
 		f.printAt(1, 2, f.dim, runewidth.Truncate(d.serviceSummary, width-2, "…"))
 		f.printAt(1, height-2, f.dim, d.message)
-		f.printAt(1, height-1, f.accent, "a actions   t services   w switch   ?   q")
+		f.printAt(1, height-1, f.accent, "a actions  t services  : tools  w   ?   q")
 	default:
 		f.drawHeader()
 		if d.state.Phase == stoppedPhase && d.err == nil && d.view == overview {
@@ -137,12 +139,15 @@ func (d *frame) drawPicker() {
 			),
 		)
 	}
-	if len(d.choices) > 0 {
+	switch {
+	case d.message != "":
+		d.printAt(1, d.height-2, d.warn, d.message)
+	case len(d.choices) > 0:
 		d.printAt(1, d.height-2, d.dim, d.choices[d.cursor].Path)
-	} else if !d.incomplete {
-		d.printAt(1, firstServiceRow, d.base, "Run bothy up inside a project first.")
+	case !d.incomplete:
+		d.printAt(1, firstServiceRow, d.base, "Press : to open or create a project.")
 	}
-	d.printAt(1, d.height-1, d.accent, "↑↓ select   Enter switch   Esc back   q quit")
+	d.printAt(1, d.height-1, d.accent, "↑↓ select  Enter open  : tools  Esc back  q")
 }
 
 func (d *frame) drawHelp() {
@@ -155,9 +160,9 @@ func (d *frame) drawHelp() {
 		"m  Metrics   g Grafana     a  Actions",
 		"/  Filter panel    Esc  Clear / overview",
 		"PgUp PgDn  Scroll    Home End  First / last",
-		"Space  Pause / resume      q  Quit",
+		"Space  Pause     :  Tools   q  Quit",
 		"s  Shell   d  Database     r  Restart",
-		"b  Build locally   p  Use published image",
+		"b  Local    p  Published    u  Default",
 	} {
 		if 1+i < d.height-1 {
 			d.printAt(1, 1+i, d.base, line)
@@ -383,9 +388,9 @@ func (d *frame) drawDetails(y int) {
 }
 
 func (d *frame) drawFooter() {
-	footer := "a actions   t services   w switch   ?   q"
+	footer := "a actions  t services  : tools  w   ?   q"
 	if d.width >= wideScreen {
-		footer = "a actions  t services  w switch  Tab view  / filter  Space pause  ?  q"
+		footer = "a actions  t services  : tools  w switch  Tab view  / filter  ? help  q"
 	}
 	if d.searching {
 		footer = "Filter: " + d.filter + "▏"

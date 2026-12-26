@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/stack"
 	"github.com/craigh33/bothy/internal/store"
@@ -169,14 +171,33 @@ func (list Inventory) Select(selector string) (State, error) {
 	return selected, nil
 }
 
+// ID identifies the canonical configuration path and environment.
+func ID(file, environment string) string {
+	if environment != "" {
+		file += "\x00" + environment
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(file)))[:12]
+}
+
+const defaultChoice = "default"
+
+// Environment normalizes the default environment and disallows names that look like IDs.
+func Environment(name string) (string, error) {
+	if name == "" || name == defaultChoice {
+		return "", nil
+	}
+	if !config.Slug.MatchString(name) || regexp.MustCompile("^[a-f0-9]{12}$").MatchString(name) {
+		return "", errors.New(
+			"choose an environment name up to 40 characters starting with a lowercase letter, using lowercase letters, digits and hyphens, distinct from a workspace ID",
+		)
+	}
+	return name, nil
+}
+
 // Open loads the saved state, taking the launch lock before reading for a mutating command.
 // The caller must close a non-nil lock when the command finishes.
 func (w *Workspace) Open(environment, namespace string, exclusive bool) (*os.File, error) {
-	identity := w.File
-	if environment != "" {
-		identity += "\x00" + environment
-	}
-	w.Owner = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))[:12]
+	w.Owner = ID(w.File, environment)
 	w.Namespace = "bothy-" + w.Owner
 	if namespace != "" && namespace != w.Namespace {
 		return nil, errors.New("workspace identity changed, run bothy list")

@@ -14,6 +14,14 @@ import (
 // DatabaseName restricts database names used in commands and snapshot paths.
 var DatabaseName = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_-]*$")
 
+// DefaultDatabase returns the database created by the selected add-on.
+func DefaultDatabase(service string) string {
+	if service == "postgis" || service == "mysql" {
+		return "app"
+	}
+	return "postgres"
+}
+
 // Run executes a local database operation through kubectl.
 func Run(s *cluster.Target, service, op, db, input, file string, replace bool) error {
 	if !DatabaseName.MatchString(db) {

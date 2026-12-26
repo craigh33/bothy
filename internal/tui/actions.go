@@ -1,15 +1,9 @@
 package tui
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"errors"
-	"os"
-	"os/exec"
 	"strings"
-	"syscall"
 
+	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -46,8 +40,8 @@ func (a *actionPanel) available(key rune) bool {
 }
 
 func (d *dashboardSession) openActions() {
-	w := d.w
-	if _, err := w.Open(w.State.Environment, w.Namespace, false); err != nil {
+	w, err := app.Open(d.w)
+	if err != nil {
 		d.message = err.Error()
 		return
 	}
@@ -118,7 +112,8 @@ func (d *dashboardSession) startAction() {
 		workspace.Restart: "Restarting workspace…", workspace.Watch: "Enabling config watch…", workspace.Unwatch: "Disabling config watch…",
 	}[change.Action]
 	d.message = ""
-	go func() { out <- actionResult{change.Action, runAction(change)} }()
+	client := d.client
+	go func() { out <- actionResult{change.Action, client.Transition(change)} }()
 }
 
 func (d *dashboardSession) finishAction(result actionResult) {
@@ -134,40 +129,4 @@ func (d *dashboardSession) finishAction(result actionResult) {
 		workspace.Start: "Workspace started.", workspace.Stop: "Workspace stopped.",
 		workspace.Restart: "Workspace restarted.", workspace.Watch: "Config watch enabled.", workspace.Unwatch: "Config watch disabled.",
 	}[result.action]
-}
-
-// The child sends one result over a private pipe. A watch closes the pipe
-// after startup and keeps running without an attached terminal or log file.
-func runAction(change workspace.Transition) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	request, err := json.Marshal(change)
-	if err != nil {
-		return err
-	}
-	reader, writer, err := os.Pipe()
-	if err != nil {
-		return err
-	}
-	defer reader.Close()
-	cmd := exec.CommandContext(context.Background(), exe, "_workspace")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Stdin = bytes.NewReader(request)
-	cmd.ExtraFiles = []*os.File{writer}
-	err = cmd.Start()
-	_ = writer.Close()
-	if err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	var message string
-	if err = json.NewDecoder(reader).Decode(&message); err != nil {
-		return errors.New("workspace command exited without reporting its status")
-	}
-	if message != "" {
-		return errors.New(message)
-	}
-	return nil
 }

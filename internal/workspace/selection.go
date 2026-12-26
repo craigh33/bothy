@@ -41,7 +41,7 @@ func (w *Workspace) serviceSelections(opt config.Options) ([]ServiceSelection, e
 			Name:     name,
 			Default:  cfg.DefaultDeploy(name, opt),
 			Pinned:   slices.Contains(opt.Services, name),
-			Override: "default",
+			Override: defaultChoice,
 		}
 		if enabled, ok := opt.Enabled[name]; ok {
 			row.Override = "disabled"
@@ -113,7 +113,7 @@ func applySelectionChanges(next map[string]bool, current, before, after []Servic
 			return fmt.Errorf("%s changed, reopen the selection", old.Name)
 		}
 		switch after[i].Override {
-		case "default":
+		case defaultChoice:
 			delete(next, old.Name)
 		case "enabled":
 			next[old.Name] = true

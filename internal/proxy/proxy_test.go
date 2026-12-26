@@ -1,11 +1,14 @@
 package proxy
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/craigh33/bothy/internal/store"
 	"github.com/craigh33/bothy/internal/workspace"
@@ -90,5 +93,34 @@ func TestHandler(t *testing.T) {
 		if response.Code != tc.status {
 			t.Fatalf("%s: %d, %s", tc.host, response.Code, response.Body)
 		}
+	}
+}
+
+func TestRun(t *testing.T) {
+	var network net.ListenConfig
+	reserved, err := network.Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, ok := reserved.Addr().(*net.TCPAddr)
+	if err = reserved.Close(); err != nil || !ok {
+		t.Fatal(err, addr)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var ready Info
+	err = Run(ctx, t.TempDir(), addr.Port, func(info Info) {
+		ready = info
+		cancel()
+	})
+	if err != nil || ready.Address != addr.String() || ready.Unreadable != nil {
+		t.Fatal(err, ready)
+	}
+	next, err := network.Listen(t.Context(), "tcp4", addr.String())
+	if err != nil {
+		t.Fatal("proxy still listening after cancellation", err)
+	}
+	if err = next.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

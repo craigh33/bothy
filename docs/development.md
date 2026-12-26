@@ -34,9 +34,19 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Skaffold plans and Kubernetes resources | [stack](../internal/stack), [manifest](../internal/manifest), [helm](../internal/helm) |
 | Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |
 | Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
-| Service health, metrics and terminal UI | [status](../internal/status), [tui](../internal/tui) |
+| Service health and metrics | [status](../internal/status) |
+| Interactive clients and workspace operations | [app](../internal/app) |
+| Terminal input and rendering | [tui](../internal/tui) |
 | Checkout Make targets | [tools/checkout](../tools/checkout) |
 | Release archives and verification | [tools/release](../tools/release) |
+
+### Build a client
+
+Use [internal/app](../internal/app) from a Go frontend in this repository. See the [headless client tests](../tests/integration/app_test.go) for a working example.
+
+- Open a config with `Project` or select a saved workspace with `Workspaces` and `Open`. Read typed service rows, metrics, logs and endpoints with `Inspect`. Stage switches with `OpenSelection`, then call `Save`.
+- Render the fields from `Tools`. Pass the chosen ID and values to `Prepare`. Show the target, effective values and any `Plan.Confirmation()` warning before calling `Client.Run`. Use `Client.Transition` for confirmed lifecycle actions.
+- Set `Client.Home` to the workspace home and `Client.Binary` to a trusted absolute path to the matching Bothy executable. Commands run in separate processes to isolate Kubernetes settings. Provide terminal streams for interactive tools. Other commands return a workspace or a bounded transcript. A dev worker can outlive its client.
 
 ## GitHub releases
 

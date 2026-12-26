@@ -83,12 +83,13 @@ func TestHandleEvent(t *testing.T) {
 }
 
 func TestPick(t *testing.T) {
-	d := dashboardSession{w: workspace.Workspace{Home: t.TempDir()}}
+	saved := switchDashboard(t).w
+	d := dashboardSession{w: workspace.Workspace{Home: saved.Home}}
 	d.picker = true
-	d.choices = []workspace.State{{Namespace: "bothy-aabbccddeeff", Name: "shop"}}
+	d.choices = []workspace.State{saved.State}
 	d.rows = []status.Service{{Name: "other"}}
 	d.pick('\r')
-	want := filepath.Join(d.w.Home, "stacks", "aabbccddeeff", "state.json")
+	want := filepath.Join(d.w.Home, "stacks", saved.Owner, "state.json")
 	if d.w.StatePath != want || d.w.Namespace != d.state.Namespace || d.state.Name != "shop" {
 		t.Fatal(d.w.StatePath, d.w.Namespace, d.state)
 	}

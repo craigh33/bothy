@@ -11,22 +11,22 @@ import (
 func (d *frame) drawEditor() {
 	e := d.editor
 	enabled, changed := 0, 0
-	for i, row := range e.rows {
+	for i, row := range e.Rows {
 		if row.Enabled {
 			enabled++
 		}
-		if row.Override != e.original[i].Override {
+		if e.Edited(i) {
 			changed++
 		}
 	}
 	d.printAt(1, 0, d.accent, fmt.Sprintf("BOTHY   /   Service switches   ·   %s", d.state))
-	counts := fmt.Sprintf("%d enabled   ·   %d disabled", enabled, len(e.rows)-enabled)
-	if e.options.Profile != "" {
-		counts += "   ·   Profile " + e.options.Profile
+	counts := fmt.Sprintf("%d enabled   ·   %d disabled", enabled, len(e.Rows)-enabled)
+	if profile := e.State().Profile; profile != "" {
+		counts += "   ·   Profile " + profile
 	}
 	d.printAt(1, 1, d.base, counts)
 	hint := "Saved choices apply on the next up or dev."
-	if e.watching {
+	if e.Watching() {
 		hint = "Save to reload the running dev session."
 	}
 	d.printAt(1, 2, d.dim, hint)
@@ -43,11 +43,11 @@ func (d *frame) drawEditor() {
 	d.printAt(1, headRow, d.dim, header)
 	const reserved = 8
 	room := d.height - reserved
-	start := max(0, min(e.index-room/2, len(e.rows)-room))
-	for i := start; i < min(len(e.rows), start+room); i++ {
+	start := max(0, min(e.index-room/2, len(e.Rows)-room))
+	for i := start; i < min(len(e.Rows), start+room); i++ {
 		d.drawSwitch(i, headRow+1+i-start, nameWidth)
 	}
-	info := fmt.Sprintf("%d/%d  %s", e.index+1, len(e.rows), e.rows[e.index].Name)
+	info := fmt.Sprintf("%d/%d  %s", e.index+1, len(e.Rows), e.Rows[e.index].Name)
 	d.printAt(1, d.height-3, d.base, info)
 	message, style := fmt.Sprintf("* %d unsaved", changed), d.accent
 	if changed == 0 {
@@ -57,22 +57,22 @@ func (d *frame) drawEditor() {
 		message, style = e.problem, d.warn
 	}
 	d.printAt(1, d.height-2, style, message)
-	keys := "Space toggle  Enter save  Esc  a actions"
+	keys := "Space toggle  Enter save  Esc  a  : tools"
 	if d.width >= wideScreen {
-		keys = "↑↓ move  Space toggle  u reset  Enter save  Esc cancel  a actions"
+		keys = "↑↓ move  Space toggle  u reset  Enter save  Esc back  a actions  : tools"
 	}
 	d.printAt(1, d.height-1, d.accent, keys)
 }
 
 func (d *frame) drawSwitch(i, y, width int) {
 	e := d.editor
-	row := e.rows[i]
+	row := e.Rows[i]
 	mark, edit := " ", " "
 	state, style := "Disabled", d.dim
 	if row.Enabled {
 		state, style = "Enabled", d.good
 	}
-	if row.Override != e.original[i].Override {
+	if e.Edited(i) {
 		edit = "*"
 	}
 	if i == e.index {
