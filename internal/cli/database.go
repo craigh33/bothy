@@ -67,16 +67,13 @@ func (c databaseCommand) run(w *workspace.Workspace, args []string) error {
 }
 
 func (c databaseCommand) database(args []string) (string, error) {
-	op, db := args[0], postgresService
+	op, db := args[0], postgres.DefaultDatabase(c.service)
 	switch c.service {
-	case postgresService:
-	case "postgis":
-		db = "app"
+	case postgresService, "postgis":
 	case "mysql":
 		if op != "connect" {
 			return "", errors.New("mysql supports db connect only")
 		}
-		db = "app"
 	default:
 		return "", errors.New("choose postgres, postgis or mysql")
 	}

@@ -8,6 +8,30 @@ curl -fsS -X POST http://127.0.0.1:8080/welcome
 
 Press `l` to see `Sent welcome email`. Type `/welcome` and press Enter to keep matching lines. Esc clears the filter. The panel refreshes every three seconds. Space pauses automatic updates so you can scroll with PgUp and PgDn.
 
+## Command palette
+
+Run `bothy ui` and press `:` or Ctrl-P. Type a command name and press Enter. The palette works in the workspace picker, the service list and the dashboard. Save or cancel any service edits first.
+
+### Start a project from the dashboard
+
+1. In a checkout without `bothy.yaml`, search for `init`. Check the directory, choose an image or Compose file if needed, and press Enter then `y`. Bothy writes and opens the config. Review it before launching.
+2. If the file already exists, use `open` to select it. Enter `preview` in **Environment** for an isolated workspace, or leave it blank for the default.
+3. Run `doctor` to check dependencies. Press Esc to return to search and Ctrl-U to clear it. Run `up` to start, or `dev` to watch local projects. Select a profile and [runtime](providers.md) as needed. In `dev`, set **Watch config** to **yes** to reload saved changes.
+4. Press Enter to review the target and options. Press `y` to launch or Esc to edit. Back on the dashboard, press `t` to switch services or `a` to stop the workspace.
+
+Tab and ↑/↓ move between fields. Use ←/→ to cycle choices, Backspace to delete and Ctrl-U to clear text. Relative paths start where you ran `bothy ui`. For `init`, the Compose file is relative to the chosen directory.
+
+| Task | Search for |
+| --- | --- |
+| Compare runtimes, browse add-ons or locate repositories | `providers`, `addons`, `discover` |
+| Preview services, reset switches or choose image sources | `services`, `reset`, `use` |
+| Inspect manifests, pods, events or logs | `render`, `status`, `events`, `logs`, `follow` |
+| Check addresses, reconnect forwards or serve HTTP routes | `ports`, `repair`, `proxy` (Esc stops the proxy) |
+| Open a shell or restart a deployment | `shell`, `restart` |
+| Work with [database snapshots](dev-config.md#postgresql-snapshots) | `db connect`, `db seed`, `db snapshot`, `db snapshots`, `db restore` |
+
+Shells, database clients and streaming logs use the terminal until you exit the client or interrupt the stream. Only seed or restore trusted files. Confirming a restore replaces objects in the displayed database and can delete data.
+
 ## Manage a workspace
 
 In the directory containing `bothy.yaml`, run `bothy ui`. Use `-e preview` to isolate a new environment or press `w` to pick a saved workspace. Press `a` for **Workspace actions**. On the first visit you can also press `a` directly from the service list. Save or cancel any edits first.
@@ -23,7 +47,7 @@ Check the workspace and cluster, choose an action and press `y` to confirm. Esc 
 
 Pressing `q` closes the UI. The workspace and its watch continue running. Reopen `bothy ui` to manage them, or run `bothy down` in the same environment. A watch started by an older Bothy version may need Ctrl-C in its original terminal.
 
-Bothy reuses the saved cluster, profile and `--published` choice. Use the [CLI](cli.md#watch-service-changes) for new launch flags or a registry push. Watch only trusted files. Reloads can run builds and jobs. Stopping, restarting or leaving a watch can [uninstall Helm releases](manifests.md#release-lifecycle) and delete chart-managed data.
+Workspace actions reuse the saved cluster, profile and image choice. Use `up` or `dev` in the [command palette](#command-palette) to change options or allow a registry push for one launch. Stop an existing watch before starting a new one. Watch only trusted files. Reloads can run builds and jobs. Stopping, restarting or leaving a watch can [uninstall Helm releases](manifests.md#release-lifecycle) and delete chart-managed data.
 
 ## Switch services
 
@@ -45,12 +69,12 @@ Switches persist across profiles in this workspace. Without config watching, the
 | Pod stuck starting | `e` shows events for the service and its current pods. `E` shows warnings across the workspace. | `bothy events --warnings` |
 | Restart count rising | `v` shows the previous container’s logs. | `bothy logs api --previous --tail 50 --follow=false` |
 | Requests failing | `l` shows recent logs. `L` follows the stream until Ctrl-C. | `bothy logs api` |
-| `PortOffline` | `1` shows the repair command. | `bothy ports --repair` |
+| `PortOffline` | Press `:`, type `repair` and press Enter. | `bothy ports --repair` |
 | Slow responses | `m` shows CPU and memory samples. | `bothy status --metrics` |
 
 Use `w` and Enter to switch projects or environments. Outside a project, `bothy ui` opens the workspace picker. Use `bothy ui -w welcome` to jump to a known workspace. Tab cycles through the five views. Press `?` for help or `q` to quit.
 
-Press `s` for a container shell if the image includes one. On a database add-on, `d` opens the database client. Press `r` then `y` to restart the selected deployment. For projects with both sources, `b` selects a local build and `p` selects the published image for the next launch.
+Press `s` for a container shell if the image includes one. On a database add-on, `d` opens the database client. Press `r` then `y` to restart the selected deployment. For projects with both sources, `b` selects a local build and `p` selects the published image for the next launch. Press `u` on the dashboard to restore the configured image choice.
 
 ## Read CPU and memory
 

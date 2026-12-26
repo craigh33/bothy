@@ -30,6 +30,7 @@ func (k kindSuite) dashboardLifecycle(t *testing.T) {
 	}
 	w := workspace.Workspace{Home: os.Getenv("BOTHY_HOME"), File: filepath.Join(dir, "bothy.yaml")}
 	const spec = `name: lifecycle
+profiles: {site: [web]}
 projects:
   api: {deploy: false, image: nginx:stable-alpine, ports: [{port: 80}]}
   web: {image: nginx:stable-alpine}
@@ -55,6 +56,10 @@ projects:
 		d.press(t, "\r")
 		d.action(t, "s", "Workspace started.")
 		waitForDashboardState(t, &w, "running", "web")
+		d.tool(t, "status")
+		d.wait(t, "Success")
+		d.wait(t, "deployment.apps/web")
+		d.closeResult(t)
 		ns := w.Namespace
 		uid := []string{"kubectl", "-n", ns, "get", "deployment/web", "-o", "jsonpath={.metadata.uid}"}
 		before := runKind(t, dir, uid...)
@@ -78,6 +83,19 @@ projects:
 		waitForDashboardState(t, &w, "watching", "api", "web")
 		runKind(t, dir, "kubectl", "-n", ns, "wait", "--for=create", "deployment/api", "--timeout=30s")
 		runKind(t, dir, "kubectl", "-n", ns, "rollout", "status", "deployment/api", "--timeout=30s")
+		d.action(t, "x", "Workspace stopped.")
+		waitForDashboardState(t, &w, "stopped")
+
+		d.tool(t, "up")
+		d.wait(t, "Enter review")
+		d.press(t, "\x1b[C\r")
+		d.wait(t, "y confirm")
+		d.press(t, "y")
+		d.wait(t, "t services")
+		waitForDashboardState(t, &w, "running", "api", "web")
+		if w.State.Profile != "site" {
+			t.Fatal("expected profile from the launch form", w.State.Profile)
+		}
 		d.action(t, "x", "Workspace stopped.")
 		waitForDashboardState(t, &w, "stopped")
 	})

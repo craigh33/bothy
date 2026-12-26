@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,8 +51,28 @@ func routes(list workspace.Inventory) map[string]route {
 	return result
 }
 
+// Info describes the bound loopback listener and its initial workspace routes.
+type Info struct {
+	Address    string
+	URLs       []string
+	Unreadable error
+}
+
 // Serve routes localhost requests to the current workspace port forwards.
 func Serve(home string, port int) error {
+	return Run(context.Background(), home, port, func(info Info) {
+		if info.Unreadable != nil {
+			fmt.Fprintln(os.Stderr, "bothy: use workspace ID addresses until all files are readable:", info.Unreadable)
+		}
+		fmt.Fprintf(os.Stdout, "Bothy HTTP proxy on %s. Press Ctrl-C to stop.\n", info.Address)
+		for _, u := range info.URLs {
+			fmt.Fprintln(os.Stdout, u)
+		}
+	})
+}
+
+// Run reports a successful bind and closes the listener when ctx is cancelled.
+func Run(ctx context.Context, home string, port int, ready func(Info)) error {
 	if port < 1 || port > 65535 {
 		return errors.New("port must be between 1 and 65535")
 	}
@@ -59,33 +80,34 @@ func Serve(home string, port int) error {
 	if err != nil {
 		return err
 	}
-	if list.Unreadable != nil {
-		fmt.Fprintln(os.Stderr, "bothy: use workspace ID addresses until all files are readable:", list.Unreadable)
-	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	bind, cancel := context.WithTimeout(ctx, 5*time.Second)
 	var network net.ListenConfig
-	listener, err := network.Listen(ctx, "tcp4", addr)
+	listener, err := network.Listen(bind, "tcp4", addr)
 	cancel()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = listener.Close() }()
-	fmt.Fprintf(os.Stdout, "Bothy HTTP proxy on %s. Press Ctrl-C to stop.\n", addr)
-	var hosts []string
+	info := Info{Address: addr, Unreadable: list.Unreadable}
 	for name := range routes(list) {
-		hosts = append(hosts, name)
+		info.URLs = append(info.URLs, "http://"+net.JoinHostPort(name, strconv.Itoa(port)))
 	}
-	slices.Sort(hosts)
-	for _, h := range hosts {
-		fmt.Fprintf(os.Stdout, "http://%s:%d\n", h, port)
+	slices.Sort(info.URLs)
+	if ready != nil {
+		ready(info)
 	}
 	srv := http.Server{
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		Handler:           handler(home, port),
 	}
-	return srv.Serve(listener)
+	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
+	defer stop()
+	if err = srv.Serve(listener); ctx.Err() != nil && errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 func handler(home string, port int) http.HandlerFunc {

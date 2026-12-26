@@ -53,7 +53,11 @@ func Providers() []Provider {
 
 // Options selects a runtime for a single command. Registry pushes are opt-in per launch.
 type Options struct {
-	Runtime, Cluster, Context, Kubeconfig, Registry string
+	Runtime    string `json:"runtime,omitempty"`
+	Cluster    string `json:"cluster,omitempty"`
+	Context    string `json:"context,omitempty"`
+	Kubeconfig string `json:"kubeconfig,omitempty"`
+	Registry   string `json:"registry,omitempty"`
 }
 
 // ExistingConfig resolves kubectl's file list relative to the invoking directory.

@@ -1,0 +1,156 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace"
+)
+
+// View selects additional data to fetch alongside service health.
+type View int
+
+const events = "events"
+
+const (
+	Overview View = iota
+	Logs
+	Events
+	Metrics
+	Grafana
+	Previous
+	Warnings
+)
+
+// Snapshot reports one workspace at a point in time. Selected indexes Rows
+// when nonempty. A detail or selection error leaves service health available.
+type Snapshot struct {
+	State      workspace.State
+	Rows       []status.Service
+	Selected   int
+	Selections []workspace.ServiceSelection
+	Logs       []string
+	Events     []string
+	Grafana    *GrafanaEndpoints
+	Updated    time.Time
+
+	Err, SelectionErr, DetailErr error
+}
+
+// GrafanaEndpoints reports the selected dashboard and exposed telemetry receivers.
+type GrafanaEndpoints struct {
+	URL, OTLPHTTP, OTLPGRPC string
+	Offline                 bool
+}
+
+// Inspect uses a fresh workspace copy so concurrent requests cannot redirect
+// each other's cluster context or namespace.
+func Inspect(ctx context.Context, w workspace.Workspace, selected string, view View) Snapshot {
+	w, err := Open(w)
+	if err != nil {
+		return Snapshot{Err: err}
+	}
+	s := Snapshot{State: w.State, Updated: time.Now()}
+	s.Selections, s.SelectionErr = w.ServiceSelections(serviceOptions(w.State))
+	if w.State.Namespace == "" || w.State.Phase == "stopped" && view != Warnings {
+		return s
+	}
+	if w.Backend == cluster.Existing {
+		if w.Commands == nil {
+			w.Commands = command.Executor{}
+		}
+		if s.Err = w.CheckContext(ctx); s.Err != nil {
+			return s
+		}
+	}
+	if w.State.Phase != "stopped" {
+		s.Rows, s.Err = status.Services(ctx, &w)
+		if s.Err != nil {
+			return s
+		}
+	}
+	if len(s.Rows) == 0 && view != Warnings {
+		return s
+	}
+	var row status.Service
+	if len(s.Rows) > 0 {
+		s.Selected = max(0, slices.IndexFunc(s.Rows, func(row status.Service) bool { return row.Name == selected }))
+		row = s.Rows[s.Selected]
+	}
+	switch view {
+	case Overview:
+		return s
+	case Logs, Previous:
+		s.Logs, s.DetailErr = logLines(ctx, &w, row, view == Previous)
+	case Events, Warnings:
+		s.Events, s.DetailErr = eventLines(ctx, &w, row, view == Warnings)
+	case Metrics:
+		s.DetailErr = status.Measure(ctx, &w, s.Rows)
+	case Grafana:
+		s.Grafana = grafanaEndpoints(&w, s.Rows, row.Name)
+	}
+	return s
+}
+
+func grafanaEndpoints(w *workspace.Workspace, rows []status.Service, name string) *GrafanaEndpoints {
+	if !slices.ContainsFunc(rows, func(r status.Service) bool { return r.Name == "lgtm" && r.Source == "add-on" }) {
+		return nil
+	}
+	var endpoints GrafanaEndpoints
+	const dashboard = "lgtm:3000"
+	if b, ok := w.State.Ports[dashboard]; ok {
+		endpoints.Offline = w.State.Phase == "running" && !w.Owns(dashboard, b)
+		if !endpoints.Offline {
+			endpoints.URL = fmt.Sprintf("http://127.0.0.1:%d/d/bothy-services/bothy-services?var-service=%s",
+				b.Local, url.QueryEscape(name))
+		}
+	}
+	if b, ok := w.State.Ports["lgtm:4318"]; ok {
+		endpoints.OTLPHTTP = fmt.Sprintf("http://127.0.0.1:%d", b.Local)
+	}
+	if b, ok := w.State.Ports["lgtm:4317"]; ok {
+		endpoints.OTLPGRPC = fmt.Sprintf("http://127.0.0.1:%d", b.Local)
+	}
+	return &endpoints
+}
+
+func logLines(ctx context.Context, w *workspace.Workspace, row status.Service, prior bool) ([]string, error) {
+	if prior && row.Restarts == 0 {
+		return nil, nil
+	}
+	args := []string{
+		"logs",
+		"deployment/" + row.Deployment,
+		"--timestamps",
+		"--tail=200",
+		"--limit-bytes=65536",
+		"--pod-running-timeout=2s",
+	}
+	if prior {
+		args = append(args, "--previous")
+	}
+	data, err := status.Observe(ctx, w, args...)
+	if err != nil || len(data) == 0 {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n"), nil
+}
+
+func eventLines(ctx context.Context, w *workspace.Workspace, row status.Service, warningsOnly bool) ([]string, error) {
+	args := []string{"get", events, "-o", "json"}
+	if warningsOnly {
+		args = append(args, "--field-selector=type=Warning")
+	}
+	data, err := status.Observe(ctx, w, args...)
+	if err != nil {
+		return nil, err
+	}
+	return row.Events(data, warningsOnly)
+}

@@ -3,12 +3,15 @@ package workspace
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/tests/mocks"
 )
 
 func lifecycleWorkspace(t *testing.T) (*Workspace, *launchRunner) {
@@ -37,6 +40,189 @@ func lifecycleWorkspace(t *testing.T) (*Workspace, *launchRunner) {
 	runner := &launchRunner{failed: errors.New("stop failed")}
 	runner.install(t, w)
 	return w, runner
+}
+
+func TestApplyLaunch(t *testing.T) {
+	const spec = `profiles: {site: [web]}
+projects:
+  api: {image: nginx, context: .}
+  web: {image: nginx, context: .}
+`
+	for _, tc := range []struct {
+		name, action     string
+		launch           LaunchOptions
+		selected, builds []string
+	}{
+		{"up", Start, LaunchOptions{}, []string{"api", "web"}, []string{"web"}},
+		{"published", Start, LaunchOptions{Profile: "site", Published: true}, []string{"web"}, nil},
+		{"watch", Develop, LaunchOptions{WatchConfig: true, Published: true}, []string{"api", "web"}, nil},
+		{"dev", Develop, LaunchOptions{Profile: "site", Services: []string{"api"}}, []string{"api", "web"}, []string{"api"}},
+	} {
+		w, _ := lifecycleWorkspace(t)
+		if err := os.WriteFile(w.File, []byte(spec), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(w.Home, "Dockerfile"), []byte("FROM scratch\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		w.State.Sources = map[string]string{"api": "published", "web": "local"}
+		if err := store.Save(w.StatePath, w.State); err != nil {
+			t.Fatal(err)
+		}
+		if len(tc.launch.Services) > 0 {
+			if err := w.SetServices([]string{"api"}, "disable"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		change := Transition{
+			File:      w.File,
+			Namespace: w.Namespace,
+			State:     w.State,
+			Action:    tc.action,
+			Launch:    &tc.launch,
+		}
+		if err := w.Apply(t.Context(), change); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		saved, err := readState(w.StatePath, w.Owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(saved.Selected)
+		if saved.Profile != tc.launch.Profile || saved.Published != tc.launch.Published ||
+			saved.WatchConfig != tc.launch.WatchConfig || !slices.Equal(saved.DevServices, tc.launch.Services) ||
+			!slices.Equal(saved.Selected, tc.selected) || !slices.Equal(saved.Builds, tc.builds) ||
+			saved.Cluster != "bothy-other" || (saved.Phase == phaseRunning) != (tc.action == Start) {
+			t.Fatalf("unexpected %s launch: %+v", tc.name, saved)
+		}
+	}
+}
+
+func TestApplyNewWorkspace(t *testing.T) {
+	w, _ := lifecycleWorkspace(t)
+	lock, err := w.Open("qa", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := Transition{
+		File: w.File, Namespace: w.Namespace, Action: Start, State: w.State,
+		Launch: &LaunchOptions{Target: cluster.Options{Runtime: "kind", Cluster: "development"}},
+	}
+	err = w.Apply(t.Context(), change)
+	if closeErr := lock.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err == nil || !strings.Contains(err.Error(), "stop the current") {
+		t.Fatal(err)
+	}
+	if err = w.Apply(t.Context(), change); err != nil {
+		t.Fatal(err)
+	}
+	if w.State.Cluster != "bothy-development" || w.State.Environment != "qa" || w.State.Phase != phaseRunning {
+		t.Fatal(w.State)
+	}
+	if err = w.Apply(t.Context(), change); err == nil || !strings.Contains(err.Error(), "workspace changed") {
+		t.Fatal(err)
+	}
+	change.State.Environment = "invalid/name"
+	if err = w.Apply(t.Context(), change); err == nil || !strings.Contains(err.Error(), "environment name") {
+		t.Fatal(err)
+	}
+}
+
+func TestApplyLaunchGuards(t *testing.T) {
+	for _, tc := range []struct {
+		name, action, phase string
+		launch              *LaunchOptions
+		want                string
+	}{
+		{"no dev options", Develop, phaseRunning, nil, "reopen"},
+		{"implicit start", Start, phaseRunning, nil, "reopen"},
+		{"dev in progress", Start, phaseWatching, &LaunchOptions{}, "stop the current"},
+		{"second dev", Develop, phaseWatching, &LaunchOptions{}, "stop the current"},
+		{"starting", Develop, phaseStarting, &LaunchOptions{}, "stop the current"},
+		{"stop", Stop, phaseRunning, &LaunchOptions{}, "only up and dev"},
+		{"restart", Restart, phaseRunning, &LaunchOptions{}, "only up and dev"},
+		{"watch", Watch, phaseRunning, &LaunchOptions{}, "only up and dev"},
+		{"unwatch", Unwatch, phaseWatching, &LaunchOptions{}, "only up and dev"},
+		{"watch on up", Start, phaseRunning, &LaunchOptions{WatchConfig: true}, "require bothy dev"},
+		{"service on up", Start, phaseRunning, &LaunchOptions{Services: []string{"api"}}, "require bothy dev"},
+		{"published service", Develop, phaseRunning, &LaunchOptions{Services: []string{"web"}, Published: true}, "choose local"},
+		{"unknown service", Develop, phaseRunning, &LaunchOptions{Services: []string{"missing"}}, "unknown service"},
+		{"unknown profile", Start, phaseRunning, &LaunchOptions{Profile: "missing"}, "unknown profile"},
+		{"target change", Start, phaseRunning, &LaunchOptions{Target: cluster.Options{Cluster: "new"}}, "bothy down"},
+		{"context change", Develop, phaseRunning, &LaunchOptions{Target: cluster.Options{Context: "new"}}, "bothy down"},
+		{"registry on kind", Start, phaseRunning, &LaunchOptions{Target: cluster.Options{Registry: "registry.test"}}, "existing Kubernetes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, r := lifecycleWorkspace(t)
+			w.State.Phase = tc.phase
+			if err := store.Save(w.StatePath, w.State); err != nil {
+				t.Fatal(err)
+			}
+			change := Transition{
+				Action:    tc.action,
+				State:     w.State,
+				File:      w.File,
+				Namespace: w.Namespace,
+				Launch:    tc.launch,
+			}
+			err := w.Apply(t.Context(), change)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || len(r.deleted) > 0 ||
+				w.State.Phase != tc.phase {
+				t.Fatal(err, r.deleted, w.State.Phase)
+			}
+		})
+	}
+}
+
+func TestApplyLaunchRegistry(t *testing.T) {
+	for _, key := range []string{
+		"HELM_KUBEAPISERVER", "HELM_KUBECONTEXT", "SKAFFOLD_KUBECONFIG",
+		"SKAFFOLD_KUBE_CONTEXT", "SKAFFOLD_DEFAULT_REPO", "SKAFFOLD_PUSH",
+	} {
+		t.Setenv(key, "")
+	}
+	w, _ := lifecycleWorkspace(t)
+	w.State.Phase = "stopped"
+	if err := store.Save(w.StatePath, w.State); err != nil {
+		t.Fatal(err)
+	}
+	previous := w.Commands
+	w.Commands = &mocks.MockRunner{
+		RunFunc: previous.Run,
+		OutputFunc: func(cmd *exec.Cmd) (string, error) {
+			if cmd.Args[1] == "config" {
+				return `{"current-context":"team","clusters":[{"name":"test","cluster":{"server":"https://test.invalid"}}]}`, nil
+			}
+			return previous.Output(cmd)
+		},
+	}
+	const registry = "registry.test/demo"
+	target := cluster.Options{
+		Runtime:    cluster.Existing,
+		Context:    "team",
+		Kubeconfig: filepath.Join(w.Home, "test.yaml"),
+		Registry:   registry,
+	}
+	change := Transition{
+		File: w.File, State: w.State, Namespace: w.Namespace, Action: Start, Launch: &LaunchOptions{Target: target},
+	}
+	if err := w.Apply(t.Context(), change); err != nil {
+		t.Fatal(err)
+	}
+	if w.Registry != registry || w.ImageMode != cluster.ImageRegistry || w.State.Kubeconfig != target.Kubeconfig ||
+		w.State.Cluster != target.Context || w.State.Runtime != cluster.Existing {
+		t.Fatalf("unexpected target: %+v", w.State)
+	}
+	data, err := os.ReadFile(w.StatePath)
+	if err != nil || strings.Contains(string(data), registry) {
+		t.Fatal("saved a registry", err)
+	}
+	change.State, change.Launch = w.State, &LaunchOptions{}
+	if err := w.Apply(t.Context(), change); err != nil || w.Registry != "" || w.ImageMode != "" {
+		t.Fatalf("unexpected registry reuse: %q %q %v", w.Registry, w.ImageMode, err)
+	}
 }
 
 func TestApply(t *testing.T) {

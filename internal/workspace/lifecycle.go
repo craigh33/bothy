@@ -13,19 +13,44 @@ import (
 
 // Transition identifies the workspace and launch the user confirmed.
 type Transition struct {
-	File      string `json:"file"`
-	Namespace string `json:"namespace"`
-	State     State  `json:"state"`
-	Action    string `json:"action"`
+	File      string         `json:"file"`
+	Namespace string         `json:"namespace"`
+	State     State          `json:"state"`
+	Action    string         `json:"action"`
+	Launch    *LaunchOptions `json:"launch,omitempty"`
+}
+
+// LaunchOptions specifies an explicit up or dev invocation. Target settings
+// such as a registry are passed to the worker only for this invocation.
+type LaunchOptions struct {
+	Profile     string          `json:"profile,omitempty"`
+	Services    []string        `json:"services,omitempty"`
+	Published   bool            `json:"published,omitempty"`
+	WatchConfig bool            `json:"watchConfig,omitempty"`
+	Target      cluster.Options `json:"target,omitzero"`
 }
 
 const (
 	Start   = "start"
+	Develop = actionDev
 	Stop    = "stop"
 	Restart = "restart"
 	Watch   = "watch"
 	Unwatch = "unwatch"
 )
+
+func (o LaunchOptions) validate(action, phase string) error {
+	if action != Start && action != Develop {
+		return errors.New("only up and dev accept launch options")
+	}
+	if action == Start && (len(o.Services) != 0 || o.WatchConfig) {
+		return errors.New("named services and --watch-config require bothy dev")
+	}
+	if phase == phaseWatching || phase == phaseStarting {
+		return errors.New("stop the current launch or watch first")
+	}
+	return nil
+}
 
 // Allows reports the actions that can be applied to this launch.
 func (s State) Allows(action string) bool {
@@ -76,13 +101,28 @@ func (w *Workspace) openTransition(change Transition) error {
 	if change.Namespace == "" || !filepath.IsAbs(change.File) {
 		return errors.New("missing workspace identity")
 	}
+	if change.Launch != nil {
+		env, err := Environment(change.State.Environment)
+		if err != nil {
+			return err
+		}
+		change.State.Environment = env
+	}
 	w.File = change.File
 	if _, err := w.Open(change.State.Environment, change.Namespace, false); err != nil {
 		return err
 	}
 	state := w.State
-	if !state.sameLaunch(change.State) || state.Phase != change.State.Phase || !state.Allows(change.Action) {
+	if !state.sameLaunch(change.State) || state.Phase != change.State.Phase ||
+		change.Launch == nil && !state.Allows(change.Action) {
 		return errors.New("workspace changed, reopen workspace actions")
+	}
+	var target cluster.Options
+	if change.Launch != nil {
+		if err := change.Launch.validate(change.Action, state.Phase); err != nil {
+			return err
+		}
+		target = change.Launch.Target
 	}
 	if change.Action != Stop {
 		file, err := filepath.EvalSymlinks(w.File)
@@ -93,7 +133,7 @@ func (w *Workspace) openTransition(change Transition) error {
 			return errors.New("workspace path changed, reopen the project")
 		}
 	}
-	return w.SelectRuntime(cluster.Options{})
+	return w.SelectRuntime(target)
 }
 
 // Apply runs a confirmed action with the same launch lock, configuration and
@@ -104,11 +144,11 @@ func (w *Workspace) Apply(ctx context.Context, change Transition) (err error) {
 	}
 	state := w.State
 	opt := config.Options{Profile: state.Profile, Published: state.Published, File: w.File, Sources: state.Sources}
-	dev := change.Action == Watch || change.Action == Restart && state.Phase == phaseWatching
-	if dev && state.Phase == phaseWatching {
+	replaceDev := state.Phase == phaseWatching && (change.Action == Watch || change.Action == Restart)
+	if replaceDev {
 		opt.Services = state.DevServices
 	}
-	if change.Action == Restart || change.Action == Unwatch || change.Action == Watch && state.Phase == phaseWatching {
+	if change.Action == Restart || change.Action == Unwatch || replaceDev {
 		if err = w.validateReplacement(opt); err != nil {
 			return err
 		}
@@ -126,8 +166,14 @@ func (w *Workspace) Apply(ctx context.Context, change Transition) (err error) {
 			return err
 		}
 	}
+	dev := change.Action == Watch || replaceDev
+	watch := change.Action == Watch || state.WatchConfig
+	if launch := change.Launch; launch != nil {
+		opt = config.Options{Profile: launch.Profile, Services: launch.Services, Published: launch.Published}
+		dev, watch = change.Action == Develop, launch.WatchConfig
+	}
 	if dev {
-		return w.Launch(actionDev, opt, change.Action == Watch || state.WatchConfig)
+		return w.Launch(actionDev, opt, watch)
 	}
 	return w.Launch("up", opt, false)
 }

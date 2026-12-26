@@ -83,7 +83,7 @@ If a workspace file is unreadable, `bothy list --json` still prints healthy work
 
 ## Inspect and troubleshoot
 
-Open `bothy ui` and press `a` to [start, stop, restart or watch a workspace](observability.md#manage-a-workspace). For a terminal or a script, start with the following checks.
+Open `bothy ui` and press `a` to [start, stop, restart or watch a workspace](observability.md#manage-a-workspace). Press `:` to [run commands in the dashboard](observability.md#command-palette). For scripts, start with the following checks.
 
 ```sh
 bothy status --json
