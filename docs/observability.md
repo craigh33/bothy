@@ -8,6 +8,19 @@ curl -fsS -X POST http://127.0.0.1:8080/welcome
 
 Press `l` to see `Sent welcome email`. Type `/welcome` and press Enter to keep matching lines. Esc clears the filter. The panel refreshes every three seconds. Space pauses automatic updates so you can scroll with PgUp and PgDn.
 
+## Switch services
+
+The dashboard lists disabled projects above the live deployments. Press `t` to see every project in the workspace, including those without a deployment. Before the first launch, `bothy ui` opens this panel directly.
+
+Try the [two-service example](getting-started.md#share-code-across-services). Run `bothy dev --watch-config --profile frontend -e preview` in one terminal and `bothy ui -e preview` in another.
+
+1. Press `t` and select `web` with ↑/↓ or `j`/`k`.
+2. Press Space to disable it. An asterisk marks each unsaved change. Keep at least one project enabled.
+3. Press Enter to save all changes together or Esc to discard them. The [config watcher](cli.md#watch-service-changes) reloads the workspace. Check the live table to see when `web` disappears.
+4. To restore `web`, press `t`, select it, press `u` to clear its override and press Enter.
+
+Switches persist across profiles in this workspace. Without `--watch-config`, they apply on the next `up` or `dev`. Projects named in `bothy dev NAME` stay enabled for that session. Jobs and add-ons follow the project configuration.
+
 ## When a service fails
 
 | What you see | In the UI | From a terminal |

@@ -14,6 +14,25 @@ import (
 	"time"
 )
 
+type serviceSetting struct {
+	Name     string `json:"name"`
+	Enabled  bool   `json:"enabled"`
+	Override string `json:"override"`
+	Source   string `json:"source"`
+}
+
+func checkServices(t *testing.T, dir, bin string, api, web serviceSetting, flags ...string) {
+	t.Helper()
+	args := append([]string{bin, "services", "--json"}, flags...)
+	var rows []serviceSetting
+	if err := json.Unmarshal([]byte(runKind(t, dir, args...)), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(rows, []serviceSetting{api, web}) {
+		t.Fatalf("services %v: got %+v, want %+v and %+v", flags, rows, api, web)
+	}
+}
+
 func TestServiceSwitches(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "bothy")
 	runKind(t, "../..", "go", "build", "-o", bin, "./cmd")
@@ -32,46 +51,29 @@ projects:
 	if err := os.WriteFile(local, []byte("projects: {web: {deploy: false}}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	type service struct {
-		Name     string `json:"name"`
-		Enabled  bool   `json:"enabled"`
-		Override string `json:"override"`
-		Source   string `json:"source"`
-	}
-	check := func(api, web service, flags ...string) {
-		t.Helper()
-		args := append([]string{bin, "services", "--json"}, flags...)
-		var rows []service
-		if err := json.Unmarshal([]byte(runKind(t, dir, args...)), &rows); err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(rows, []service{api, web}) {
-			t.Fatalf("services %v: got %+v, want %+v and %+v", flags, rows, api, web)
-		}
-	}
-	api := service{"api", true, "default", "published"}
-	web := service{"web", false, "default", "none"}
-	enabled := service{"web", true, "enabled", "published"}
-	disabled := service{"api", false, "disabled", "none"}
-	check(api, web)
+	api := serviceSetting{"api", true, "default", "published"}
+	web := serviceSetting{"web", false, "default", "none"}
+	enabled := serviceSetting{"web", true, "enabled", "published"}
+	disabled := serviceSetting{"api", false, "disabled", "none"}
+	checkServices(t, dir, bin, api, web)
 	runKind(t, dir, bin, "use", "local", "api")
 	runKind(t, dir, bin, "enable", "web")
 	runKind(t, dir, bin, "disable", "api")
-	check(disabled, enabled, "--profile", "full")
-	check(api, web, "-e", "preview")
+	checkServices(t, dir, bin, disabled, enabled, "--profile", "full")
+	checkServices(t, dir, bin, api, web, "-e", "preview")
 	runKind(t, dir, bin, "disable", "api", "web", "-e", "preview")
-	check(disabled, service{"web", false, "disabled", "none"}, "-e", "preview")
+	checkServices(t, dir, bin, disabled, serviceSetting{"web", false, "disabled", "none"}, "-e", "preview")
 	bad := exec.Command(bin, "disable", "web", "missing")
 	bad.Dir = dir
 	if out, err := bad.CombinedOutput(); err == nil || !strings.Contains(string(out), "missing") {
 		t.Fatalf("unknown service: %v %s", err, out)
 	}
-	check(disabled, enabled)
+	checkServices(t, dir, bin, disabled, enabled)
 	runKind(t, dir, bin, "services", "--reset", "api")
 	api.Source = "local"
-	check(api, enabled)
+	checkServices(t, dir, bin, api, enabled)
 	runKind(t, dir, bin, "services", "--reset")
-	check(api, web)
+	checkServices(t, dir, bin, api, web)
 }
 
 func (k kindSuite) watchConfig(t *testing.T) {
@@ -148,7 +150,7 @@ func (k kindSuite) switchAPI(t *testing.T, dir, namespace, log string, done <-ch
 	}
 	runKind(t, dir, k.binary, "disable", "api")
 	offset = waitForWatch(t, log, done, "Reloading workspace", offset)
-	waitForWatch(t, log, done, "Watching for changes", offset)
+	offset = waitForWatch(t, log, done, "Watching for changes", offset)
 	out := runKind(
 		t,
 		dir,
@@ -166,6 +168,23 @@ func (k kindSuite) switchAPI(t *testing.T, dir, namespace, log string, done <-ch
 		t.Fatalf("disabled api retained %s", out)
 	}
 	runKind(t, dir, "kubectl", "-n", namespace, "rollout", "status", "deployment/web", "--timeout=30s")
+
+	getWeb := []string{"kubectl", "-n", namespace, "get", "deployment/web", "-o", "jsonpath={.metadata.uid}"}
+	webUID := runKind(t, dir, getWeb...)
+	k.enableAPIFromDashboard(t, dir)
+	checkServices(t, dir, k.binary,
+		serviceSetting{"api", true, "enabled", "published"},
+		serviceSetting{"web", true, "default", "published"},
+	)
+	offset = waitForWatch(t, log, done, "Reloading workspace", offset)
+	waitForWatch(t, log, done, "Watching for changes", offset)
+	runKind(t, dir, "kubectl", "-n", namespace, "get", "service/api", "-o", "name")
+	for _, app := range []string{"api", "web"} {
+		runKind(t, dir, "kubectl", "-n", namespace, "rollout", "status", "deployment/"+app, "--timeout=30s")
+	}
+	if webUID == "" || runKind(t, dir, getWeb...) != webUID {
+		t.Fatal("restoring api replaced the web deployment")
+	}
 }
 
 func waitForWatch(t *testing.T, path string, done <-chan struct{}, marker string, offset int) int {

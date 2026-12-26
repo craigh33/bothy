@@ -53,6 +53,14 @@ func (d *dashboard) draw(screen tcell.Screen) {
 		f.drawPicker()
 	case d.help:
 		f.drawHelp()
+	case d.editor != nil:
+		f.drawEditor()
+	case d.state.Namespace == "" && d.state.Phase == "" && d.err == nil:
+		f.printAt(1, 0, f.accent, fmt.Sprintf("BOTHY   /   %s", d.state))
+		f.printAt(1, 1, f.base, "Not started. Run bothy up or bothy dev.")
+		f.printAt(1, 2, f.dim, runewidth.Truncate(d.serviceSummary, width-2, "…"))
+		f.printAt(1, height-2, f.dim, d.message)
+		f.printAt(1, height-1, f.accent, "t services   w workspaces   ? help   q quit")
 	default:
 		f.drawHeader()
 		y := f.drawServices()
@@ -120,13 +128,13 @@ func (d *frame) drawPicker() {
 func (d *frame) drawHelp() {
 	d.printAt(1, 0, d.accent, "BOTHY   /   Keyboard shortcuts")
 	for i, line := range []string{
-		"↑↓ j/k   Select service    w  Workspaces",
+		"↑↓ j/k   Select service    t  Switches",
 		"← → Tab  Change view       1  Overview",
 		"l  Logs    v  Previous     L  Follow logs",
-		"e  Events  E  Workspace warnings",
+		"e  Events  E  Warnings     w  Workspaces",
 		"m  CPU and memory          g  Grafana",
 		"/  Filter panel    Esc  Clear / overview",
-		"PgUp PgDn  Scroll     Home End  First / last",
+		"PgUp PgDn  Scroll    Home End  First / last",
 		"Space  Pause / resume      q  Quit",
 		"s  Shell   d  Database     r  Restart",
 		"b  Build locally   p  Use published image",
@@ -155,7 +163,7 @@ func (d *frame) drawHeader() {
 		mode, modeStyle = "PAUSED", d.warn
 	case d.updated.IsZero():
 		mode, modeStyle = "LOADING", d.dim
-	case d.state.Phase != "running" && d.state.Phase != "watching":
+	case d.state.Phase != runningPhase && d.state.Phase != watchingPhase:
 		mode, modeStyle = strings.ToUpper(d.state.Phase), d.warn
 	}
 	d.printAt(
@@ -169,6 +177,7 @@ func (d *frame) drawHeader() {
 		),
 	)
 	d.printAt(d.width-len(mode)-2, 0, modeStyle, mode)
+	d.printAt(1, 2, d.dim, runewidth.Truncate(d.serviceSummary, d.width-2, "…"))
 	stamp := ""
 	if !d.updated.IsZero() {
 		stamp = "   ·   " + d.updated.Format("15:04:05")
@@ -194,7 +203,7 @@ func (d *frame) drawServices() int {
 	}
 	d.printAt(0, 3, d.dim, header)
 	if len(d.rows) == 0 {
-		msg := "No deployments. Run bothy up or press w."
+		msg := "No deployments. Press t for services."
 		if d.updated.IsZero() {
 			msg = "Reading workspace…"
 		}
@@ -352,9 +361,9 @@ func (d *frame) drawDetails(y int) {
 }
 
 func (d *frame) drawFooter() {
-	footer := "↑↓ select   ? help   w workspaces   q quit"
+	footer := "↑↓ move  t services  w switch  ? help  q"
 	if d.width >= wideScreen {
-		footer = "↑↓ select   Tab view   / filter   Space pause   w switch   ? help   q quit"
+		footer = "↑↓ move  t services  Tab view  / filter  Space pause  w switch  ? help  q"
 	}
 	if d.searching {
 		footer = "Filter: " + d.filter + "▏"

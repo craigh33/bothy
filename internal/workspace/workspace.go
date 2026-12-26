@@ -31,6 +31,11 @@ type State struct {
 	Kubeconfig     string `json:"kubeconfig,omitempty"`
 	ClusterID      string `json:"clusterID,omitempty"`
 
+	Profile     string   `json:"profile,omitempty"`
+	DevServices []string `json:"devServices,omitempty"`
+	Published   bool     `json:"published,omitempty"`
+	WatchConfig bool     `json:"watchConfig,omitempty"`
+
 	Releases    map[string]helm.Release `json:"releases,omitempty"`
 	Environment string                  `json:"environment,omitempty"`
 	HTTP        map[string]int          `json:"http,omitempty"`
@@ -62,6 +67,7 @@ type Workspace struct {
 	Home, File, DataDir, StatePath string
 	Provider                       string
 	State                          State
+	selection                      launchSelection
 	ports                          map[string]Binding
 	reserved                       map[int]bool
 	unknownReservations            bool

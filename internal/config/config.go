@@ -323,6 +323,25 @@ func (c *Config) validateSelection(o Options) error {
 	return nil
 }
 
+// DefaultDeploy reports the project's selection before workspace switches and
+// named dev targets are applied. Call it before Resolve changes the project.
+func (c *Config) DefaultDeploy(n string, o Options) bool {
+	p := c.Projects[n]
+	if p == nil {
+		return false
+	}
+	if o.Checkout && o.Published {
+		return true
+	}
+	if chosen := c.Profiles[o.Profile]; len(chosen) > 0 {
+		return chosen[0] == "*" || slices.Contains(chosen, n)
+	}
+	if p.Deploy != nil {
+		return *p.Deploy
+	}
+	return !o.Checkout
+}
+
 func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, bool, error) {
 	if job {
 		deploy := p.Deploy == nil || *p.Deploy
@@ -334,16 +353,7 @@ func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, boo
 		}
 		return deploy && p.Build != nil && *p.Build, deploy, nil
 	}
-	deploy := !o.Checkout
-	if p.Deploy != nil {
-		deploy = *p.Deploy
-	}
-	if chosen := c.Profiles[o.Profile]; chosen != nil {
-		deploy = chosen[0] == "*" || slices.Contains(chosen, n)
-	}
-	if o.Checkout && o.Published {
-		deploy = true
-	}
+	deploy := c.DefaultDeploy(n, o)
 	if enabled, ok := o.Enabled[n]; ok {
 		deploy = enabled
 	}

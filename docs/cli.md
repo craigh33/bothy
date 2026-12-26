@@ -58,6 +58,8 @@ bothy status -e preview
 bothy services --reset web -e preview
 ```
 
+To [switch services in the dashboard](observability.md#switch-services), run `bothy ui -e preview` and press `t`. Space toggles a project and Enter saves the selection.
+
 If you see `Config reload skipped`, the current watch continues. Correct the file or switches and save again. A deployment failure after validation can leave partial changes. Check `bothy events -e preview --warnings`, fix the problem and rerun the watch if it exited.
 
 To finish, press Ctrl-C in terminal 1 and run `bothy down -e preview`.

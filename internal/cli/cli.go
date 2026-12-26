@@ -70,7 +70,8 @@ const usage = `Usage: bothy COMMAND [options]
   use MODE SERVICE…    Save local, published or default sources
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
-  ui | status | ports  Inspect a workspace or repair forwards with ports --repair
+  ui                   Inspect deployments and switch services with t
+  status | ports       Inspect a workspace or repair forwards with ports --repair
   events               Show recent workspace events, optionally --warnings only
   logs | shell | restart SERVICE
   db connect | seed | snapshot | snapshots | restore [DATABASE]
@@ -247,6 +248,9 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 	if action == actionUse || action == actionDiscover {
 		return cmd.sources(action, args, &w)
 	}
+	if action == actionUI {
+		return tui.Run(w)
+	}
 	if err := w.SelectRuntime(cmd.target); err != nil {
 		return err
 	}
@@ -254,9 +258,6 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 		return cmd.launch(action, &w)
 	}
 	if w.State.Namespace != w.Namespace {
-		if action == actionUI && cmd.selector == "" && cmd.environment == "" && !cmd.flags.Changed("file") {
-			return tui.Run(workspace.Workspace{Home: w.Home})
-		}
 		return errors.New("start this workspace with bothy up first")
 	}
 	if !listSnapshots && (action != actionPorts || !cmd.asJSON || cmd.repair) {
@@ -296,8 +297,6 @@ func (cmd *invocation) operate(action string, args []string, w *workspace.Worksp
 			name = r.Deployment
 		}
 		return w.Commands.Run(w.Kube(append(opts, "deployment/"+name)...))
-	case actionUI:
-		return tui.Run(*w)
 	case actionEvents:
 		opts := []string{"get", actionEvents, "--sort-by=.metadata.creationTimestamp"}
 		if cmd.warnings {

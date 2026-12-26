@@ -44,7 +44,7 @@ func (w *Workspace) ServiceOverrides() (map[string]bool, error) {
 }
 
 // SetServices atomically updates switches while a running dev session holds the launch lock.
-func (w *Workspace) SetServices(names []string, mode string) (err error) {
+func (w *Workspace) SetServices(names []string, mode string) error {
 	const reset = "reset"
 	if mode != "enable" && mode != "disable" && mode != reset {
 		return fmt.Errorf("invalid service switch %q", mode)
@@ -52,6 +52,25 @@ func (w *Workspace) SetServices(names []string, mode string) (err error) {
 	if mode != reset && len(names) == 0 {
 		return errors.New("provide at least one service")
 	}
+	return w.updateServices(func(next map[string]bool) error {
+		if len(names) == 0 {
+			clear(next)
+		}
+		for _, name := range names {
+			if !config.Name.MatchString(name) {
+				return fmt.Errorf("invalid service name %q", name)
+			}
+			if mode == reset {
+				delete(next, name)
+			} else {
+				next[name] = mode == "enable"
+			}
+		}
+		return nil
+	})
+}
+
+func (w *Workspace) updateServices(change func(map[string]bool) error) (err error) {
 	lock, err := store.Lock(filepath.Join(w.DataDir, "services.lock"), false)
 	if err != nil {
 		return err
@@ -63,18 +82,8 @@ func (w *Workspace) SetServices(names []string, mode string) (err error) {
 		return err
 	}
 	next := maps.Clone(current)
-	if len(names) == 0 {
-		clear(next)
-	}
-	for _, name := range names {
-		if !config.Name.MatchString(name) {
-			return fmt.Errorf("invalid service name %q", name)
-		}
-		if mode == reset {
-			delete(next, name)
-		} else {
-			next[name] = mode == "enable"
-		}
+	if err := change(next); err != nil {
+		return err
 	}
 	if maps.Equal(current, next) {
 		return nil

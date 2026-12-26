@@ -2,66 +2,38 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
 func TestListServices(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "bothy.yaml")
-	const projects = `profiles: {quick: [web, api]}
-projects:
-  web: {helm: {chart: ./site}}
-  helper: {context: ./helper}
-  api: {image: api, context: ./api}
-  worker: {image: busybox}
-`
-	if err := os.WriteFile(file, []byte(projects), 0600); err != nil {
-		t.Fatal(err)
-	}
-	opt := config.Options{
-		File: file, Profile: "quick",
-		Sources: map[string]string{"api": "local"},
-		Enabled: map[string]bool{"worker": true, "removed": true},
-	}
-	want := []serviceSelection{
-		{"api", true, "default", "local"},
-		{"helper", false, "default", "none"},
-		{"web", true, "default", "chart"},
-		{"worker", true, "enabled", "published"},
-	}
-	cfg, err := config.Read(file, false)
-	if err != nil {
-		t.Fatal(err)
+	rows := []workspace.ServiceSelection{
+		{Name: "api", Enabled: true, Override: "default", Source: "local", Default: true, Pinned: true},
+		{Name: "web", Enabled: false, Override: "disabled", Source: "none"},
 	}
 	var out bytes.Buffer
-	if err = listServices(&out, true, cfg, opt); err != nil {
+	if err := listServices(&out, true, rows); err != nil {
 		t.Fatal(err)
 	}
-	var got []serviceSelection
-	if err = json.Unmarshal(out.Bytes(), &got); err != nil || !slices.Equal(got, want) {
-		t.Fatalf("services: %v, want %v, error %v", got, want, err)
-	}
-	cfg, err = config.Read(file, false)
-	if err != nil {
-		t.Fatal(err)
+	want := `[{"name":"api","enabled":true,"override":"default","source":"local"},` +
+		`{"name":"web","enabled":false,"override":"disabled","source":"none"}]`
+	if got := strings.TrimSpace(out.String()); got != want {
+		t.Fatalf("services: %s, want %s", got, want)
 	}
 	out.Reset()
-	opt.Enabled = map[string]bool{"web": false, "api": false}
-	if err = listServices(&out, false, cfg, opt); err != nil {
+	if err := listServices(&out, false, rows); err != nil {
 		t.Fatal(err)
 	}
-	table := strings.Join(strings.Fields(out.String()), " ")
-	if table != "SERVICE ENABLED OVERRIDE SOURCE api false disabled none helper false default none "+
-		"web false disabled none worker false default none" {
-		t.Fatal(table)
+	if got := strings.Join(
+		strings.Fields(out.String()),
+		" ",
+	); got != "SERVICE ENABLED OVERRIDE SOURCE api true default local web false disabled none" {
+		t.Fatal(got)
 	}
 }
 
