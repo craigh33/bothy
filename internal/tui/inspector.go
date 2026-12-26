@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-
 	"slices"
 	"strings"
 	"time"
@@ -31,20 +30,26 @@ const (
 	warnings
 )
 
-const readyStatus = "Ready"
+const (
+	readyStatus   = "Ready"
+	addonSource   = "add-on"
+	runningPhase  = "running"
+	watchingPhase = "watching"
+)
 
 func (p pane) String() string {
 	return [...]string{"Overview", "Logs", "Events", "Metrics", "Grafana", "Previous logs", "Workspace warnings"}[p]
 }
 
 type snapshot struct {
-	state     workspace.State
-	rows      []status.Service
-	index     int
-	lines     []string
-	err       error
-	detailErr error
-	updated   time.Time
+	state          workspace.State
+	serviceSummary string
+	rows           []status.Service
+	index          int
+	lines          []string
+	err            error
+	detailErr      error
+	updated        time.Time
 }
 
 // Each request is self-contained. A workspace change must never redirect a
@@ -54,14 +59,18 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 	if s.err = readWorkspace(&w); s.err != nil {
 		return s
 	}
-	if w.Backend == cluster.Existing {
+	s.state = w.State
+	s.updated = time.Now()
+	s.serviceSummary = disabledSummary(&w)
+	if w.State.Namespace == "" {
+		return s
+	}
+	if w.Backend == cluster.Existing && (w.State.Phase != "stopped" || view == warnings) {
 		w.Commands = command.Executor{}
 		if s.err = w.CheckContext(ctx); s.err != nil {
 			return s
 		}
 	}
-	s.state = w.State
-	s.updated = time.Now()
 	if w.State.Phase != "stopped" {
 		s.rows, s.err = status.Services(ctx, &w)
 		if s.err != nil {
@@ -93,12 +102,22 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 
 func readWorkspace(w *workspace.Workspace) error {
 	data, err := os.ReadFile(w.StatePath)
-	if err != nil {
-		return err
-	}
 	var state workspace.State
-	if err = json.Unmarshal(data, &state); err != nil {
+	switch {
+	case errors.Is(err, os.ErrNotExist) && w.State.Namespace == "":
+		state = w.State
+	case err != nil:
 		return err
+	default:
+		if err = json.Unmarshal(data, &state); err != nil {
+			return err
+		}
+	}
+	if state.Namespace == "" && w.State.Namespace == "" && w.File != "" && state.Phase == "" {
+		state.Name = w.State.Name
+		state.Environment = w.State.Environment
+		w.State = state
+		return nil
 	}
 	w.State = state
 	if state.Namespace != "bothy-"+w.Owner || state.Runtime == "" || state.Cluster == "" {
@@ -185,7 +204,7 @@ func grafanaLines(w *workspace.Workspace, rows []status.Service, name string) []
 	var lines []string
 	monitor := slices.ContainsFunc(
 		rows,
-		func(r status.Service) bool { return r.Name == "lgtm" && r.Source == "add-on" },
+		func(r status.Service) bool { return r.Name == "lgtm" && r.Source == addonSource },
 	)
 	if !monitor {
 		return []string{
@@ -197,7 +216,7 @@ func grafanaLines(w *workspace.Workspace, rows []status.Service, name string) []
 	switch {
 	case !ok:
 		lines = append(lines, "Enable a host forward for lgtm port 3000 in bothy.yaml.")
-	case w.State.Phase == "running" && !w.Owns("lgtm:3000", b):
+	case w.State.Phase == runningPhase && !w.Owns("lgtm:3000", b):
 		lines = append(lines, "Grafana offline. Run bothy ports --repair -w "+w.Owner)
 	default:
 		lines = append(

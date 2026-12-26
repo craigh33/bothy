@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,64 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/tests/mocks"
 )
+
+func TestLaunchSelection(t *testing.T) {
+	w, _ := launchWorkspace(t)
+	const project = `name: shop
+projects:
+  web: {image: nginx, context: ., build: false}
+profiles:
+  site: [web]
+`
+	if err := os.WriteFile(w.File, []byte(project), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(w.Home, "Dockerfile"), []byte("FROM scratch\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SelectRuntime(cluster.Options{Runtime: "kind"}); err != nil {
+		t.Fatal(err)
+	}
+	r := launchRunner{}
+	r.install(t, w)
+	for _, tc := range []struct {
+		action string
+		opts   config.Options
+		watch  bool
+	}{
+		{"dev", config.Options{Profile: "site", Services: []string{"web"}}, true},
+		{"up", config.Options{Profile: "site", Published: true}, false},
+		{"dev", config.Options{}, false},
+	} {
+		if err := w.Launch(tc.action, tc.opts, tc.watch); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := readState(w.StatePath, w.Owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.Profile != tc.opts.Profile || saved.Published != tc.opts.Published ||
+			!slices.Equal(saved.DevServices, tc.opts.Services) || saved.WatchConfig != tc.watch {
+			t.Fatalf("unexpected %s selection: %+v", tc.action, saved)
+		}
+	}
+	data, err := os.ReadFile(w.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]json.RawMessage
+	if err = json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"profile", "published", "devServices", "watchConfig"} {
+		if _, ok := record[name]; ok {
+			t.Errorf("unexpected default setting %q", name)
+		}
+	}
+}
 
 func TestLaunchRecovery(t *testing.T) {
 	for _, tc := range []launchCase{

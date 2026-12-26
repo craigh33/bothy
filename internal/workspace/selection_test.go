@@ -1,0 +1,179 @@
+package workspace
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/craigh33/bothy/internal/config"
+)
+
+func TestServiceSelections(t *testing.T) {
+	w := Workspace{DataDir: t.TempDir(), File: filepath.Join(t.TempDir(), "bothy.yaml")}
+	const projects = `profiles: {quick: [web, api]}
+projects:
+  web: {helm: {chart: ./site}}
+  helper: {context: ./helper}
+  api: {image: api, context: ./api}
+  worker: {image: busybox}
+`
+	if err := os.WriteFile(w.File, []byte(projects), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w.State.Sources = map[string]string{"api": "local"}
+	if err := w.SetServices([]string{"worker", "removed"}, "enable"); err != nil {
+		t.Fatal(err)
+	}
+	opt := config.Options{Profile: "quick"}
+	want := []ServiceSelection{
+		{Name: "api", Enabled: true, Default: true, Override: "default", Source: "local"},
+		{Name: "helper", Override: "default", Source: "none"},
+		{Name: "web", Enabled: true, Default: true, Override: "default", Source: "chart"},
+		{Name: "worker", Enabled: true, Override: "enabled", Source: "published"},
+	}
+	if rows, err := w.ServiceSelections(opt); err != nil || !slices.Equal(rows, want) {
+		t.Fatalf("got %+v, want %+v, error %v", rows, want, err)
+	}
+	if err := w.SetServices([]string{"api", "web", "worker", "helper"}, "disable"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.ServiceSelections(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.Enabled || row.Source != "none" || row.Override != "disabled" {
+			t.Errorf("expected all projects disabled, got %+v", row)
+		}
+	}
+	opt.Services = []string{"helper"}
+	rows, err = w.ServiceSelections(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := rows[1]; row.Default || !row.Pinned || !row.Enabled || row.Override != "disabled" ||
+		row.Source != "local" {
+		t.Fatalf("unexpected pinned project: %+v", row)
+	}
+}
+
+func TestSaveServiceSelections(t *testing.T) {
+	w := Workspace{Home: t.TempDir(), File: filepath.Join(t.TempDir(), "bothy.yaml")}
+	if err := os.WriteFile(
+		w.File,
+		[]byte("projects: {api: {}, web: {}, worker: {}, jobs: {deploy: false}}"),
+		0600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	launch, err := w.Open("dev", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer launch.Close()
+	if err := w.SetServices([]string{"api", "removed"}, "enable"); err != nil {
+		t.Fatal(err)
+	}
+	opt := config.Options{}
+	before, err := w.ServiceSelections(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := slices.Clone(before)
+	after[0].Override = "default" // Clear an explicit enable even though api stays on.
+	after[1].Override = "enabled"
+	after[2].Override = "disabled"
+	if err := w.SetServices([]string{"worker"}, "disable"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SaveServiceSelections(opt, before, after); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"jobs": true, "web": false, "worker": false, "removed": true}
+	if got, err := w.ServiceOverrides(); err != nil || !maps.Equal(got, want) {
+		t.Fatalf("saved %v, want %v, error %v", got, want, err)
+	}
+}
+
+func TestSaveServiceSelectionsRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		pinned   []string
+		external []string
+		override string
+		wantErr  string
+	}{
+		{"last project", nil, nil, "disabled", "at least one"},
+		{"invalid", nil, nil, "invalid", "invalid service override"},
+		{"pinned", []string{"web"}, nil, "disabled", "pinned"},
+		{"concurrent edit", nil, []string{"web"}, "enabled", "changed"},
+	} {
+		w := Workspace{DataDir: t.TempDir(), File: filepath.Join(t.TempDir(), "bothy.yaml")}
+		if err := os.WriteFile(w.File, []byte("projects: {web: {}, api: {}}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		opt := config.Options{Services: tc.pinned}
+		before, err := w.ServiceSelections(opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after := slices.Clone(before)
+		after[0].Override = "disabled"
+		after[1].Override = tc.override
+		if len(tc.external) != 0 {
+			if err := w.SetServices(tc.external, "disable"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		initial, err := w.ServiceOverrides()
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = w.SaveServiceSelections(opt, before, after)
+		if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Fatalf("%s: save error %v, want %q", tc.name, err, tc.wantErr)
+		}
+		if got, err := w.ServiceOverrides(); err != nil || !maps.Equal(got, initial) {
+			t.Fatalf("%s: partial update: %v, want %v, error %v", tc.name, got, initial, err)
+		}
+	}
+}
+
+func TestSaveServiceSelectionsRevalidates(t *testing.T) {
+	w := Workspace{DataDir: t.TempDir(), File: filepath.Join(t.TempDir(), "bothy.yaml")}
+	const projects = `projects:
+  api: {image: api}
+  web: {helm: {chart: ./web}, deploy: false}
+`
+	if err := os.WriteFile(w.File, []byte(projects), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w.State.Sources = map[string]string{"web": "local"}
+	opt := config.Options{}
+	before, err := w.ServiceSelections(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := slices.Clone(before)
+	after[1].Override = "enabled"
+	err = w.SaveServiceSelections(opt, before, after)
+	if err == nil || !strings.Contains(err.Error(), "chart has no local build") {
+		t.Fatalf("invalid source should prevent enabling web: %v", err)
+	}
+	local := filepath.Join(filepath.Dir(w.File), "bothy.local.yaml")
+	if err = os.WriteFile(local, []byte("projects: {api: {deploy: false}}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	after = slices.Clone(before)
+	after[0].Override = "enabled"
+	err = w.SaveServiceSelections(opt, before, after)
+	if err == nil || !strings.Contains(err.Error(), "api changed") {
+		t.Fatalf("expected changed defaults to prevent stale edit: %v", err)
+	}
+	if got, err := w.ServiceOverrides(); err != nil || len(got) != 0 {
+		t.Fatalf("unexpected service changes %v, error %v", got, err)
+	}
+}

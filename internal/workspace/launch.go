@@ -19,12 +19,20 @@ import (
 )
 
 const (
+	actionDev = "dev"
+
 	phaseFailed     = "failed"
 	phaseWatchEnded = "watch ended"
 	phaseRunning    = "running"
 	phaseStarting   = "starting"
 	phaseWatching   = "watching"
 )
+
+type launchSelection struct {
+	profile                string
+	devServices            []string
+	published, watchConfig bool
+}
 
 // Launch applies source and service choices while holding the workspace launch lock.
 func (w *Workspace) Launch(action string, opt config.Options, watch bool) error {
@@ -40,6 +48,11 @@ func (w *Workspace) Launch(action string, opt config.Options, watch bool) error 
 	cfg, err := w.resolve(opt)
 	if err != nil {
 		return err
+	}
+	w.selection = launchSelection{profile: opt.Profile, published: opt.Published}
+	if action == actionDev {
+		w.selection.devServices = slices.Clone(opt.Services)
+		w.selection.watchConfig = watch
 	}
 	if !watch {
 		return w.launchOnce(ctx, action, cfg, nil)
@@ -67,7 +80,7 @@ func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
 }
 
 func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Config, changes *configWatch) error {
-	live := action == "dev" || action == "up"
+	live := action == actionDev || action == "up"
 	configChanged := w.Backend == cluster.Existing && w.Kubeconfig != w.State.Kubeconfig
 	if live && w.State.needsCleanup() &&
 		(w.Provider != w.State.Runtime || w.Cluster != w.State.Cluster || configChanged) {
@@ -195,6 +208,11 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 		CleanupPending: true,
 		ClusterID:      w.ClusterID,
 
+		Profile:     w.selection.profile,
+		DevServices: w.selection.devServices,
+		Published:   w.selection.published,
+		WatchConfig: w.selection.watchConfig,
+
 		Releases:    w.State.Releases,
 		Name:        c.Name,
 		Environment: w.State.Environment,
@@ -258,7 +276,7 @@ func (w *Workspace) deploy(ctx context.Context, action string, changes *configWa
 	if err := w.Prepare(); err != nil {
 		return err
 	}
-	if action == "dev" {
+	if action == actionDev {
 		w.State.Phase = phaseWatching
 		if err := store.Save(w.StatePath, w.State); err != nil {
 			return err
@@ -269,7 +287,7 @@ func (w *Workspace) deploy(ctx context.Context, action string, changes *configWa
 		interrupts := make(chan os.Signal, 1)
 		signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
 		defer signal.Stop(interrupts)
-		if err := w.Skaffold("dev"); err != nil {
+		if err := w.Skaffold(actionDev); err != nil {
 			return err
 		}
 		w.State.Phase = phaseWatchEnded

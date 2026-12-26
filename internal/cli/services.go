@@ -4,41 +4,35 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"os"
-	"slices"
 	"text/tabwriter"
 
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
-type serviceSelection struct {
-	Name     string `json:"name"`
-	Enabled  bool   `json:"enabled"`
-	Override string `json:"override"`
-	Source   string `json:"source"`
-}
-
 func (cmd *invocation) services(action string, args []string, w *workspace.Workspace) error {
+	if action == actionServices && !cmd.reset {
+		rows, err := w.ServiceSelections(cmd.opt)
+		if err != nil {
+			return err
+		}
+		return listServices(os.Stdout, cmd.asJSON, rows)
+	}
 	cfg, err := config.Read(w.File, false)
 	if err != nil {
 		return err
 	}
-	opt := cmd.opt
-	if action == actionServices {
-		opt.Enabled, err = w.ServiceOverrides()
+	var saved map[string]bool
+	if cmd.reset {
+		saved, err = w.ServiceOverrides()
 		if err != nil {
 			return err
-		}
-		if !cmd.reset {
-			opt.File, opt.Sources = w.File, w.State.Sources
-			return listServices(os.Stdout, cmd.asJSON, cfg, opt)
 		}
 		action = "reset"
 	}
 	for _, name := range args {
-		if _, saved := opt.Enabled[name]; cfg.Projects[name] == nil && (!cmd.reset || !saved) {
+		if _, ok := saved[name]; cfg.Projects[name] == nil && !ok {
 			return fmt.Errorf("unknown service %s", name)
 		}
 	}
@@ -49,32 +43,7 @@ func (cmd *invocation) services(action string, args []string, w *workspace.Works
 	return nil
 }
 
-func listServices(out io.Writer, asJSON bool, cfg config.Config, opt config.Options) error {
-	if err := cfg.Resolve(opt); err != nil {
-		return err
-	}
-	rows := make([]serviceSelection, 0, len(cfg.Projects))
-	for _, name := range slices.Sorted(maps.Keys(cfg.Projects)) {
-		p := cfg.Projects[name]
-		row := serviceSelection{Name: name, Enabled: *p.Deploy, Override: defaultChoice}
-		if enabled, ok := opt.Enabled[name]; ok {
-			row.Override = "disabled"
-			if enabled {
-				row.Override = "enabled"
-			}
-		}
-		switch {
-		case !row.Enabled:
-			row.Source = "none"
-		case *p.Build:
-			row.Source = "local"
-		case p.Helm != nil && p.Image == "":
-			row.Source = "chart"
-		default:
-			row.Source = "published"
-		}
-		rows = append(rows, row)
-	}
+func listServices(out io.Writer, asJSON bool, rows []workspace.ServiceSelection) error {
 	if asJSON {
 		return json.NewEncoder(out).Encode(rows)
 	}

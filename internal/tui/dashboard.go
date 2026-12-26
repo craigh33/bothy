@@ -17,6 +17,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"golang.org/x/term"
 
+	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -24,6 +25,7 @@ import (
 type dashboard struct {
 	snapshot
 
+	editor                   *serviceEditor
 	view                     pane
 	picker, incomplete       bool
 	choices                  []workspace.State
@@ -38,6 +40,13 @@ type dashboard struct {
 func Run(w workspace.Workspace) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return errors.New("bothy ui needs a terminal, use bothy status for plain output")
+	}
+	if w.Owner != "" && w.State.Namespace == "" {
+		cfg, err := config.Read(w.File, false)
+		if err != nil {
+			return err
+		}
+		w.State.Name = cfg.Name
 	}
 	screen, err := tcell.NewScreen()
 	if err != nil {
@@ -63,6 +72,9 @@ func Run(w workspace.Workspace) error {
 		w:       w,
 		screen:  screen,
 		refresh: true,
+	}
+	if w.Owner != "" && w.State.Namespace == "" {
+		session.openServices()
 	}
 	defer session.cancelRefresh()
 	return session.run(lifetime, input, tick.C)
@@ -90,7 +102,7 @@ func (d *dashboardSession) run(ctx context.Context, input <-chan tcell.Event, ti
 		case <-ctx.Done():
 			return nil
 		case <-ticks:
-			d.refresh = !d.picker && !d.paused && !d.help && d.pending == nil && d.confirm == ""
+			d.refresh = d.editor == nil && !d.picker && !d.paused && !d.help && d.pending == nil && d.confirm == ""
 		case result := <-d.pending:
 			d.cancelRefresh()
 			d.update(result)
@@ -160,6 +172,7 @@ func (d *dashboard) selected() string {
 func (d *dashboard) update(result snapshot) {
 	const historySize = 60
 	if result.err != nil {
+		d.serviceSummary = result.serviceSummary
 		d.err = result.err
 		return
 	}
@@ -201,6 +214,8 @@ func (d *dashboardSession) handleEvent(ctx context.Context, event tcell.Event) e
 			d.help = false
 		case d.picker:
 			d.pick(key)
+		case d.editor != nil:
+			d.editServices(key)
 		default:
 			return d.handleKey(ctx, e, key)
 		}
@@ -263,9 +278,11 @@ func (d *dashboardSession) pick(key rune) {
 			return
 		}
 		s := d.choices[d.cursor]
+		d.w = workspace.Workspace{Home: d.w.Home, File: s.Path, State: s}
 		d.w.Owner = strings.TrimPrefix(s.Namespace, "bothy-")
 		d.w.Namespace = s.Namespace
-		d.w.StatePath = filepath.Join(d.w.Home, "stacks", d.w.Owner, "state.json")
+		d.w.DataDir = filepath.Join(d.w.Home, "stacks", d.w.Owner)
+		d.w.StatePath = filepath.Join(d.w.DataDir, "state.json")
 		d.dashboard = dashboard{snapshot: snapshot{state: s}, history: map[string][]status.Usage{}}
 		d.refresh = true
 	}
@@ -290,6 +307,8 @@ func (d *dashboardSession) handleKey(ctx context.Context, e *tcell.EventKey, key
 		return nil
 	}
 	switch key {
+	case 't':
+		d.openServices()
 	case '?':
 		d.help = true
 	case 'w':
@@ -398,7 +417,7 @@ func (d *dashboardSession) command(ctx context.Context, key rune, selected strin
 	if len(args) == 0 {
 		return nil
 	}
-	if key == 'd' && (d.rows[d.index].Source != "add-on" ||
+	if key == 'd' && (d.rows[d.index].Source != addonSource ||
 		!slices.Contains([]string{"postgres", "mysql", "postgis"}, selected)) {
 		d.message = "Select a database add-on first."
 		return nil

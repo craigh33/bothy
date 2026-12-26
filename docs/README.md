@@ -13,7 +13,7 @@ Bothy runs your application and its dependencies on Kubernetes. Put [`bothy.yaml
 | A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |
 | Kubernetes manifests | [Use a Kustomize overlay](manifests.md#kustomize) |
 | AWS, Google Cloud or Azure dependencies | [Run local cloud services](cloud-services.md) |
-| An existing Bothy setup | [Run, change and stop services](cli.md) |
+| An existing Bothy setup | [Run, change and stop services](cli.md) or [switch services in the dashboard](observability.md#switch-services) |
 | A coding agent | [Install the Bothy skill in my project](agents.md) |
 
 Prefer a working example? [Send an email from the welcome API](getting-started.md#run-the-welcome-api), [rebuild a Helm deployment](manifests.md#try-the-working-example) or [compare two remote charts](manifests.md#remote-charts-and-oci). Each walkthrough uses files from [examples](../examples).
