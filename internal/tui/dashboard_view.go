@@ -49,6 +49,17 @@ func (d *dashboard) draw(screen tcell.Screen) {
 	switch {
 	case width < 44 || height < 12:
 		f.printAt(0, 0, f.warn, "Bothy · resize to 44×12 or press q")
+	case d.actions != nil:
+		f.drawActions()
+	case d.actionError != "":
+		f.printAt(1, 0, f.warn, "Workspace action failed")
+		for i, line := range strings.Split(runewidth.Wrap(d.actionError, width-2), "\n") {
+			if i >= height-4 {
+				break
+			}
+			f.printAt(1, i+2, f.base, line)
+		}
+		f.printAt(1, height-1, f.accent, "Esc back   q quit")
 	case d.picker:
 		f.drawPicker()
 	case d.help:
@@ -57,16 +68,25 @@ func (d *dashboard) draw(screen tcell.Screen) {
 		f.drawEditor()
 	case d.state.Namespace == "" && d.state.Phase == "" && d.err == nil:
 		f.printAt(1, 0, f.accent, fmt.Sprintf("BOTHY   /   %s", d.state))
-		f.printAt(1, 1, f.base, "Not started. Run bothy up or bothy dev.")
+		f.printAt(1, 1, f.base, "Not started. Press a to start or watch.")
 		f.printAt(1, 2, f.dim, runewidth.Truncate(d.serviceSummary, width-2, "…"))
 		f.printAt(1, height-2, f.dim, d.message)
-		f.printAt(1, height-1, f.accent, "t services   w workspaces   ? help   q quit")
+		f.printAt(1, height-1, f.accent, "a actions   t services   w switch   ?   q")
 	default:
 		f.drawHeader()
+		if d.state.Phase == stoppedPhase && d.err == nil && d.view == overview {
+			f.printAt(1, firstServiceRow, f.base, "Press a to start or watch this workspace.")
+			f.printAt(1, height-2, f.dim, d.message)
+			f.drawFooter()
+			break
+		}
 		y := f.drawServices()
 		y = f.drawTabs(y)
 		f.drawDetails(y)
 		f.drawFooter()
+	}
+	if d.busy != "" && width >= 44 && height >= 12 {
+		f.printAt(0, height-1, f.focus, " "+d.busy+"  q close UI"+strings.Repeat(" ", width))
 	}
 }
 
@@ -132,7 +152,7 @@ func (d *frame) drawHelp() {
 		"← → Tab  Change view       1  Overview",
 		"l  Logs    v  Previous     L  Follow logs",
 		"e  Events  E  Warnings     w  Workspaces",
-		"m  CPU and memory          g  Grafana",
+		"m  Metrics   g Grafana     a  Actions",
 		"/  Filter panel    Esc  Clear / overview",
 		"PgUp PgDn  Scroll    Home End  First / last",
 		"Space  Pause / resume      q  Quit",
@@ -163,7 +183,9 @@ func (d *frame) drawHeader() {
 		mode, modeStyle = "PAUSED", d.warn
 	case d.updated.IsZero():
 		mode, modeStyle = "LOADING", d.dim
-	case d.state.Phase != runningPhase && d.state.Phase != watchingPhase:
+	case d.state.Phase == watchingPhase && d.state.WatchConfig:
+		mode = "CONFIG WATCH"
+	case d.state.Phase != runningPhase:
 		mode, modeStyle = strings.ToUpper(d.state.Phase), d.warn
 	}
 	d.printAt(
@@ -361,9 +383,9 @@ func (d *frame) drawDetails(y int) {
 }
 
 func (d *frame) drawFooter() {
-	footer := "↑↓ move  t services  w switch  ? help  q"
+	footer := "a actions   t services   w switch   ?   q"
 	if d.width >= wideScreen {
-		footer = "↑↓ move  t services  Tab view  / filter  Space pause  w switch  ? help  q"
+		footer = "a actions  t services  w switch  Tab view  / filter  Space pause  ?  q"
 	}
 	if d.searching {
 		footer = "Filter: " + d.filter + "▏"

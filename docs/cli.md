@@ -83,7 +83,7 @@ If a workspace file is unreadable, `bothy list --json` still prints healthy work
 
 ## Inspect and troubleshoot
 
-Open `bothy ui` for the [interactive dashboard](observability.md). For a terminal or a script, start with the following checks.
+Open `bothy ui` and press `a` to [start, stop, restart or watch a workspace](observability.md#manage-a-workspace). For a terminal or a script, start with the following checks.
 
 ```sh
 bothy status --json
@@ -104,7 +104,7 @@ bothy logs api --tail 50 --follow=false
 
 ## Stop
 
-Press Ctrl-C to end a `dev` watch. Run `bothy down` before switching clusters or runtimes, even after a failed launch or an ended watch. You can retry `up` or `dev` on the same cluster without stopping first. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](manifests.md#release-lifecycle) can also delete chart-managed data.
+Press Ctrl-C to end a foreground `dev` watch. `bothy down` also stops an active watcher, including one started from the dashboard. Run `bothy down` before switching clusters or runtimes, even after a failed launch or an ended watch. You can retry `up` or `dev` on the same cluster without stopping first. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](manifests.md#release-lifecycle) can also delete chart-managed data.
 
 Run `bothy --help` for the command list and `bothy COMMAND --help` for flags in your installed version.
 

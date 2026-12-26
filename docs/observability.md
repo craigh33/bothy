@@ -1,4 +1,4 @@
-# Inspect a running service
+# Workspace dashboard
 
 Start the [welcome API](getting-started.md#run-the-welcome-api) with `bothy up`. Run `bothy ui` in the same directory and select `api` with ↑ or ↓. The overview shows its pods, readiness and actual host address. In a second terminal, send a request using the port shown for `api:8080`.
 
@@ -8,18 +8,35 @@ curl -fsS -X POST http://127.0.0.1:8080/welcome
 
 Press `l` to see `Sent welcome email`. Type `/welcome` and press Enter to keep matching lines. Esc clears the filter. The panel refreshes every three seconds. Space pauses automatic updates so you can scroll with PgUp and PgDn.
 
+## Manage a workspace
+
+In the directory containing `bothy.yaml`, run `bothy ui`. Use `-e preview` to isolate a new environment or press `w` to pick a saved workspace. Press `a` for **Workspace actions**. On the first visit you can also press `a` directly from the service list. Save or cancel any edits first.
+
+Check the workspace and cluster, choose an action and press `y` to confirm. Esc goes back.
+
+| Key | Action |
+| --- | --- |
+| `s` | Start with `bothy up`. Wait for the deployments to show **Ready**. |
+| `x` | Stop the watch and all workspace services with `bothy down`. |
+| `r` | Stop and start the whole workspace, keeping its current watch mode. From the dashboard itself, `r` restarts only the selected service. |
+| `c` | Start `dev --watch-config` or return to a normal `up` session. **CONFIG WATCH** means saved changes trigger a reload. |
+
+Pressing `q` closes the UI. The workspace and its watch continue running. Reopen `bothy ui` to manage them, or run `bothy down` in the same environment. A watch started by an older Bothy version may need Ctrl-C in its original terminal.
+
+Bothy reuses the saved cluster, profile and `--published` choice. Use the [CLI](cli.md#watch-service-changes) for new launch flags or a registry push. Watch only trusted files. Reloads can run builds and jobs. Stopping, restarting or leaving a watch can [uninstall Helm releases](manifests.md#release-lifecycle) and delete chart-managed data.
+
 ## Switch services
 
 The dashboard lists disabled projects above the live deployments. Press `t` to see every project in the workspace, including those without a deployment. Before the first launch, `bothy ui` opens this panel directly.
 
-Try the [two-service example](getting-started.md#share-code-across-services). Run `bothy dev --watch-config --profile frontend -e preview` in one terminal and `bothy ui -e preview` in another.
+From the [two-service example](getting-started.md#share-code-across-services), run `bothy ui -e preview`. Press `a`, `c`, then `y` to enable config watching. Wait until both services are ready.
 
 1. Press `t` and select `web` with ↑/↓ or `j`/`k`.
 2. Press Space to disable it. An asterisk marks each unsaved change. Keep at least one project enabled.
 3. Press Enter to save all changes together or Esc to discard them. The [config watcher](cli.md#watch-service-changes) reloads the workspace. Check the live table to see when `web` disappears.
 4. To restore `web`, press `t`, select it, press `u` to clear its override and press Enter.
 
-Switches persist across profiles in this workspace. Without `--watch-config`, they apply on the next `up` or `dev`. Projects named in `bothy dev NAME` stay enabled for that session. Jobs and add-ons follow the project configuration.
+Switches persist across profiles in this workspace. Without config watching, they apply on the next `up` or `dev`. Projects named in `bothy dev NAME` stay enabled for that session. Jobs and add-ons follow the project configuration.
 
 ## When a service fails
 

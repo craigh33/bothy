@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/craigh33/bothy/deployments"
 	"github.com/craigh33/bothy/internal/cluster"
@@ -40,6 +41,7 @@ profiles:
 	}
 	r := launchRunner{}
 	r.install(t, w)
+	var watchIDs []string
 	for _, tc := range []struct {
 		action string
 		opts   config.Options
@@ -60,6 +62,13 @@ profiles:
 			!slices.Equal(saved.DevServices, tc.opts.Services) || saved.WatchConfig != tc.watch {
 			t.Fatalf("unexpected %s selection: %+v", tc.action, saved)
 		}
+		watchIDs = append(watchIDs, saved.WatchID)
+	}
+	if watchIDs[0] == "" || watchIDs[1] != "" || watchIDs[2] == "" || watchIDs[0] == watchIDs[2] {
+		t.Fatalf("expected a fresh ID for each dev launch, got %q", watchIDs)
+	}
+	if _, err := os.Stat(w.watchPipe(w.State.WatchID)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("watch control pipe survived dev exit: %v", err)
 	}
 	data, err := os.ReadFile(w.StatePath)
 	if err != nil {
@@ -72,6 +81,41 @@ profiles:
 	for _, name := range []string{"profile", "published", "devServices", "watchConfig"} {
 		if _, ok := record[name]; ok {
 			t.Errorf("unexpected default setting %q", name)
+		}
+	}
+}
+
+func TestLaunchWatchReady(t *testing.T) {
+	w, _ := launchWorkspace(t)
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SelectRuntime(cluster.Options{Runtime: "kind"}); err != nil {
+		t.Fatal(err)
+	}
+	r := launchRunner{}
+	r.install(t, w)
+	for _, watch := range []bool{false, true} {
+		ready := make(chan struct{})
+		w.WatchReady = func() { close(ready) }
+		w.Commands = &mocks.MockRunner{
+			OutputFunc: w.Commands.Output,
+			RunFunc: func(cmd *exec.Cmd) error {
+				if cmd.Args[0] == "skaffold" && cmd.Args[1] == actionDev {
+					select {
+					case <-ready:
+					case <-time.After(time.Second):
+						return errors.New("dev started without readiness notification")
+					}
+				}
+				return nil
+			},
+		}
+		if err := w.Launch(actionDev, config.Options{}, watch); err != nil {
+			t.Fatal(err)
+		}
+		if w.WatchReady != nil {
+			t.Fatal("readiness notification still armed after dev start")
 		}
 	}
 }

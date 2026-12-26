@@ -57,9 +57,9 @@ func (d *frame) drawEditor() {
 		message, style = e.problem, d.warn
 	}
 	d.printAt(1, d.height-2, style, message)
-	keys := "Space toggle  u reset  Enter save  Esc back"
+	keys := "Space toggle  Enter save  Esc  a actions"
 	if d.width >= wideScreen {
-		keys = "↑↓ select   Space toggle   u reset   Enter save   Esc cancel"
+		keys = "↑↓ move  Space toggle  u reset  Enter save  Esc cancel  a actions"
 	}
 	d.printAt(1, d.height-1, d.accent, keys)
 }

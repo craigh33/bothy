@@ -29,7 +29,7 @@ const (
 )
 
 type launchSelection struct {
-	profile                string
+	profile, watchID       string
 	devServices            []string
 	published, watchConfig bool
 }
@@ -53,6 +53,14 @@ func (w *Workspace) Launch(action string, opt config.Options, watch bool) error 
 	if action == actionDev {
 		w.selection.devServices = slices.Clone(opt.Services)
 		w.selection.watchConfig = watch
+		var stop context.CancelFunc
+		ctx, stop = context.WithCancel(ctx)
+		defer stop()
+		closeWatch, err := w.listenStop(stop)
+		if err != nil {
+			return err
+		}
+		defer closeWatch()
 	}
 	if !watch {
 		return w.launchOnce(ctx, action, cfg, nil)
@@ -212,6 +220,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 		DevServices: w.selection.devServices,
 		Published:   w.selection.published,
 		WatchConfig: w.selection.watchConfig,
+		WatchID:     w.selection.watchID,
 
 		Releases:    w.State.Releases,
 		Name:        c.Name,
@@ -287,7 +296,8 @@ func (w *Workspace) deploy(ctx context.Context, action string, changes *configWa
 		interrupts := make(chan os.Signal, 1)
 		signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
 		defer signal.Stop(interrupts)
-		if err := w.Skaffold(actionDev); err != nil {
+		err := w.Dev(ctx, w.notifyWatchReady)
+		if err != nil && (ctx.Err() == nil || !errors.Is(err, context.Canceled)) {
 			return err
 		}
 		w.State.Phase = phaseWatchEnded

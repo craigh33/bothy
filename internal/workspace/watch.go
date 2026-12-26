@@ -98,6 +98,13 @@ func (c *configWatch) prepare(w *Workspace) (err error) {
 	return nil
 }
 
+func (w *Workspace) notifyWatchReady() {
+	if ready := w.WatchReady; ready != nil {
+		w.WatchReady = nil
+		ready()
+	}
+}
+
 func (c *configWatch) run(ctx context.Context, w *Workspace) error {
 	session, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -121,6 +128,7 @@ watching:
 			break watching
 		case <-ready:
 			ready = nil
+			w.notifyWatchReady()
 			c.stages = w.Plan.Stages
 			samples = tick.C
 			fmt.Fprintln(os.Stderr, "Watching configuration and workspace service switches.")
