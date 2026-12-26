@@ -3,8 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,14 +13,20 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 )
 
-func listAddons(asJSON bool) error {
+func listAddons(out io.Writer, asJSON bool, provider string) error {
 	services := config.Services()
+	if provider != "" {
+		maps.DeleteFunc(services, func(_ string, service config.Service) bool { return service.Provider != provider })
+		if len(services) == 0 {
+			return fmt.Errorf("unknown cloud provider %q, choose aws, azure or gcp", provider)
+		}
+	}
 	if asJSON {
 		// #nosec G117 -- The built-in catalog contains Kubernetes Secret names and key names only.
-		return json.NewEncoder(os.Stdout).Encode(services)
+		return json.NewEncoder(out).Encode(services)
 	}
-	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(table, "ADD-ON\tSERVICE PORTS\tHOST PORTS\tSECRET\tDESCRIPTION"); err != nil {
+	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	if _, err := fmt.Fprintln(table, "ADD-ON\tPROVIDER\tSERVICE PORTS\tHOST PORTS\tSECRET\tDESCRIPTION"); err != nil {
 		return err
 	}
 	for _, name := range slices.Sorted(maps.Keys(services)) {
@@ -34,8 +40,9 @@ func listAddons(asJSON bool) error {
 		}
 		if _, err := fmt.Fprintf(
 			table,
-			"%s\t%s\t%s\t%s\t%s\n",
+			"%s\t%s\t%s\t%s\t%s\t%s\n",
 			name,
+			service.Provider,
 			strings.Join(ports, ", "),
 			strings.Join(local, ", "),
 			service.Secret,

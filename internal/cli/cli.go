@@ -55,7 +55,7 @@ const (
 const usage = `Usage: bothy COMMAND [options]
 
   init                 Create bothy.yaml from Dockerfiles, Compose or an image
-  addons               List built-in service ports and credential secrets
+  addons               List local services, providers and ports
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
   doctor | render      Check dependencies or print manifests
   up                   Start a workspace
@@ -114,7 +114,7 @@ func buildVersion(version string) string {
 
 func (cmd *invocation) run(action string, args []string) error {
 	if action == actionAddons {
-		return listAddons(cmd.asJSON)
+		return listAddons(os.Stdout, cmd.asJSON, cmd.provider)
 	}
 	if action == actionInit {
 		if cmd.flags.Changed("port") && (cmd.port < 1 || cmd.port > 65535) {

@@ -33,7 +33,7 @@ If the shared project uses `ports`, repeat the full list in your override to cha
 | `name` | Workspace name for `bothy list` and `-w`. Defaults to `bothy`. Same naming rules, up to 40 characters. The config path and optional environment determine isolation. |
 | `projects` | Map of service names to the [project settings below](#project-fields). At least one project must be enabled. |
 | `profiles` | Map of names to project lists. Use `profiles: {frontend: [web, api], full: ["*"]}` and `bothy up --profile frontend`. |
-| `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets. Explicit entries start in every profile. |
+| `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets, including [local cloud services](cloud-services.md). Explicit entries start in every profile. |
 | `jobs` | Named [one-off tasks](#jobs) that run before the applications. |
 | `databases` | PostgreSQL database names to create. Use this or `addons.postgres.databases` once. |
 | `flags` | Map of flag names to initial booleans for [Unleash](dev-config.md#infrastructure). |

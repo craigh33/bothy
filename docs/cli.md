@@ -15,6 +15,8 @@ bothy ports
 
 To inspect manifests first, run `bothy render`. Keep its output private if it contains Secrets. Remote charts need registry or repository access for both `doctor` and `render`.
 
+Use `bothy addons` to see local services and ports. Filter by [cloud provider](cloud-services.md) with `bothy addons --provider gcp`, `--provider azure` or `--provider aws`. Add `--json` for client settings and Secret key names.
+
 ## Change a service
 
 | Goal | Command | Effect |

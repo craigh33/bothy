@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -33,7 +34,6 @@ const (
 const (
 	postgresPort         = 5432
 	redisPort            = 6379
-	ministackPort        = 4566
 	grafanaPort          = 3000
 	otlpGRPCPort         = 4317
 	otlpHTTPPort         = 4318
@@ -56,6 +56,7 @@ const (
 
 // Service describes a built-in service and the settings it exposes to projects.
 type Service struct {
+	Provider    string            `json:"provider,omitempty"`
 	Image       string            `json:"image,omitempty"`
 	Ports       []Port            `json:"ports"`
 	Description string            `json:"description"`
@@ -63,11 +64,13 @@ type Service struct {
 	Env         map[string]string `json:"env,omitempty"`
 	SecretKeys  map[string]string `json:"secretKeys,omitempty"`
 	DataDir     string            `json:"-"`
+
+	command []string
 }
 
 // Services returns a new catalog of service defaults for this configuration.
 func Services() map[string]Service {
-	return map[string]Service{
+	services := map[string]Service{
 		Postgres: {
 			Description: "PostgreSQL",
 			Ports:       []Port{{Port: postgresPort, Local: postgresPort}},
@@ -79,11 +82,6 @@ func Services() map[string]Service {
 			Description: "Persistent cache",
 			Ports:       []Port{{Port: redisPort, Local: redisPort}},
 			Env:         map[string]string{"VALKEY_HOST": Valkey, "VALKEY_PORT": "6379"},
-		},
-		Ministack: {
-			Description: "Local AWS services",
-			Ports:       []Port{{Port: ministackPort, Local: ministackPort}},
-			Env:         map[string]string{"AWS_ENDPOINT_URL": "http://ministack:4566"},
 		},
 		LGTM: {
 			Description: "Grafana, logs, traces and metrics",
@@ -167,16 +165,25 @@ func Services() map[string]Service {
 			Env:         map[string]string{"KAFKA_BOOTSTRAP_SERVERS": "kafka:9092"},
 		},
 	}
+	maps.Copy(services, cloudServices())
+	return services
+}
+
+func (s Service) managed(name string) bool {
+	return s.Secret != "" || name == kafka || len(s.command) > 0
 }
 
 // Configure applies the built-in service settings to a managed add-on.
 func (s Service) Configure(name string, p *Project) {
-	if s.Secret == "" && name != kafka {
+	if !s.managed(name) {
 		return
 	}
 	p.Pod = object{"enableServiceLinks": false}
 	p.Container = object{
 		"readinessProbe": object{"tcpSocket": object{"port": s.Ports[0].Port}, probeDelay: 5, probePeriod: 2},
+	}
+	if len(s.command) > 0 {
+		p.Container["command"] = s.command
 	}
 	if s.Secret != "" && name != mysql {
 		p.Container["envFrom"] = []object{{"secretRef": object{nameField: s.Secret}}}
@@ -252,6 +259,11 @@ func (s Service) Configure(name string, p *Project) {
 		}
 	case kafka:
 		p.configureKafka()
+	case pubsub:
+		p.Env = map[string]string{
+			"CLOUDSDK_CORE_DISABLE_USAGE_REPORTING":           "true",
+			"CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK": "true",
+		}
 	}
 	if len(volumes) > 0 {
 		p.Pod["volumes"] = volumes

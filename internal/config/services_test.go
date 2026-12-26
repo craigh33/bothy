@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestServices(t *testing.T) {
 	first := Services()
@@ -16,5 +19,23 @@ func TestServices(t *testing.T) {
 	}
 	if _, ok := next[Valkey]; !ok {
 		t.Fatal("missing valkey")
+	}
+}
+
+func TestCloudServices(t *testing.T) {
+	services := Services()
+	for name, provider := range map[string]string{Ministack: "aws", "gcs": "gcp", "pubsub": "gcp", "azurite": "azure"} {
+		s := services[name]
+		if s.Provider != provider {
+			t.Errorf("provider for %s = %q, want %q", name, s.Provider, provider)
+		}
+		if name != Ministack && !strings.Contains(s.Image, "@sha256:") {
+			t.Errorf("missing digest for %s", name)
+		}
+		for _, port := range s.Ports {
+			if port.Port != port.Local {
+				t.Errorf("%s: unexpected forward %v", name, port)
+			}
+		}
 	}
 }

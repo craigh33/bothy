@@ -1,0 +1,5 @@
+name: cloud
+projects:
+  web:
+    image: nginx:stable-alpine
+    connect: [gcs, pubsub, azurite]

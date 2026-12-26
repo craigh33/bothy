@@ -85,6 +85,11 @@ func TestReadInvalid(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "bothy.yaml")
 	for _, spec := range []string{
 		"projects: {api: null}",
+		"projects: {api: {image: app, connect: [azurite], env: {AZURE_STORAGE_CONNECTION_STRING: custom}}}",
+		"projects: {api: {image: app, connect: [pubsub], env: {PUBSUB_EMULATOR_HOST: custom}}}",
+		"projects: {api: {image: app, connect: [gcs], env: {STORAGE_EMULATOR_HOST: custom}}}",
+		"projects: {api: {image: app}}\naddons: {gcs: {ports: [{port: 8080}]}}",
+		"projects: {api: {image: app}}\naddons: {pubsub: {container: {command: [sh]}}}",
 		"projects: {api: {connect: [unknown]}}",
 		"projects: {api: {connect: [mysql, mysql]}}",
 		"projects: {api: {connect: [postgres, postgis]}}",

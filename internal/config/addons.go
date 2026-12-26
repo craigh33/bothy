@@ -161,7 +161,7 @@ func (r *addonResolver) applyPreset(name string, a *Addon) error {
 	if a.Ports == nil {
 		a.Ports = slices.Clone(defaults.Ports)
 	}
-	managed := defaults.Secret != "" || name == kafka
+	managed := defaults.managed(name)
 	if managed {
 		if err := a.validateManaged(name, defaults); err != nil {
 			return err
