@@ -22,12 +22,45 @@ Use `bothy addons` to see local services and ports. Filter by [cloud provider](c
 | Goal | Command | Effect |
 | --- | --- | --- |
 | Watch the configured builds | `bothy dev` | Keep this terminal open. Use a second one for requests and logs. |
-| Work on the API | `bothy dev api` | Builds the API locally and uses published images for other image-backed services. Source-only dependencies still build. |
-| Run a subset | `bothy up --profile frontend` | Selects the [configured profile](projects.md#top-level-keys) in this workspace. |
+| Work on the API | `bothy dev api` | Builds the API locally and uses published images for other image-backed services. Enabled source-only projects still build. |
+| Run a subset | `bothy up --profile frontend` | Selects a [configured group](projects.md#top-level-keys). `up` takes no service names. |
+| Preview the selection | `bothy services --profile frontend --json` | Lists each project’s enabled state, saved override and source. Omit `--profile` for the default selection or `--json` for a table. |
+| Change the selection | `bothy disable web` or `bothy enable web api` | Saves switches for this workspace across profiles and launches. |
+| Restore defaults | `bothy services --reset web` | Clears the named switches. Omit the names to clear all switches. Saved sources stay intact. |
 | Run published images once | `bothy up --published` | Each selected service needs a published image or a chart that provides one. |
 | Remember a source | `bothy use local api` | Applies on the next `up` or `dev`. Use `published` to pull or `default` to follow the file again. |
 
-`up` takes no service names. Use a profile to choose the set of services. For a chart without a local build, `bothy dev api` watches [chart files and local values](manifests.md#helm). Restart the watch after editing `bothy.yaml`.
+`bothy services` previews the next `up` without contacting a cluster. Use `bothy status` to see what is running. Keep at least one project enabled for a launch or reload. Running `bothy dev api` keeps `api` enabled for that session even if you disable it.
+
+## Watch service changes
+
+By default, `dev` watches application sources and [chart files](manifests.md#helm). Configuration edits and switches take effect on the next `up` or `dev`. Add `--watch-config` to reload `bothy.yaml`, its [local override](projects.md#files-and-overrides) and workspace switches during development.
+
+Use trusted files. A reload can run new builds and newly activated [jobs](projects.md#jobs), [uninstall Helm releases](manifests.md#release-lifecycle) and briefly interrupt port forwards.
+
+**Terminal 1** — From the [two-service project](getting-started.md#share-code-across-services), start the `frontend` profile in a separate environment.
+
+```sh
+bothy dev --watch-config --profile frontend -e preview
+```
+
+**Terminal 2** — In the same directory, wait for both services to be ready, then switch off the web app.
+
+```sh
+bothy disable web -e preview
+bothy services --profile frontend -e preview
+```
+
+The preview shows `web` disabled. After the reload, check that `api` is still running and restore `web` from the profile.
+
+```sh
+bothy status -e preview
+bothy services --reset web -e preview
+```
+
+If you see `Config reload skipped`, the current watch continues. Correct the file or switches and save again. A deployment failure after validation can leave partial changes. Check `bothy events -e preview --warnings`, fix the problem and rerun the watch if it exited.
+
+To finish, press Ctrl-C in terminal 1 and run `bothy down -e preview`.
 
 ## Find the right workspace
 

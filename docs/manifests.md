@@ -85,7 +85,7 @@ bothy status
 
 `doctor` checks that Helm can render your chart and find the workload and requested TCP ports. `render` previews the manifests. Treat that output as sensitive if your chart renders Secrets. `up` installs a Helm release called `web` in the workspace namespace. Subsequent runs upgrade it. Open the address printed for `web:80`. Run `bothy logs web` to see its output.
 
-Use `bothy dev web` to watch templates and values. For example, change `replicaCount` in `laptop.yaml` if your chart supports it. In another terminal, check `bothy status` for the new replica count. Keep the release name, resource names and Service ports stable during a watch. Restart the command after changing `bothy.yaml` or its local override.
+Use `bothy dev web` to watch templates and values. For example, change `replicaCount` in `laptop.yaml` if your chart supports it. In another terminal, check `bothy status` for the new replica count. Keep the release name, resource names and Service ports stable during a watch. Restart after changing `bothy.yaml` or its local override unless you [watch the configuration](cli.md#watch-service-changes).
 
 ### Remote charts and OCI
 
@@ -129,7 +129,7 @@ Use the actual addresses from `bothy ports` if those ports were busy. The two re
 
 **Pin the chart separately from the application image.** Set `helm.version` to an exact chart version, such as `"6.7.1"`. To upgrade, change it and run `bothy up` again. For OCI, leave the tag off `helm.chart`. Use the project’s `image` or chart values to change the container image.
 
-Bothy uses [helm pull](https://helm.sh/docs/v3/helm/helm_pull/) once per enabled remote project on each `doctor`, `render`, `up` or `dev` invocation. It checks the package version before deployment and reuses that package during the watch. Editing values does not fetch it again. The next command needs access to the source. An exact version checks chart metadata and cannot guarantee that a publisher has kept the package contents unchanged.
+Bothy uses [helm pull](https://helm.sh/docs/v3/helm/helm_pull/) for each enabled remote project on `doctor`, `render`, `up` and `dev`. With `--watch-config`, a configuration reload needs registry access for validation and deployment. It checks the package version before deployment and reuses that package during the watch. Editing values does not fetch it again. The next command needs access to the source. An exact version checks chart metadata and cannot guarantee that a publisher has kept the package contents unchanged.
 
 **Private sources.** Authenticate [OCI registries](https://helm.sh/docs/v3/topics/registries/) with `helm registry login HOST`. For a configured Helm repository, use `chart: myrepo/mychart` with `version` and omit `repo`. Bothy uses your Helm configuration. Keep credentials and tokens out of `bothy.yaml`. See [all source forms](projects.md#helm-settings) for direct archive URLs.
 

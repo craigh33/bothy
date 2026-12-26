@@ -47,15 +47,22 @@ projects:
 		"-o",
 		"name",
 	)
-	runKind(t, dir, k.binary, "up", "--profile", "full")
+	runKind(t, dir, k.binary, "enable", "api", "-w", "profiles")
+	runKind(t, dir, k.binary, "up", "--profile", "frontend")
+	runKind(t, dir, "kubectl", "-n", namespace, "get", "deployment/api", "-o", "name")
 	psql = append(psql, "SELECT value FROM proof")
 	if out := runKind(t, dir, psql...); strings.TrimSpace(out) != "preserved" {
-		t.Fatalf("PostgreSQL after restoring full profile: %s", out)
+		t.Fatalf("PostgreSQL after enabling api: %s", out)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "bothy.local.yaml"), []byte("addons: [postgres]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	runKind(t, dir, k.binary, "services", "--reset", "api")
 	runKind(t, dir, k.binary, "up", "--profile", "frontend")
+	out := runKind(t, dir, "kubectl", "-n", namespace, "get", "deployment/api", "--ignore-not-found", "-o", "name")
+	if strings.TrimSpace(out) != "" {
+		t.Fatalf("reset retained %s", out)
+	}
 	if out := runKind(t, dir, psql...); strings.TrimSpace(out) != "preserved" {
 		t.Fatalf("explicit PostgreSQL in frontend profile: %s", out)
 	}

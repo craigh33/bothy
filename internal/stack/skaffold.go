@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -22,26 +24,54 @@ import (
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/images"
+	"github.com/craigh33/bothy/internal/manifest"
 	"github.com/craigh33/bothy/internal/ministack"
 )
 
-const hookCommand = "_hook"
+const (
+	hookCommand  = "_hook"
+	appModule    = "local-dev"
+	skaffoldFile = "skaffold.yaml"
+	devAction    = "dev"
+)
 
 // Skaffold runs the requested action against the generated Skaffold configuration.
 func (s *Stack) Skaffold(action string) error {
-	if action == "render" {
+	switch action {
+	case "render":
 		return s.render(os.Stdout)
+	case "delete":
+		return s.deleteApp()
 	}
-	file := filepath.Join(s.Out, "skaffold.yaml")
-	ctx := context.Background()
+	return s.runSkaffold(context.Background(), action, nil)
+}
+
+// Watch runs a single dev session, leaving deployments in place for the next configuration.
+// It closes ready after the prerequisite jobs succeed, just before starting Skaffold dev.
+// It waits for Skaffold to exit before returning the cancellation or process error.
+func (s *Stack) Watch(ctx context.Context, ready chan<- struct{}) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if ready == nil {
+		ready = make(chan struct{})
+	}
+	return s.runSkaffold(ctx, devAction, ready)
+}
+
+func (s *Stack) runSkaffold(ctx context.Context, action string, ready chan<- struct{}) error {
+	file := filepath.Join(s.Out, skaffoldFile)
 	sk := func(args ...string) error {
 		cmd := exec.CommandContext(ctx, "skaffold")
 		cmd.Args = append(cmd.Args, args...)
 		cmd.Args = append(cmd.Args, "-f", file)
 		cmd.Dir = s.Root
+		if ready != nil {
+			return s.runInterruptible(ctx, cmd, ready)
+		}
 		return s.Commands.Run(cmd)
 	}
-	args := []string{action, "-m", "local-dev", "--kube-context", s.Context}
+	args := []string{action, "-m", appModule, "--kube-context", s.Context}
 	if len(s.Plan.Releases) > 0 {
 		args = append(args, "--label", "bothy.dev/workspace="+s.Owner)
 	}
@@ -50,31 +80,94 @@ func (s *Stack) Skaffold(action string) error {
 		return err
 	}
 	args = append(args, buildArgs...)
-	if action == "dev" || action == "run" {
+	if action == devAction || action == "run" {
 		for _, stage := range s.Plan.Stages {
 			if err = sk("run", "-m", stage, "--kube-context", s.Context); err != nil {
 				return err
 			}
 		}
 	}
-	if action == "dev" {
+	if action == devAction {
 		args = append(args, "--port-forward=user")
 		if len(s.Plan.Releases) > 0 {
 			// File notifications can miss chart and values paths outside the generated workspace.
 			args = append(args, "--trigger=polling")
 		}
-		if s.Native {
+		if ready != nil {
+			args = append(args, "--cleanup=false")
+		}
+		if s.Native || ready != nil {
 			args = append(args, "--no-prune")
 		}
 	}
 	return sk(args...)
 }
 
+func (s *Stack) runInterruptible(ctx context.Context, cmd *exec.Cmd, ready chan<- struct{}) error {
+	const interruptExit = 128 + int(syscall.SIGINT)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = 10 * time.Second
+	if cmd.Args[1] == devAction {
+		close(ready)
+	}
+	err := s.Commands.Run(cmd)
+	if err == nil {
+		return ctx.Err()
+	}
+	var exit *exec.ExitError
+	if ctx.Err() != nil && errors.As(err, &exit) {
+		status, _ := exit.Sys().(syscall.WaitStatus)
+		if exit.ExitCode() == interruptExit || status.Signal() == syscall.SIGINT {
+			return ctx.Err()
+		}
+	}
+	return err
+}
+
+func (s *Stack) deleteApp() error {
+	// Skaffold renders again during delete. Exclude builds, prerequisite jobs and image loading hooks.
+	data, err := fs.ReadFile(os.DirFS(s.Out), skaffoldFile)
+	if err != nil {
+		return err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	for {
+		var app object
+		if err = dec.Decode(&app); err != nil {
+			return fmt.Errorf("read Skaffold application module: %w", err)
+		}
+		meta, _ := app[metadataField].(object)
+		if meta[nameField] != appModule {
+			continue
+		}
+		delete(app, "build")
+		manifests, _ := app["manifests"].(object)
+		delete(manifests, "hooks")
+		deploy, _ := app["deploy"].(object)
+		if s.Context == "" || deploy["kubeContext"] != s.Context {
+			return errors.New("Skaffold cleanup requires the selected Kubernetes context")
+		}
+		kubectl, _ := deploy["kubectl"].(object)
+		delete(kubectl, "hooks")
+		file := filepath.Join(s.Out, "delete.yaml")
+		if err = manifest.Write(file, app); err != nil {
+			return err
+		}
+		cmd := exec.CommandContext(context.Background(), "skaffold", "delete", "-m", appModule, "--kube-context")
+		cmd.Args = append(cmd.Args, s.Context, "-f", file)
+		cmd.Dir = s.Root
+		return s.Commands.Run(cmd)
+	}
+}
+
 func (s *Stack) render(out io.Writer) error {
 	// Skaffold also prints progress to stdout. Keep it out of the YAML stream.
 	const manifests = "rendered.yaml"
 	cmd := exec.CommandContext(context.Background(), "skaffold", "render", "--offline", "--digest-source=none")
-	file := filepath.Join(s.Out, "skaffold.yaml")
+	file := filepath.Join(s.Out, skaffoldFile)
 	cmd.Args = append(cmd.Args, "--output", filepath.Join(s.Out, manifests), "-f", file)
 	cmd.Dir = s.Root
 	cmd.Stdout = os.Stderr

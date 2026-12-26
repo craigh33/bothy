@@ -25,6 +25,7 @@ type invocation struct {
 	clone, asJSON, repair                     bool
 	selector, environment                     string
 	provider                                  string
+	reset, watchConfig                        bool
 }
 
 func (cmd *invocation) parse(action string, args []string) error {
@@ -38,8 +39,19 @@ func (cmd *invocation) parse(action string, args []string) error {
 		cmd.flags.StringVarP(&cmd.selector, "workspace", "w", "", "project[@environment] or ID from bothy list")
 		cmd.flags.StringVarP(&cmd.environment, "environment", "e", "", "isolated environment for this config")
 	}
-	if slices.Contains([]string{actionList, actionPorts, actionAddons, actionProviders, actionStatus}, action) {
+	if slices.Contains(
+		[]string{actionList, actionPorts, actionAddons, actionProviders, actionStatus, actionServices},
+		action,
+	) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
+	}
+	if action == actionDev {
+		cmd.flags.BoolVar(
+			&cmd.watchConfig,
+			"watch-config",
+			false,
+			"reload workspace switches and YAML configuration on save",
+		)
 	}
 	if err := cmd.commandFlags(action); err != nil {
 		return err
@@ -57,6 +69,9 @@ func (cmd *invocation) parse(action string, args []string) error {
 
 func (cmd *invocation) commandFlags(action string) error {
 	switch action {
+	case actionServices:
+		cmd.flags.BoolVar(&cmd.reset, "reset", false, "clear saved overrides for the named services or all services")
+		cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "preview services selected by a profile")
 	case actionAddons:
 		cmd.flags.StringVar(
 			&cmd.provider,
@@ -122,7 +137,15 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.db.from, "from", "", "source workspace for a named restore")
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
-	case actionProviders, actionUI, actionList, actionShell, actionRestart, actionUse, actionDown:
+	case actionEnable,
+		actionDisable,
+		actionProviders,
+		actionUI,
+		actionList,
+		actionShell,
+		actionRestart,
+		actionUse,
+		actionDown:
 	default:
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}
@@ -131,6 +154,8 @@ func (cmd *invocation) commandFlags(action string) error {
 
 func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
+	case actionEnable, actionDisable, actionServices, actionUse:
+		return cmd.selectionArgs(action, args)
 	case actionLogs, actionShell, actionRestart:
 		if action == actionLogs && cmd.tail < -1 {
 			return errors.New("--tail must be -1 or nonnegative")
@@ -140,10 +165,6 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 		}
 	case actionDev, actionDiscover:
 		cmd.opt.Services = args
-	case actionUse:
-		if len(args) < 2 || !slices.Contains([]string{"published", "local", defaultChoice}, args[0]) {
-			return errors.New("usage: bothy use local|published|default SERVICE…")
-		}
 	case actionDB:
 		if (cmd.flags.Changed("from") && cmd.db.from == "") || (cmd.flags.Changed("name") && cmd.db.name == "") {
 			return errors.New("provide a non-empty snapshot or source workspace name")
@@ -155,6 +176,24 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 	default:
 		if len(args) > 0 {
 			return fmt.Errorf("unexpected argument %q", args[0])
+		}
+	}
+	return nil
+}
+
+func (cmd *invocation) selectionArgs(action string, args []string) error {
+	switch action {
+	case actionEnable, actionDisable:
+		if len(args) == 0 {
+			return fmt.Errorf("usage: bothy %s SERVICE…", action)
+		}
+	case actionServices:
+		if !cmd.reset && len(args) > 0 || cmd.reset && (cmd.flags.Changed("profile") || cmd.asJSON) {
+			return errors.New("usage: bothy services [--profile NAME] [--json] or bothy services --reset [SERVICE…]")
+		}
+	case actionUse:
+		if len(args) < 2 || !slices.Contains([]string{"published", "local", defaultChoice}, args[0]) {
+			return errors.New("usage: bothy use local|published|default SERVICE…")
 		}
 	}
 	return nil

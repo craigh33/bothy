@@ -91,6 +91,7 @@ For a monorepo where the API copies a shared library, use the repository root as
 
 ```yaml
 name: shop
+profiles: {frontend: [web, api]}
 projects:
   api:
     context: .
@@ -110,7 +111,7 @@ addons:
 
 The API can read `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`. Your code must use them. The web **server** can call `http://api:8080` inside the cluster. JavaScript running in your browser needs a host address from `bothy ports` or [the HTTP proxy](dev-config.md#finding-running-services).
 
-Use `bothy render` to inspect the manifests before launching. Run `bothy doctor`, then `bothy up`. Check `bothy status` for `web`, `api` and `postgres`. The empty `ports` list keeps the database off your host.
+Use `bothy render` to inspect the manifests before launching. Run `bothy doctor`, then `bothy up`. Check `bothy status` for `web`, `api` and `postgres`. The empty `ports` list keeps the database off your host. To work on the API alone, [switch off the web app during development](cli.md#watch-service-changes).
 
 ## Work across repositories
 

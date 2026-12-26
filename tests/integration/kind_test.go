@@ -45,6 +45,7 @@ func TestKind(t *testing.T) {
 	k.workspaces(t)
 	t.Run("existing", k.existing)
 	t.Run("profiles", k.profiles)
+	t.Run("watch-config", k.watchConfig)
 	t.Run("cloud", k.cloud)
 	k.welcome(t)
 	t.Run("helm", k.helm)
