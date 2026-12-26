@@ -68,8 +68,9 @@ func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
 
 func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Config, changes *configWatch) error {
 	live := action == "dev" || action == "up"
+	configChanged := w.Backend == cluster.Existing && w.Kubeconfig != w.State.Kubeconfig
 	if live && w.State.needsCleanup() &&
-		(w.Provider != w.State.Runtime || w.Cluster != w.State.Cluster || w.Kubeconfig != w.State.Kubeconfig) {
+		(w.Provider != w.State.Runtime || w.Cluster != w.State.Cluster || configChanged) {
 		return errors.New("run bothy down before changing cluster or runtime")
 	}
 	fmt.Fprintln(os.Stderr, "Bothy ·", State{Name: c.Name, Environment: w.State.Environment})

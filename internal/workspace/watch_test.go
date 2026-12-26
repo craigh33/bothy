@@ -86,3 +86,25 @@ func TestPrepareReload(t *testing.T) {
 		})
 	}
 }
+
+func TestReloadManagedTarget(t *testing.T) {
+	w, c := launchWorkspace(t)
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SelectRuntime(cluster.Options{Runtime: "kind"}); err != nil {
+		t.Fatal(err)
+	}
+	r := launchRunner{}
+	r.install(t, w)
+	if err := w.Bind(); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.beginLaunch(c); err != nil {
+		t.Fatal(err)
+	}
+	w.State.Phase = phaseWatching
+	if err := w.launchOnce(t.Context(), "dev", c, nil); err != nil {
+		t.Fatalf("reload with generated kubeconfig: %v", err)
+	}
+}
