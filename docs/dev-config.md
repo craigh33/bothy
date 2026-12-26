@@ -81,6 +81,8 @@ The API can reach `postgres:5432` even with host forwarding disabled. The web se
 | `kafka`, `nats` | `KAFKA_BOOTSTRAP_SERVERS` or `NATS_URL` |
 | `lgtm` | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and, unless already set, `OTEL_SERVICE_NAME` |
 | `ministack`, `unleash` | `AWS_ENDPOINT_URL` or `UNLEASH_URL` |
+| [`gcs`, `pubsub`](cloud-services.md) | `STORAGE_EMULATOR_HOST` for Storage. `PUBSUB_EMULATOR_HOST` and `PUBSUB_PROJECT_ID` for Pub/Sub. |
+| [`azurite`](cloud-services.md) | `AZURE_STORAGE_CONNECTION_STRING` for Blob, Queue and Table Storage |
 
 Kubernetes supplies credentials through Secret references at runtime. `bothy addons --json` lists defaults and key names. Bothy rejects conflicting variables in `env` or `container.env`, including overlapping PostgreSQL and PostGIS connections. For a different variable name or custom image, [reference individual keys](#managed-services) instead.
 

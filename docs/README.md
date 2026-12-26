@@ -12,6 +12,7 @@ Bothy runs your application and its dependencies on Kubernetes. Put [`bothy.yaml
 | A Compose file | [Import supported services](dev-config.md#compose-import) |
 | A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |
 | Kubernetes manifests | [Use a Kustomize overlay](manifests.md#kustomize) |
+| AWS, Google Cloud or Azure dependencies | [Run local cloud services](cloud-services.md) |
 | An existing Bothy setup | [Run, change and stop services](cli.md) |
 | A coding agent | [Install the Bothy skill in my project](agents.md) |
 

@@ -34,6 +34,11 @@ func TestConfigureServices(t *testing.T) {
 			"kafka":    {"INTERNAL://kafka:9092,HOST://127.0.0.1:19092", "CONTROLLER://127.0.0.1:9093"},
 			"rabbitmq": {"bothy-rabbitmq", "containerPort: 5672", "containerPort: 15672"},
 		}},
+		{"cloud", "{gcs: {ports: []}, pubsub: {}, azurite: {ports: [{port: 10001, localPort: 11001}]}}", map[string][]string{
+			"gcs":     {"/bin/fake-gcs-server", "-scheme", "http://gcs:4443", "containerPort: 4443", "readinessProbe:"},
+			"pubsub":  {"gcloud", "emulators", "--project=bothy-local", "--host-port=0.0.0.0:8085", "containerPort: 8085", "readinessProbe:"},
+			"azurite": {"--disableProductStyleUrl", "bothy-azurite", "containerPort: 10000", "containerPort: 10001", "containerPort: 10002", "readinessProbe:"},
+		}},
 		{"ports", "{kafka: {ports: []}, rabbitmq: {ports: [{port: 15672, localPort: 15675}]}}", map[string][]string{
 			"kafka": {"INTERNAL://kafka:9092"}, "rabbitmq": {"containerPort: 5672", "containerPort: 15672"},
 		}},
@@ -82,6 +87,7 @@ func TestWorkloadConnections(t *testing.T) {
     container:
       env: [{name: DB_HOST, value: "$(MYSQL_HOST)"}]
   web: {image: web}
+  cloud: {image: app, connect: [gcs, pubsub, azurite]}
   frontend: {image: web, connect: [lgtm]}
   worker: {image: web, connect: [lgtm], env: {OTEL_SERVICE_NAME: queue}}
 jobs:
@@ -99,7 +105,7 @@ addons:
 	if err = c.Resolve(config.Options{File: file}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"api", "web", "seed", "frontend", "worker"} {
+	for _, name := range []string{"api", "web", "seed", "frontend", "worker", "cloud"} {
 		p, job := c.Jobs[name]
 		if !job {
 			p = c.Projects[name]
@@ -154,6 +160,12 @@ func checkServiceWorkload(t *testing.T, s Stack, scenario, name string, wants []
 func checkConnectionEnv(t *testing.T, name string, env []any, values map[string]any) {
 	t.Helper()
 	switch name {
+	case "cloud":
+		if len(env) != 4 || values["STORAGE_EMULATOR_HOST"] != "http://gcs:4443" ||
+			values["PUBSUB_EMULATOR_HOST"] != "pubsub:8085" || values["PUBSUB_PROJECT_ID"] != "bothy-local" ||
+			values["AZURE_STORAGE_CONNECTION_STRING"] != "bothy-azurite/AZURE_STORAGE_CONNECTION_STRING" {
+			t.Fatal(env)
+		}
 	case "api":
 		if len(env) != 8 || values["MYSQL_HOST"] != "mysql" || values["MYSQL_PORT"] != "3306" ||
 			values["MYSQL_PASSWORD"] != "bothy-mysql/MYSQL_PASSWORD" ||

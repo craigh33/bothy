@@ -24,6 +24,7 @@ type invocation struct {
 	previous, follow, warnings, pods, metrics bool
 	clone, asJSON, repair                     bool
 	selector, environment                     string
+	provider                                  string
 }
 
 func (cmd *invocation) parse(action string, args []string) error {
@@ -56,6 +57,13 @@ func (cmd *invocation) parse(action string, args []string) error {
 
 func (cmd *invocation) commandFlags(action string) error {
 	switch action {
+	case actionAddons:
+		cmd.flags.StringVar(
+			&cmd.provider,
+			"provider",
+			"",
+			"filter local services by cloud provider (aws, azure or gcp)",
+		)
 	case actionStatus:
 		cmd.flags.BoolVar(&cmd.pods, "pods", false, "show Kubernetes deployment and pod details")
 		cmd.flags.BoolVar(&cmd.metrics, "metrics", false, "include service CPU and memory from local node summaries")
@@ -114,7 +122,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.db.from, "from", "", "source workspace for a named restore")
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
-	case actionProviders, actionAddons, actionUI, actionList, actionShell, actionRestart, actionUse, actionDown:
+	case actionProviders, actionUI, actionList, actionShell, actionRestart, actionUse, actionDown:
 	default:
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}

@@ -17,6 +17,7 @@ func TestDocumentedExamples(t *testing.T) {
 		guide   string
 	}{
 		{"welcome", "getting-started.md"},
+		{"cloud", "cloud-services.md"},
 		{"helm-remote", "manifests.md"},
 	} {
 		t.Run(tc.example, func(t *testing.T) {

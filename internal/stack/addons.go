@@ -263,6 +263,14 @@ func (s *Stack) ensureServiceSecrets(name string) error {
 				"client.cnf":     "[client]\nuser=bothy\npassword=" + value + "\n"}
 		case "bothy-mysql-root":
 			fields = map[string]string{"MYSQL_ROOT_PASSWORD": value}
+		case config.AzuriteSecretName:
+			key := base64.StdEncoding.EncodeToString(password)
+			fields = map[string]string{
+				"AZURITE_ACCOUNTS": "bothylocal:" + key,
+				config.AzureConnectionString: "DefaultEndpointsProtocol=http;AccountName=bothylocal;AccountKey=" + key +
+					";BlobEndpoint=http://azurite:10000/bothylocal;QueueEndpoint=http://azurite:10001/bothylocal" +
+					";TableEndpoint=http://azurite:10002/bothylocal",
+			}
 		case "bothy-rabbitmq":
 			fields = map[string]string{"RABBITMQ_DEFAULT_USER": "bothy", "RABBITMQ_DEFAULT_PASS": value}
 		default:
