@@ -43,7 +43,18 @@ func (s *Stack) Skaffold(action string) error {
 	case "delete":
 		return s.deleteApp()
 	}
-	return s.runSkaffold(context.Background(), action, nil)
+	return s.runSkaffold(context.Background(), action, devSession{})
+}
+
+type devSession struct {
+	reload bool
+	ready  func()
+}
+
+// Dev runs ordinary Skaffold dev with its usual cleanup and pruning behaviour.
+// It calls ready, if set, after the prerequisite jobs and before starting dev.
+func (s *Stack) Dev(ctx context.Context, ready func()) error {
+	return s.runSkaffold(ctx, devAction, devSession{ready: ready})
 }
 
 // Watch runs a single dev session, leaving deployments in place for the next configuration.
@@ -53,21 +64,22 @@ func (s *Stack) Watch(ctx context.Context, ready chan<- struct{}) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if ready == nil {
-		ready = make(chan struct{})
+	session := devSession{reload: true}
+	if ready != nil {
+		session.ready = func() { close(ready) }
 	}
-	return s.runSkaffold(ctx, devAction, ready)
+	return s.runSkaffold(ctx, devAction, session)
 }
 
-func (s *Stack) runSkaffold(ctx context.Context, action string, ready chan<- struct{}) error {
+func (s *Stack) runSkaffold(ctx context.Context, action string, session devSession) error {
 	file := filepath.Join(s.Out, skaffoldFile)
 	sk := func(args ...string) error {
 		cmd := exec.CommandContext(ctx, "skaffold")
 		cmd.Args = append(cmd.Args, args...)
 		cmd.Args = append(cmd.Args, "-f", file)
 		cmd.Dir = s.Root
-		if ready != nil {
-			return s.runInterruptible(ctx, cmd, ready)
+		if action == devAction {
+			return s.runInterruptible(ctx, cmd, session)
 		}
 		return s.Commands.Run(cmd)
 	}
@@ -93,25 +105,27 @@ func (s *Stack) runSkaffold(ctx context.Context, action string, ready chan<- str
 			// File notifications can miss chart and values paths outside the generated workspace.
 			args = append(args, "--trigger=polling")
 		}
-		if ready != nil {
+		if session.reload {
 			args = append(args, "--cleanup=false")
 		}
-		if s.Native || ready != nil {
+		if s.Native || session.reload {
 			args = append(args, "--no-prune")
 		}
 	}
 	return sk(args...)
 }
 
-func (s *Stack) runInterruptible(ctx context.Context, cmd *exec.Cmd, ready chan<- struct{}) error {
+func (s *Stack) runInterruptible(ctx context.Context, cmd *exec.Cmd, session devSession) error {
 	const interruptExit = 128 + int(syscall.SIGINT)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = 10 * time.Second
-	if cmd.Args[1] == devAction {
-		close(ready)
+	if session.reload {
+		cmd.WaitDelay = 10 * time.Second
+	}
+	if cmd.Args[1] == devAction && session.ready != nil {
+		session.ready()
 	}
 	err := s.Commands.Run(cmd)
 	if err == nil {

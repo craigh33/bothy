@@ -35,6 +35,7 @@ type State struct {
 	DevServices []string `json:"devServices,omitempty"`
 	Published   bool     `json:"published,omitempty"`
 	WatchConfig bool     `json:"watchConfig,omitempty"`
+	WatchID     string   `json:"watchID,omitempty"`
 
 	Releases    map[string]helm.Release `json:"releases,omitempty"`
 	Environment string                  `json:"environment,omitempty"`
@@ -67,10 +68,13 @@ type Workspace struct {
 	Home, File, DataDir, StatePath string
 	Provider                       string
 	State                          State
-	selection                      launchSelection
-	ports                          map[string]Binding
-	reserved                       map[int]bool
-	unknownReservations            bool
+	// WatchReady runs once before starting Skaffold dev, after prerequisite jobs succeed.
+	WatchReady func()
+
+	selection           launchSelection
+	ports               map[string]Binding
+	reserved            map[int]bool
+	unknownReservations bool
 }
 
 // Inventory contains readable records and the errors that prevent proving alias or port ownership.

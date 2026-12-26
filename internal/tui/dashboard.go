@@ -26,6 +26,8 @@ type dashboard struct {
 	snapshot
 
 	editor                   *serviceEditor
+	actions                  *actionPanel
+	busy, actionError        string
 	view                     pane
 	picker, incomplete       bool
 	choices                  []workspace.State
@@ -86,6 +88,7 @@ type dashboardSession struct {
 	w                      workspace.Workspace
 	screen                 tcell.Screen
 	pending                <-chan snapshot
+	actionDone             <-chan actionResult
 	cancel                 context.CancelFunc
 	refresh, pasting, quit bool
 }
@@ -102,7 +105,10 @@ func (d *dashboardSession) run(ctx context.Context, input <-chan tcell.Event, ti
 		case <-ctx.Done():
 			return nil
 		case <-ticks:
-			d.refresh = d.editor == nil && !d.picker && !d.paused && !d.help && d.pending == nil && d.confirm == ""
+			d.refresh = d.actions == nil && d.editor == nil && !d.picker && !d.paused && !d.help && d.pending == nil &&
+				d.confirm == ""
+		case result := <-d.actionDone:
+			d.finishAction(result)
 		case result := <-d.pending:
 			d.cancelRefresh()
 			d.update(result)
@@ -171,6 +177,9 @@ func (d *dashboard) selected() string {
 
 func (d *dashboard) update(result snapshot) {
 	const historySize = 60
+	if result.state.Phase == "failed" && d.state.Phase != "failed" && d.busy == "" {
+		d.message = "Launch failed. Press E for warnings."
+	}
 	if result.err != nil {
 		d.serviceSummary = result.serviceSummary
 		d.err = result.err
@@ -210,6 +219,12 @@ func (d *dashboardSession) handleEvent(ctx context.Context, event tcell.Event) e
 		switch {
 		case key == 'q':
 			d.quit = true
+		case d.actionError != "":
+			d.actionError = ""
+		case d.busy != "":
+			return nil
+		case d.actions != nil:
+			d.chooseAction(key)
 		case d.help:
 			d.help = false
 		case d.picker:
@@ -307,6 +322,8 @@ func (d *dashboardSession) handleKey(ctx context.Context, e *tcell.EventKey, key
 		return nil
 	}
 	switch key {
+	case 'a':
+		d.openActions()
 	case 't':
 		d.openServices()
 	case '?':

@@ -22,7 +22,7 @@ func serviceOptions(state workspace.State) config.Options {
 	case runningPhase, watchingPhase, "starting":
 		return config.Options{Profile: state.Profile, Published: state.Published, Services: state.DevServices}
 	default:
-		return config.Options{}
+		return config.Options{Profile: state.Profile, Published: state.Published}
 	}
 }
 
@@ -78,6 +78,17 @@ func (d *dashboardSession) editServices(key rune) {
 	e := d.editor
 	e.problem = ""
 	switch key {
+	case 'a':
+		if !slices.Equal(e.original, e.rows) {
+			e.problem = "Save or cancel service changes first."
+			return
+		}
+		d.openActions()
+		if d.actions != nil {
+			d.editor = nil
+		} else {
+			e.problem = d.message
+		}
 	case 'j':
 		e.index = min(e.index+1, len(e.rows)-1)
 	case 'k':

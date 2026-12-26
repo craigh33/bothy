@@ -16,6 +16,34 @@ import (
 	"github.com/craigh33/bothy/tests/mocks"
 )
 
+func TestDev(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ready := false
+	runner := &mocks.MockRunner{RunFunc: func(cmd *exec.Cmd) error {
+		if cmd.Cancel == nil || cmd.WaitDelay != 0 {
+			t.Fatal("expected graceful interruption without forcing cleanup to exit")
+		}
+		if ready != (cmd.Args[1] == devAction) {
+			t.Fatalf("unexpected readiness before %v", cmd.Args)
+		}
+		if ready {
+			if slices.Contains(cmd.Args, "--cleanup=false") || slices.Contains(cmd.Args, "--no-prune") {
+				t.Fatalf("ordinary dev changed cleanup flags: %v", cmd.Args)
+			}
+			cancel()
+		}
+		return nil
+	}}
+	s := Stack{Target: cluster.Target{Commands: runner}, Plan: Plan{Stages: []string{"job-init"}}}
+	if err := s.Dev(ctx, func() { ready = true }); !errors.Is(err, context.Canceled) {
+		t.Fatalf("dev ended with %v", err)
+	}
+	if err := s.Dev(ctx, nil); !errors.Is(err, context.Canceled) || len(runner.RunCalls()) != 2 {
+		t.Fatalf("started a canceled session: %v", err)
+	}
+}
+
 func TestWatch(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

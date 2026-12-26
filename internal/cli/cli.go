@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,7 +71,7 @@ const usage = `Usage: bothy COMMAND [options]
   use MODE SERVICE…    Save local, published or default sources
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
-  ui                   Inspect deployments and switch services with t
+  ui                   Manage workspaces with a and services with t
   status | ports       Inspect a workspace or repair forwards with ports --repair
   events               Show recent workspace events, optionally --warnings only
   logs | shell | restart SERVICE
@@ -99,6 +100,8 @@ func (app App) Run(args []string) error {
 	case "version", "--version":
 		fmt.Fprintln(os.Stdout, "bothy", buildVersion(app.Version))
 		return nil
+	case "_workspace":
+		return app.transition()
 	case "_hook":
 		return stack.Hook(args, os.Stdin)
 	}
@@ -230,10 +233,16 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 	w := workspace.Workspace{Home: home, File: cmd.opt.File}
 	w.Commands = cmd.commands
 	exclusive := cmd.repair ||
-		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart, actionDown}, action)
+		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart}, action)
 	lock, err := w.Open(cmd.environment, namespace, exclusive)
 	if err != nil {
 		return err
+	}
+	if action == actionDown {
+		lock, err = w.LockForChange(context.Background())
+		if err != nil {
+			return err
+		}
 	}
 	if lock != nil {
 		defer func() { err = errors.Join(err, lock.Close()) }()

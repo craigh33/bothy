@@ -35,6 +35,7 @@ const (
 	addonSource   = "add-on"
 	runningPhase  = "running"
 	watchingPhase = "watching"
+	stoppedPhase  = "stopped"
 )
 
 func (p pane) String() string {
@@ -65,13 +66,13 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 	if w.State.Namespace == "" {
 		return s
 	}
-	if w.Backend == cluster.Existing && (w.State.Phase != "stopped" || view == warnings) {
+	if w.Backend == cluster.Existing && (w.State.Phase != stoppedPhase || view == warnings) {
 		w.Commands = command.Executor{}
 		if s.err = w.CheckContext(ctx); s.err != nil {
 			return s
 		}
 	}
-	if w.State.Phase != "stopped" {
+	if w.State.Phase != stoppedPhase {
 		s.rows, s.err = status.Services(ctx, &w)
 		if s.err != nil {
 			return s
