@@ -27,7 +27,7 @@ type detailPanel struct {
 	lines         []string
 	actions, link *widget.Button
 	tabs          []*widget.Button
-	graphs        *fyne.Container
+	body, graphs  *fyne.Container
 	empty         *widget.Label
 }
 
@@ -68,15 +68,13 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 	p.empty = clipped("")
 	p.empty.Alignment = fyne.TextAlignCenter
 	p.graphs = container.NewGridWithColumns(2)
-	return surface(
-		container.NewBorder(
-			container.NewVBox(tabs, bar, p.graphs),
-			nil,
-			nil,
-			nil,
-			container.NewStack(p.list, container.NewCenter(p.empty)),
-		),
+	p.graphs.Hide()
+	p.link.Hide()
+	p.body = container.NewBorder(
+		container.NewVBox(tabs, bar, p.graphs), nil, nil, nil,
+		container.NewStack(p.list, container.NewCenter(p.empty)),
 	)
+	return surface(p.body)
 }
 
 func (d *dashboard) updateDetails() {
@@ -98,6 +96,7 @@ func (d *dashboard) updateDetails() {
 			p.list.ScrollToTop()
 		}
 	}
+	hadLink, hadGraphs := p.link.Visible(), p.graphs.Visible()
 	if m.View == app.Grafana && m.Snapshot.Grafana != nil && m.Snapshot.Grafana.URL != "" {
 		p.link.Show()
 	} else {
@@ -108,7 +107,6 @@ func (d *dashboard) updateDetails() {
 	} else {
 		p.actions.Enable()
 	}
-	p.graphs.Hide()
 	if history := m.History[m.Selected]; m.View == app.Metrics && len(history) > 0 {
 		const mebibyte = 1 << 20
 		var cpu, ram []float64
@@ -119,6 +117,11 @@ func (d *dashboard) updateDetails() {
 		p.graphs.Objects = []fyne.CanvasObject{plot("CPU", cpu, "mCPU", mint), plot("Memory", ram, "MiB", amber)}
 		p.graphs.Show()
 		p.graphs.Refresh()
+	} else {
+		p.graphs.Hide()
+	}
+	if p.graphs.Visible() != hadGraphs || p.link.Visible() != hadLink {
+		p.body.Refresh()
 	}
 	d.refreshLines()
 }
