@@ -1,8 +1,8 @@
 # Release Bothy Desktop on macOS
 
-Use a Mac with Xcode, [Bothy’s build dependencies](desktop-install.md#macos) and the GitHub CLI. Run these commands from the repository root. Signing happens on this Mac. The [CLI formula](../Formula/bothy.rb) and the cask install separately.
+Use a Mac with Xcode, [Bothy’s build dependencies](desktop-install.md#macos) and the GitHub CLI. Run these commands from the repository root. Sign each release on this Mac. Users install the same notarised archive without Apple Developer credentials. The [CLI formula](../Formula/bothy.rb) and the cask install separately.
 
-## Set up Keychain once
+## Set up the release Mac once
 
 1. [Join the Apple Developer Program](https://developer.apple.com/programs/enroll/) with two-factor authentication. Once enrolled, find your [Team ID](https://developer.apple.com/help/glossary/team-id) under Membership details.
 2. In Xcode, open **Settings → Apple Accounts**, select the team and choose **Manage Certificates → + → Developer ID Application**. The [Account Holder](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) can create the certificate. Keep its private key in Keychain.

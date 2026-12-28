@@ -57,6 +57,33 @@ const (
 	logs           = "logs"
 )
 
+// SearchTools matches command names and titles, putting exact commands first.
+func SearchTools(catalog []Tool, query string) []Tool {
+	q := strings.ToLower(strings.TrimSpace(query))
+	switch q {
+	case "":
+		return catalog
+	case "ports --repair":
+		q = repair
+	case "services --reset":
+		q = reset
+	}
+	var hits []Tool
+	for _, t := range catalog {
+		command := t.ID
+		if t.Group == dbGroup {
+			command = "db " + t.ID
+		}
+		label := strings.ToLower(t.Group + " " + t.Title + " " + command)
+		if q == t.ID || q == command {
+			hits = slices.Insert(hits, 0, t)
+		} else if strings.Contains(label, q) {
+			hits = append(hits, t)
+		}
+	}
+	return hits
+}
+
 // Tools lists the available commands and fields for a workspace or the picker.
 func Tools(w workspace.Workspace, selected string) []Tool {
 	file := w.File

@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"slices"
-	"strings"
 	"unicode"
 
 	"github.com/gdamore/tcell/v2"
@@ -133,35 +132,10 @@ func (p *toolsPanel) search(e *tcell.EventKey) bool {
 		return len(tool.Fields) == 0
 	default:
 		p.query = editText(e, p.query)
-		p.filter()
+		p.index = 0
+		p.items = app.SearchTools(p.catalog, p.query)
 	}
 	return false
-}
-
-func (p *toolsPanel) filter() {
-	p.index = 0
-	query := strings.ToLower(strings.TrimSpace(p.query))
-	switch query {
-	case "ports --repair":
-		query = "repair"
-	case "services --reset":
-		query = "reset"
-	}
-	p.items = nil
-	for _, tool := range p.catalog {
-		group := strings.ToLower(tool.Group)
-		label := group + " " + strings.ToLower(tool.Title) + " " + tool.ID
-		id := tool.ID
-		if group == "database" {
-			id = "db " + tool.ID
-			label += " " + id
-		}
-		if tool.ID == query || id == query {
-			p.items = append([]app.Tool{tool}, p.items...)
-		} else if strings.Contains(label, query) {
-			p.items = append(p.items, tool)
-		}
-	}
 }
 
 func (p *toolsPanel) edit(e *tcell.EventKey) {

@@ -5,7 +5,7 @@ export DEV_CONFIG K8S_NAMESPACE
 MOCKERY_VERSION := v3.9.2
 MOCKERY := .local/tools/$(MOCKERY_VERSION)/mockery
 LINT_FLAGS := --timeout=5m --build-tags=integration
-DESKTOP_PACKAGES := ./cmd/bothy-desktop ./internal/desktop/... ./tools/desktop
+DESKTOP_PACKAGES := ./cmd/bothy-desktop ./internal/desktop/... ./tools/desktop/...
 
 .PHONY: help install install-cli dev-config setup delete-cluster disk-usage dev-prepare render build dev run test namespace sealed-secrets secrets inotify postgres databases restore seed api-keys valkey unleash ministack aws-services lambdas lgtm
 

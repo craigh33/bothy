@@ -1,0 +1,96 @@
+//go:build desktop
+
+package workspace
+
+import (
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
+
+	"github.com/craigh33/bothy/internal/app"
+)
+
+func TestDashboard(t *testing.T) {
+	gui := test.NewApp()
+	defer gui.Quit()
+	gui.Settings().SetTheme(bothyTheme{theme.DefaultTheme()})
+	w := gui.NewWindow("Bothy")
+	defer w.Close()
+	client := app.Client{Home: t.TempDir()}
+	d := newDashboard(t.Context(), w, client, "dev")
+	defer d.model.Close()
+	w.Show()
+	if !d.welcome.Visible() || d.workspace.Visible() {
+		t.Fatal("expected a welcome screen")
+	}
+	file := filepath.Join(client.Home, "bothy.yaml")
+	const spec = "name: shop\nprojects: {api: {image: nginx}, worker: {image: nginx, deploy: false}}"
+	if err := os.WriteFile(file, []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	project, err := app.Project(client.Home, file, "preview")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := d.model
+	m.Current, m.Selected = project, "api"
+	m.Selection, err = app.OpenSelection(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.render()
+	w.Resize(fyne.NewSize(990, 660))
+	if d.welcome.Visible() || !d.workspace.Visible() || d.name.Text != "shop@preview" || !d.apply.Disabled() {
+		t.Fatal("wrong initial dashboard state")
+	}
+	if len(d.rows) != 2 || d.rows[1].Enabled || d.rows[1].State != "Disabled" {
+		t.Fatalf("missing disabled service: %+v", d.rows)
+	}
+	m.Toggle(d.rows[1].Selection)
+	if d.apply.Disabled() || !d.launch.Disabled() || !d.rows[1].Edited ||
+		!strings.Contains(d.summary.Text, "Next launch") {
+		t.Fatal("pending edits did not update the controls", d.summary.Text)
+	}
+	pos := gui.Driver().AbsolutePositionForObject(d.apply)
+	size := d.apply.Size()
+	screenshot := w.Canvas().Capture()
+	bounds := image.Rect(int(pos.X), int(pos.Y), int(pos.X+size.Width), int(pos.Y+size.Height))
+	if bounds.Empty() || !bounds.In(screenshot.Bounds()) {
+		t.Fatalf("apply button %v outside dashboard %v", bounds, screenshot.Bounds())
+	}
+	m.Current.State.WatchConfig = true
+	m.Current.State.Phase = "watching"
+	d.render()
+	if !strings.Contains(d.summary.Text, "Reload on apply") {
+		t.Fatal("missing watcher information")
+	}
+	m.Current.State.Phase = "failed"
+	d.render()
+	if !strings.Contains(d.summary.Text, "Next launch") {
+		t.Fatal("failed watch still shown as active")
+	}
+	d.tools.Show("")
+	if w.Canvas().Overlays().Top() == nil {
+		t.Fatal("should warn about pending changes")
+	}
+}
+
+func TestLaunchMenu(t *testing.T) {
+	gui := test.NewApp()
+	defer gui.Quit()
+	w := gui.NewWindow("Bothy")
+	defer w.Close()
+	d := newDashboard(t.Context(), w, app.Client{Home: t.TempDir()}, "dev")
+	defer d.model.Close()
+	w.Show()
+	d.tools.Show("")
+	if w.Canvas().Overlays().Top() == nil || w.Canvas().Focused() == nil {
+		t.Fatal("tool search did not open with focus")
+	}
+}
