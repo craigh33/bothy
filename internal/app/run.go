@@ -20,6 +20,8 @@ type RunOptions struct {
 	Input          io.Reader
 	Output, Errors io.Writer
 	ProxyReady     func(proxy.Info)
+	// Interactive runs a validated command with a client-provided terminal in place of the standard streams.
+	Interactive func(*exec.Cmd) error
 }
 
 // Result contains a bounded transcript or a new workspace to display.
@@ -98,6 +100,9 @@ func (c Client) command(ctx context.Context, p Plan, o RunOptions) (Result, erro
 	cmd.Dir = p.initDir
 	cmd.Env = append(cmd.Environ(), "BOTHY_HOME="+c.Home)
 	if p.tool.Interactive {
+		if o.Interactive != nil {
+			return Result{}, o.Interactive(cmd)
+		}
 		if o.Input == nil || o.Output == nil || o.Errors == nil {
 			return Result{}, errors.New("terminal streams required")
 		}

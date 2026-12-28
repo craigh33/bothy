@@ -5,13 +5,16 @@ export DEV_CONFIG K8S_NAMESPACE
 MOCKERY_VERSION := v3.9.2
 MOCKERY := .local/tools/$(MOCKERY_VERSION)/mockery
 LINT_FLAGS := --timeout=5m --build-tags=integration
+DESKTOP_PACKAGES := ./cmd/bothy-desktop ./internal/desktop/... ./tools/desktop
 
 .PHONY: help install install-cli dev-config setup delete-cluster disk-usage dev-prepare render build dev run test namespace sealed-secrets secrets inotify postgres databases restore seed api-keys valkey unleash ministack aws-services lambdas lgtm
 
 .PHONY: lint lint-full lint-examples generate-mocks coverage
+.PHONY: desktop desktop-package desktop-cask desktop-test desktop-lint
 
 help:
 	@echo 'make install, install-cli, setup, render, dev, run, build, disk-usage or delete-cluster'
+	@echo 'make desktop, desktop-package, desktop-cask, desktop-test or desktop-lint'
 	@echo 'make generate-mocks, test, coverage, lint, lint-full or lint-examples'
 
 install:
@@ -20,6 +23,26 @@ install:
 
 install-cli:
 	go build -o "$(GOBIN)/bothy" ./cmd
+
+desktop desktop-package desktop-cask: export VERSION ?= dev
+
+desktop:
+	go build -trimpath -ldflags "-X main.version=$$VERSION" -o dist/desktop/bothy ./cmd
+	go build -trimpath -tags desktop -ldflags "-X main.version=$$VERSION" -o dist/desktop/bothy-desktop ./cmd/bothy-desktop
+
+desktop-package: desktop
+	go run ./tools/desktop package
+
+desktop-cask:
+	go run ./tools/desktop cask
+
+desktop-test: generate-mocks
+	go vet -tags desktop $(DESKTOP_PACKAGES)
+	go test -race -tags desktop $(DESKTOP_PACKAGES)
+	go test -tags desktop,integration ./tests/integration -run '^TestDesktopSession'
+
+desktop-lint: generate-mocks
+	golangci-lint run --timeout=5m --build-tags=desktop,integration $(DESKTOP_PACKAGES) ./tests/integration
 
 dev-config dev-prepare setup delete-cluster disk-usage render build dev run namespace sealed-secrets secrets inotify postgres databases restore seed api-keys valkey unleash ministack aws-services lambdas lgtm:
 	@go run ./tools/checkout $@

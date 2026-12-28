@@ -16,7 +16,7 @@ In the Scottish hills, a bothy is a simple shelter where walkers can spend the n
 
 Run a project and its dependencies in a local Kubernetes cluster. Build the service you’re changing from its Dockerfile and use published images for the rest. Each workspace gets its own namespace and host ports.
 
-[Documentation](docs/README.md) · [Project settings](docs/projects.md) · [Helm](docs/manifests.md#helm) · [Agent skill](docs/agents.md)
+[Documentation](docs/README.md) · [Desktop](docs/desktop-install.md) · [Project settings](docs/projects.md) · [Helm](docs/manifests.md#helm) · [Agent skill](docs/agents.md)
 
 ## Quick start
 
