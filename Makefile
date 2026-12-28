@@ -10,11 +10,12 @@ DESKTOP_PACKAGES := ./cmd/bothy-desktop ./internal/desktop/... ./tools/desktop
 .PHONY: help install install-cli dev-config setup delete-cluster disk-usage dev-prepare render build dev run test namespace sealed-secrets secrets inotify postgres databases restore seed api-keys valkey unleash ministack aws-services lambdas lgtm
 
 .PHONY: lint lint-full lint-examples generate-mocks coverage
-.PHONY: desktop desktop-package desktop-cask desktop-test desktop-lint
+.PHONY: desktop desktop-package desktop-cask desktop-test desktop-lint desktop-signing-check desktop-notarize
 
 help:
 	@echo 'make install, install-cli, setup, render, dev, run, build, disk-usage or delete-cluster'
-	@echo 'make desktop, desktop-package, desktop-cask, desktop-test or desktop-lint'
+	@echo 'make desktop, desktop-package, desktop-test or desktop-lint'
+	@echo 'make desktop-signing-check, desktop-notarize or desktop-cask'
 	@echo 'make generate-mocks, test, coverage, lint, lint-full or lint-examples'
 
 install:
@@ -24,7 +25,7 @@ install:
 install-cli:
 	go build -o "$(GOBIN)/bothy" ./cmd
 
-desktop desktop-package desktop-cask: export VERSION ?= dev
+desktop desktop-package desktop-notarize desktop-cask: export VERSION ?= dev
 
 desktop:
 	go build -trimpath -ldflags "-X main.version=$$VERSION" -o dist/desktop/bothy ./cmd
@@ -32,6 +33,12 @@ desktop:
 
 desktop-package: desktop
 	go run ./tools/desktop package
+
+desktop-signing-check:
+	go run ./tools/desktop signing-check
+
+desktop-notarize:
+	go run ./tools/desktop notarize
 
 desktop-cask:
 	go run ./tools/desktop cask
