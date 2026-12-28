@@ -47,26 +47,4 @@ Quitting closes terminal and log sessions. Services and dev watches continue unt
 
 Use Command on macOS or Ctrl on Linux with **O** to open a project, **N** to create one and **K** to search tools.
 
-## Prepare a Homebrew release
-
-Maintainers need an Apple Developer ID Application identity and a configured [notary profile](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). On each supported Mac architecture, check out the reviewed release tree and set `VERSION` to the stable tag, `IDENTITY` to the signing identity and `NOTARY_PROFILE` to the Keychain profile name.
-
-```sh
-make desktop-package VERSION="$VERSION"
-app=dist/Bothy.app
-codesign --force --options runtime --timestamp --sign "$IDENTITY" "$app/Contents/Helpers/bothy"
-codesign --force --options runtime --timestamp --sign "$IDENTITY" "$app"
-ditto -c -k --keepParent "$app" dist/submit.zip
-xcrun notarytool submit dist/submit.zip --keychain-profile "$NOTARY_PROFILE" --wait
-```
-
-After Apple accepts the submission, staple the ticket and create the final archive.
-
-```sh
-xcrun stapler staple "$app"
-ditto -c -k --keepParent "$app" "dist/bothy-desktop_darwin_$(go env GOARCH).zip"
-```
-
-Collect the final ARM64 and/or AMD64 ZIPs in one Mac's `dist/` directory. Run `make desktop-cask VERSION="$VERSION"` to verify the bundles and write `dist/bothy-desktop.rb` with SHA-256 checksums for the included architectures.
-
-Publish those exact ZIPs on the matching GitHub release before proposing the generated file as `Casks/bothy-desktop.rb`. Test `brew install --cask craigh33/bothy/bothy-desktop` with the [Bothy tap](getting-started.md#install), then verify that uninstalling the cask leaves the CLI and workspaces intact.
+Maintainers can [sign and publish the macOS cask](desktop-release.md).

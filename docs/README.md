@@ -35,4 +35,4 @@ Prefer a working example? [Send an email from the welcome API](getting-started.m
 
 ## Work on Bothy
 
-See [Contributing](../CONTRIBUTING.md) and the [package guide](development.md#package-guide). Bothy’s own [Make examples](checkout.md) use `configs/dev.yaml`. You can skip those files when setting up your application.
+See [Contributing](../CONTRIBUTING.md), the [package guide](development.md#package-guide) and [macOS signing and cask releases](desktop-release.md). Bothy’s own [Make examples](checkout.md) use `configs/dev.yaml`. You can skip those files when setting up your application.
