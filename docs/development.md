@@ -21,7 +21,7 @@ BOTHY_HOME="$(mktemp -d)" go test -count=1 -tags integration ./tests/integration
 
 The HTTPS and OCI fixtures use Linux’s certificate trust override. [CI](../.github/workflows/test.yaml) runs those tests and the full Kind suite on a disposable runner. The Kind test builds images and creates workspaces. CI deletes the cluster during cleanup. Keep it off shared clusters.
 
-For [Bothy Desktop](desktop-install.md), install the native build dependencies and run `make desktop-lint desktop-test desktop-package`. Only the graphical client and terminal adapter need the `desktop` build tag. Check the packaged executable with `--smoke-test` to open and close the window and verify the bundled helper without contacting Kubernetes.
+For [Bothy Desktop](desktop-install.md), install the native build dependencies and run `make desktop-lint desktop-test desktop-package`. Only the graphical client and terminal adapter need the `desktop` build tag. Check the packaged executable with `--smoke-test` to open and close the window and verify the bundled helper without contacting Kubernetes. Use `--check-bundle` to check the paired CLI on a host without a graphics display.
 
 ## Package guide
 

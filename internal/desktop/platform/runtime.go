@@ -2,12 +2,16 @@
 package platform
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/workspace"
 )
 
 // Helper resolves the paired CLI without searching the shell path or the current project.
@@ -42,4 +46,20 @@ func ConfigurePath() error {
 		}
 	}
 	return os.Setenv("PATH", strings.Join(paths, string(os.PathListSeparator)))
+}
+
+// VerifyBundle checks the helper through the same client used for workspace commands.
+func VerifyBundle(ctx context.Context, api app.Client, version string) error {
+	plan, planErr := app.Prepare(workspace.Workspace{Home: api.Home}, "version", nil)
+	if planErr != nil {
+		return planErr
+	}
+	result, runErr := api.Run(ctx, plan, app.RunOptions{})
+	if runErr != nil {
+		return runErr
+	}
+	if result.Output == "" || version != "dev" && result.Output != "bothy "+version {
+		return errors.New("missing or incompatible bundled helper version")
+	}
+	return nil
 }

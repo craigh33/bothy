@@ -3,6 +3,7 @@
 package view
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,9 +57,12 @@ func TestDashboard(t *testing.T) {
 		!strings.Contains(d.summary.Text, "Next launch") {
 		t.Fatal("pending edits did not update the controls", d.summary.Text)
 	}
-	right := gui.Driver().AbsolutePositionForObject(d.apply).X + d.apply.Size().Width
-	if right > w.Canvas().Size().Width || d.apply.Size().Width == 0 {
-		t.Fatalf("apply button outside window at %v", right)
+	pos := gui.Driver().AbsolutePositionForObject(d.apply)
+	size := d.apply.Size()
+	screenshot := w.Canvas().Capture()
+	bounds := image.Rect(int(pos.X), int(pos.Y), int(pos.X+size.Width), int(pos.Y+size.Height))
+	if bounds.Empty() || !bounds.In(screenshot.Bounds()) {
+		t.Fatalf("apply button %v outside dashboard %v", bounds, screenshot.Bounds())
 	}
 	m.Current.State.WatchConfig = true
 	m.Current.State.Phase = "watching"

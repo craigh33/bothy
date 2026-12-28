@@ -32,10 +32,12 @@ func run() error {
 	const mask = 0077
 	syscall.Umask(mask)
 	var options view.Options
+	var checkBundle bool
 	var file, environment string
 	flag.StringVar(&file, "f", "", "open this Bothy configuration")
 	flag.StringVar(&environment, "e", "", "workspace environment")
-	flag.BoolVar(&options.Smoke, "smoke-test", false, "check the desktop app and exit")
+	flag.BoolVar(&options.Smoke, "smoke-test", false, "open and close the desktop window")
+	flag.BoolVar(&checkBundle, "check-bundle", false, "verify the bundled CLI without opening a window")
 	flag.Parse()
 	if flag.NArg() != 0 || file == "" && environment != "" {
 		return errors.New("usage: bothy-desktop [-f FILE [-e ENVIRONMENT]]")
@@ -64,18 +66,13 @@ func run() error {
 		}
 		options.Project = &project
 	}
-	if options.Smoke {
-		plan, planErr := client.Prepare(workspace.Workspace{Home: home}, "version", nil)
-		if planErr != nil {
-			return planErr
+	if options.Smoke || checkBundle {
+		if err = platform.VerifyBundle(context.Background(), api, version); err != nil {
+			return err
 		}
-		result, runErr := api.Run(context.Background(), plan, client.RunOptions{})
-		if runErr != nil {
-			return runErr
-		}
-		if result.Output == "" || version != "dev" && result.Output != "bothy "+version {
-			return errors.New("missing or incompatible bundled helper version")
-		}
+	}
+	if checkBundle {
+		return nil
 	}
 	return view.Run(app.NewWithID("com.github.craigh33.bothy"), api, options)
 }

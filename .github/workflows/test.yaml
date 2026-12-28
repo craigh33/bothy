@@ -88,14 +88,15 @@ jobs:
           mkdir "$RUNNER_TEMP/desktop"
           tar -xzf dist/bothy-desktop_linux_*.tar.gz -C "$RUNNER_TEMP/desktop"
           "$RUNNER_TEMP/desktop/bothy" version
-      - name: Open and close the packaged app
+      - name: Verify desktop startup with the welcome project
         timeout-minutes: 2
         env:
           BOTHY_HOME: ${{ runner.temp }}/desktop-state
           KUBECONFIG: ${{ runner.temp }}/isolated.yaml
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
-            dist/Bothy.app/Contents/MacOS/bothy-desktop --smoke-test -f examples/welcome/bothy.yaml -e preview
+            # The hosted Mac has no accelerated NSGL display. The view tests render with Fyne's software driver.
+            dist/Bothy.app/Contents/MacOS/bothy-desktop --check-bundle -f examples/welcome/bothy.yaml -e preview
           else
             xvfb-run -a "$RUNNER_TEMP/desktop/bothy-desktop" --smoke-test -f examples/welcome/bothy.yaml -e preview
           fi
