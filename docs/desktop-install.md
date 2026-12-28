@@ -38,8 +38,10 @@ The dashboard shows the welcome project in the `preview` environment. Opening a 
 1. Choose **Open project** for another `bothy.yaml`, or **New project** to create one from a Dockerfile, image or Compose file. Leave Environment blank for the default workspace.
 2. Use **Start** for the saved launch settings. For a [profile](projects.md) or [cluster](providers.md), choose **Launch options**, then **Start with options** (`up`) or **Develop with options** (`dev`). Review the target before confirming.
 3. Tick the services to enable and choose **Apply**. The undo arrow restores the project default. **Live state** shows what is running. Changes take effect on the next launch unless **Watch config** is active. Only enable watching on trusted projects. Saved changes can run jobs or remove Helm releases.
-4. Select a service to see ports, logs, events and metrics. Use **Actions** for a shell or live logs. **All tools** also offers workspace checks, rendered manifests, database connections, seeds, snapshots and restores. Check the destination database before confirming a restore.
+4. Select a service to see ports, logs, events and metrics. Use **Actions** for a shell or live logs. **All tools** also offers workspace checks, rendered manifests, database connections, seeds, snapshots and restores. Check the full path and destination database before confirming a restore.
 5. Choose **Stop** to shut down the workspace. For the example, the CLI equivalent is `./dist/desktop/bothy down -f examples/welcome/bothy.yaml -e preview`.
+
+Relative file paths start beside the open project config. Compose paths start in the chosen directory. Before opening a project, browse for a file or enter an absolute path.
 
 **Auto refresh** polls the selected workspace every three seconds. Metrics are sampled while the Metrics pane is selected. Pausing live logs freezes the display. Copy logs includes up to 1,000 retained lines or 256 KiB, including text clipped on screen.
 
@@ -47,4 +49,4 @@ Quitting closes terminal and log sessions. Services and dev watches continue unt
 
 Use Command on macOS or Ctrl on Linux with **O** to open a project, **N** to create one and **K** to search tools.
 
-Maintainers can [sign and publish the macOS cask](desktop-release.md).
+Only [release maintainers](desktop-release.md) need Apple signing credentials. The macOS cask installs a pre-signed app and its matching CLI.

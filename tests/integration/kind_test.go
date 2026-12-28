@@ -371,9 +371,9 @@ func waitForScale(t *testing.T, dir, namespace, logfile string) {
 
 func (k kindSuite) checkout(t *testing.T) {
 	t.Setenv("KUBECONFIG", filepath.Join(k.root, ".bothy/kind-bothy-local.kubeconfig"))
-	runKind(t, k.root, "make", "setup", "DEV_CONFIG=examples/smoke.yaml")
+	runKind(t, k.root, "make", "setup", "DEV_CONFIG=examples/checkout/smoke.yaml")
 	t.Run("postgres", k.postgres)
-	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/smoke.yaml")
+	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/checkout/smoke.yaml")
 	runKind(t, k.root, "kubectl", "-n", "bothy", "wait", "--for=condition=complete", "job/prepare", "--timeout=60s")
 	page := runKind(
 		t,
@@ -391,7 +391,7 @@ func (k kindSuite) checkout(t *testing.T) {
 	if !strings.Contains(page, "Hello from Bothy") {
 		t.Fatal(page)
 	}
-	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/cgo.yaml")
+	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/checkout/cgo.yaml")
 	vips := runKind(
 		t,
 		k.root,
