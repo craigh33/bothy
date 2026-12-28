@@ -26,6 +26,7 @@ Prefer a working example? [Send an email from the welcome API](getting-started.m
 
 ## Work on an application
 
+- [Bothy Desktop](desktop-install.md) opens the same workspaces in a macOS or Linux window.
 - [Dashboard](observability.md#command-palette) covers project setup, launch options, diagnostics and database tools in `bothy ui`.
 - [Command guide](cli.md) covers everyday commands, selecting a workspace and scripting.
 - [Project settings](projects.md) lists the fields, defaults and override rules for `bothy.yaml`.

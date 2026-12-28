@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +81,34 @@ func TestRunChangedProject(t *testing.T) {
 	client := Client{Home: home, Binary: filepath.Join(home, "missing")}
 	_, err = client.Run(t.Context(), plan, RunOptions{Confirmed: true})
 	if err == nil || !strings.Contains(err.Error(), "workspace path changed") {
+		t.Fatal(err)
+	}
+}
+
+func TestRunInteractive(t *testing.T) {
+	w := savedWorkspace(t, t.TempDir(), "dev")
+	client := Client{Home: w.Home, Binary: filepath.Join(w.Home, "Bothy Desktop", "bothy")}
+	plan, err := Prepare(w, Connect, map[string]string{Service: "postgis"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := errors.New("terminal unavailable")
+	options := RunOptions{Interactive: func(cmd *exec.Cmd) error {
+		args := []string{client.Binary, "db", "-w", w.Owner, "connect", "app", "--service=postgis"}
+		if !slices.Equal(cmd.Args, args) || !slices.Contains(cmd.Environ(), "BOTHY_HOME="+w.Home) || cmd.Cancel == nil {
+			t.Fatal(cmd.Args)
+		}
+		return failed
+	}}
+	if _, err = client.Run(t.Context(), plan, options); !errors.Is(err, failed) {
+		t.Fatal(err)
+	}
+	w.State.Cluster = "other"
+	if err = store.Save(w.StatePath, w.State); err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Run(t.Context(), plan, options)
+	if err == nil || !strings.Contains(err.Error(), "workspace changed") {
 		t.Fatal(err)
 	}
 }

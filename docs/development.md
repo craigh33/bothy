@@ -21,6 +21,8 @@ BOTHY_HOME="$(mktemp -d)" go test -count=1 -tags integration ./tests/integration
 
 The HTTPS and OCI fixtures use Linux’s certificate trust override. [CI](../.github/workflows/test.yaml) runs those tests and the full Kind suite on a disposable runner. The Kind test builds images and creates workspaces. CI deletes the cluster during cleanup. Keep it off shared clusters.
 
+For [Bothy Desktop](desktop-install.md), install the native build dependencies and run `make desktop-lint desktop-test desktop-package`. Only the graphical client and terminal adapter need the `desktop` build tag. Check the packaged executable with `--smoke-test` to open and close the window and verify the bundled helper without contacting Kubernetes. Use `--check-bundle` to check the paired CLI on a host without a graphics display.
+
 ## Package guide
 
 For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. The CLI selects a workspace and reads the project configuration. The workspace locks its state and asks the stack to generate a plan using the [embedded resources](../deployments). Skaffold runs that plan. The dashboard and status commands read the same saved state.
@@ -37,8 +39,13 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Service health and metrics | [status](../internal/status) |
 | Interactive clients and workspace operations | [app](../internal/app) |
 | Terminal input and rendering | [tui](../internal/tui) |
+| Desktop state and actions | [viewmodel](../internal/desktop/viewmodel) |
+| Desktop windows, terminal and helper | [view](../internal/desktop/view), [platform](../internal/desktop/platform) |
+| Desktop packaging and cask | [tools/desktop](../tools/desktop) |
 | Checkout Make targets | [tools/checkout](../tools/checkout) |
 | Release archives and verification | [tools/release](../tools/release) |
+
+[Desktop startup](../cmd/bothy-desktop/main.go) wires the shared client to Fyne. In the desktop MVVM layout, views own widgets and dispatch callbacks on the UI thread. ViewModels own screen state, staged edits and refresh cancellation. Keep Fyne imports out of the ViewModels and the shared client.
 
 ### Build a client
 

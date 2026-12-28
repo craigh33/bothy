@@ -30,11 +30,11 @@ jobs:
         if: matrix.language == 'go'
         with:
           go-version: stable
-      - name: Install libvips for the CGO example
+      - name: Install desktop and CGO example dependencies
         if: matrix.language == 'go'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libvips-dev
+          sudo apt-get install -y --no-install-recommends libvips-dev libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
@@ -42,13 +42,64 @@ jobs:
       - name: Build Bothy and its examples
         if: matrix.language == 'go'
         run: |
-          go build -tags integration ./...
+          go build -tags integration,desktop ./...
           (cd examples/function && go build ./...)
           (cd examples/cgo && go build ./...)
           (cd examples/welcome/api && go build ./...)
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}
+
+  desktop:
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          install-only: true
+      - name: Install graphics libraries and a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri xvfb xauth
+      - name: Lint and package the desktop app
+        run: make desktop-lint desktop-package
+      - name: Check the macOS bundle
+        if: runner.os == 'macOS'
+        run: |
+          make desktop-test
+          plutil -lint dist/Bothy.app/Contents/Info.plist
+          test -s dist/Bothy.app/Contents/Resources/Icon.icns
+          dist/Bothy.app/Contents/Helpers/bothy version
+      - name: Check the Linux archive
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a make desktop-test
+          mkdir "$RUNNER_TEMP/desktop"
+          tar -xzf dist/bothy-desktop_linux_*.tar.gz -C "$RUNNER_TEMP/desktop"
+          "$RUNNER_TEMP/desktop/bothy" version
+      - name: Verify desktop startup with the welcome project
+        timeout-minutes: 2
+        env:
+          BOTHY_HOME: ${{ runner.temp }}/desktop-state
+          KUBECONFIG: ${{ runner.temp }}/isolated.yaml
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            # The hosted Mac has no accelerated NSGL display. The view tests render with Fyne's software driver.
+            dist/Bothy.app/Contents/MacOS/bothy-desktop --check-bundle -f examples/welcome/bothy.yaml -e preview
+          else
+            xvfb-run -a "$RUNNER_TEMP/desktop/bothy-desktop" --smoke-test -f examples/welcome/bothy.yaml -e preview
+          fi
 
   kind:
     if: github.event_name != 'schedule'
@@ -101,7 +152,7 @@ jobs:
         run: make delete-cluster
 
   release:
-    needs: [kind, codeql]
+    needs: [kind, codeql, desktop]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref_name != 'v0.0.0'
     runs-on: ubuntu-latest
     permissions:
@@ -120,7 +171,7 @@ jobs:
         run: go run ./tools/release tag
 
   release-please:
-    needs: [kind, codeql]
+    needs: [kind, codeql, desktop]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: release-please
