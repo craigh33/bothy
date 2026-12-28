@@ -9,7 +9,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/store"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -79,6 +81,32 @@ func TestHandleEvent(t *testing.T) {
 	}
 	if err := d.handleEvent(ctx, tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone)); err != nil || d.confirm != "" {
 		t.Fatal(d.confirm, err)
+	}
+}
+
+func TestRestartChangedWorkspace(t *testing.T) {
+	d := switchDashboard(t)
+	d.client = app.Client{Home: d.w.Home, Binary: filepath.Join(d.w.Home, "missing")}
+	if err := d.handleEvent(t.Context(), tcell.NewEventKey(tcell.KeyRune, 'r', tcell.ModNone)); err != nil {
+		t.Fatal(err)
+	}
+	if d.confirm != "web" {
+		t.Fatal("expected restart confirmation", d.confirm)
+	}
+	replacement := d.state
+	replacement.Cluster = "another-cluster"
+	if err := store.Save(d.w.StatePath, replacement); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.handleEvent(t.Context(), tcell.NewEventKey(tcell.KeyRune, 'y', tcell.ModNone)); err != nil {
+		t.Fatal(err)
+	}
+	if d.toolDone == nil {
+		t.Fatal("restart not submitted", d.actionError)
+	}
+	d.finishTool(<-d.toolDone)
+	if !strings.Contains(d.actionError, "workspace changed") || !d.refresh {
+		t.Fatalf("expected refresh after stale confirmation, got %q", d.actionError)
 	}
 }
 
