@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,6 +11,62 @@ import (
 
 	"github.com/craigh33/bothy/internal/config"
 )
+
+func TestSaveSources(t *testing.T) {
+	w := Workspace{Home: t.TempDir(), File: filepath.Join(t.TempDir(), "bothy.yaml")}
+	const projects = "projects: {api: {}, web: {helm: {chart: ./chart}}}"
+	if err := os.WriteFile(w.File, []byte(projects), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := w.Open("preview", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := w.SaveSources([]string{"api", "web"}, "published"); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"api": "published", "web": "published"}
+	before, err := os.ReadFile(w.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		names []string
+		mode  string
+		want  string
+	}{
+		{nil, "local", "at least one service"},
+		{[]string{"api"}, "invalid", "invalid source mode"},
+		{[]string{"api", "web"}, "local", "web: chart has no local build"},
+		{[]string{"api", "missing"}, "default", "unknown service missing"},
+	} {
+		err := w.SaveSources(tc.names, tc.mode)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s %v: %v", tc.mode, tc.names, err)
+		}
+		after, err := os.ReadFile(w.StatePath)
+		if err != nil || !bytes.Equal(before, after) || !maps.Equal(w.State.Sources, want) {
+			t.Fatalf("%s %v changed sources: %v, %s, %v", tc.mode, tc.names, w.State.Sources, after, err)
+		}
+	}
+	if err := w.SaveSources([]string{"api"}, defaultChoice); err != nil {
+		t.Fatal(err)
+	}
+	delete(want, "api")
+	saved, err := readState(w.StatePath, w.Owner)
+	if err != nil || saved.Environment != "preview" {
+		t.Fatal(saved, err)
+	}
+	if !maps.Equal(saved.Sources, want) || !maps.Equal(w.State.Sources, want) {
+		t.Fatal(saved.Sources, w.State.Sources)
+	}
+	w.StatePath = filepath.Join(w.DataDir, "missing", "state.json")
+	err = w.SaveSources([]string{"web"}, defaultChoice)
+	if !os.IsNotExist(err) || !maps.Equal(w.State.Sources, want) {
+		t.Fatal("failed write changed source selection", w.State.Sources, err)
+	}
+}
 
 func TestServiceSelections(t *testing.T) {
 	w := Workspace{DataDir: t.TempDir(), File: filepath.Join(t.TempDir(), "bothy.yaml")}

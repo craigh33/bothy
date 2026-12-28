@@ -19,7 +19,6 @@ import (
 	"github.com/craigh33/bothy/internal/project"
 	"github.com/craigh33/bothy/internal/proxy"
 	"github.com/craigh33/bothy/internal/stack"
-	"github.com/craigh33/bothy/internal/store"
 	"github.com/craigh33/bothy/internal/tui"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -243,13 +242,22 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 }
 
 func (cmd *invocation) execute(action string, args []string, w workspace.Workspace, listSnapshots bool) error {
-	if slices.Contains([]string{actionServices, actionEnable, actionDisable}, action) {
+	switch action {
+	case actionServices, actionEnable, actionDisable:
 		return cmd.services(action, args, &w)
-	}
-	if action == actionUse || action == actionDiscover {
-		return cmd.sources(action, args, &w)
-	}
-	if action == actionUI {
+	case actionDiscover:
+		c, err := config.Read(w.File, false)
+		if err != nil {
+			return err
+		}
+		return project.Discover(w.File, c.Projects, cmd.opt.Services, cmd.clone)
+	case actionUse:
+		if err := w.SaveSources(args[1:], args[0]); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stdout, "Source selection saved for the next up or dev.")
+		return nil
+	case actionUI:
 		return tui.Run(w)
 	}
 	if err := w.SelectRuntime(cmd.target); err != nil {
@@ -308,36 +316,6 @@ func (cmd *invocation) operate(action string, args []string, w *workspace.Worksp
 		return printStatus(w, cmd.pods, cmd.metrics, cmd.asJSON)
 	}
 	return w.Operate(action, args)
-}
-
-func (cmd *invocation) sources(action string, args []string, w *workspace.Workspace) error {
-	c, err := config.Read(w.File, false)
-	if err != nil {
-		return err
-	}
-	if action == actionDiscover {
-		return project.Discover(w.File, c.Projects, cmd.opt.Services, cmd.clone)
-	}
-	for _, name := range args[1:] {
-		if err := c.ValidateSource(name, args[0]); err != nil {
-			return err
-		}
-	}
-	if w.State.Sources == nil {
-		w.State.Sources = map[string]string{}
-	}
-	for _, name := range args[1:] {
-		if args[0] == defaultChoice {
-			delete(w.State.Sources, name)
-		} else {
-			w.State.Sources[name] = args[0]
-		}
-	}
-	if err = store.Save(w.StatePath, w.State); err != nil {
-		return err
-	}
-	fmt.Fprintln(os.Stdout, "Source selection saved for the next up or dev.")
-	return nil
 }
 
 func (cmd *invocation) launch(action string, w *workspace.Workspace) error {

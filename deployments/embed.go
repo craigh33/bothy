@@ -14,7 +14,7 @@ import (
 // LocalOverlay contains the built-in Kubernetes resources relative to the bundle root.
 const LocalOverlay = "deployments/k8s/overlays/local"
 
-//go:embed assets k8s/base k8s/overlays/local skaffold.yaml
+//go:embed assets k8s/overlays/local skaffold.yaml
 var assets embed.FS
 
 func bundleName() (string, error) {

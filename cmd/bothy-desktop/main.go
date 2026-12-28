@@ -15,7 +15,7 @@ import (
 
 	client "github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/platform"
-	"github.com/craigh33/bothy/internal/desktop/view"
+	dashboard "github.com/craigh33/bothy/internal/desktop/view/workspace"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -31,7 +31,7 @@ func main() {
 func run() error {
 	const mask = 0077
 	syscall.Umask(mask)
-	var options view.Options
+	var options dashboard.Options
 	var checkBundle bool
 	var file, environment string
 	flag.StringVar(&file, "f", "", "open this Bothy configuration")
@@ -74,5 +74,5 @@ func run() error {
 	if checkBundle {
 		return nil
 	}
-	return view.Run(app.NewWithID("com.github.craigh33.bothy"), api, options)
+	return dashboard.Run(app.NewWithID("com.github.craigh33.bothy"), api, options)
 }

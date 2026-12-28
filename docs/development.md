@@ -39,13 +39,20 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Service health and metrics | [status](../internal/status) |
 | Interactive clients and workspace operations | [app](../internal/app) |
 | Terminal input and rendering | [tui](../internal/tui) |
-| Desktop state and actions | [viewmodel](../internal/desktop/viewmodel) |
-| Desktop windows, terminal and helper | [view](../internal/desktop/view), [platform](../internal/desktop/platform) |
-| Desktop packaging and cask | [tools/desktop](../tools/desktop) |
+| Desktop widgets, artwork and host integration | [ui](../internal/desktop/view/ui), [assets](../internal/desktop/assets), [platform](../internal/desktop/platform) |
+| Desktop packaging | [command](../tools/desktop), [macOS](../tools/desktop/internal/macos), [Homebrew](../tools/desktop/internal/homebrew) |
 | Checkout Make targets | [tools/checkout](../tools/checkout) |
 | Release archives and verification | [tools/release](../tools/release) |
 
-[Desktop startup](../cmd/bothy-desktop/main.go) wires the shared client to Fyne. In the desktop MVVM layout, views own widgets and dispatch callbacks on the UI thread. ViewModels own screen state, staged edits and refresh cancellation. Keep Fyne imports out of the ViewModels and the shared client.
+### Desktop features
+
+[Desktop startup](../cmd/bothy-desktop/main.go) connects the shared client to Fyne. Views own widgets and dispatch callbacks on the UI thread. View models own state and actions and have no Fyne dependencies.
+
+| Feature | View | View model |
+| --- | --- | --- |
+| Workspace list, services and metrics | [workspace](../internal/desktop/view/workspace) | [workspace](../internal/desktop/viewmodel/workspace) |
+| Tool search, forms and confirmation | [tools](../internal/desktop/view/tools) | [tools](../internal/desktop/viewmodel/tools) |
+| Shells, database consoles and logs | [session](../internal/desktop/view/session) | [session](../internal/desktop/viewmodel/session) |
 
 ### Build a client
 

@@ -6,10 +6,38 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/craigh33/bothy/internal/config"
 )
+
+func TestProjectDocumentation(t *testing.T) {
+	data, err := os.ReadFile("../../docs/projects.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, schema := range []reflect.Type{
+		reflect.TypeFor[config.Project](),
+		reflect.TypeFor[config.Helm](),
+		reflect.TypeFor[config.Config](),
+	} {
+		for i := range schema.NumField() {
+			field := schema.Field(i)
+			key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+			if key == "-" {
+				continue
+			}
+			if key == "" {
+				key = strings.ToLower(field.Name)
+			}
+			if !strings.Contains(string(data), "\n| `"+key+"` |") {
+				t.Errorf("document %s.%s in docs/projects.md", schema.Name(), key)
+			}
+		}
+	}
+}
 
 func TestDocumentedExamples(t *testing.T) {
 	for _, tc := range []struct {

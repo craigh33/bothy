@@ -171,6 +171,15 @@ func TestUseHelmSources(t *testing.T) {
 			t.Fatalf("%v saved %v, want %v", args, w.State.Sources, tc.sources)
 		}
 	}
+	lock, err := w.Open("", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	err = app.Run([]string{"use", "-f", file, "published", "web"})
+	if err == nil || !strings.Contains(err.Error(), "stop the current launch or watch first") {
+		t.Fatal("expected use to respect the launch lock", err)
+	}
 }
 
 func TestInitAddons(t *testing.T) {

@@ -30,9 +30,9 @@ updates:
     directories:
       - /deployments/assets
       - /deployments/k8s/overlays/local/*/resources
-      - /deployments/k8s/overlays/local/postgres
       - /deployments/k8s/overlays/local/vector
       - /examples/function
+      - /examples/postgis
       - /examples/site
       - /examples/welcome/api
     schedule:

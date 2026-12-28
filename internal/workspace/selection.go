@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/store"
 )
 
 // ServiceSelection describes one project in a workspace launch preview.
@@ -17,6 +18,38 @@ type ServiceSelection struct {
 	Source   string `json:"source"`
 	Default  bool   `json:"-"`
 	Pinned   bool   `json:"-"`
+}
+
+// SaveSources saves a batch of source preferences while the caller holds the launch lock.
+func (w *Workspace) SaveSources(names []string, mode string) error {
+	if len(names) == 0 {
+		return errors.New("provide at least one service")
+	}
+	if !slices.Contains([]string{"local", "published", defaultChoice}, mode) {
+		return fmt.Errorf("invalid source mode %q", mode)
+	}
+	cfg, err := config.Read(w.File, false)
+	if err != nil {
+		return err
+	}
+	next := w.State
+	next.Sources = make(map[string]string, len(w.State.Sources))
+	maps.Copy(next.Sources, w.State.Sources)
+	for _, name := range names {
+		if err := cfg.ValidateSource(name, mode); err != nil {
+			return err
+		}
+		if mode == defaultChoice {
+			delete(next.Sources, name)
+		} else {
+			next.Sources[name] = mode
+		}
+	}
+	if err := store.Save(w.StatePath, next); err != nil {
+		return err
+	}
+	w.State = next
+	return nil
 }
 
 // ServiceSelections resolves each project's saved switches and source in name order.

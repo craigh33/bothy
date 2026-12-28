@@ -11,7 +11,7 @@ import (
 
 func (k kindSuite) postgis(t *testing.T) {
 	const image = "bothy-postgis:ci"
-	runKind(t, k.root, "docker", "build", "-t", image, "deployments/k8s/overlays/local/postgres")
+	runKind(t, k.root, "docker", "build", "-t", image, "examples/postgis")
 	id := strings.TrimSpace(runKind(t, k.root, "docker", "run", "-d", "--network", "none",
 		"-e", "POSTGRES_HOST_AUTH_METHOD=trust", image))
 	t.Cleanup(func() { runKind(t, k.root, "docker", "rm", "-f", "-v", id) })

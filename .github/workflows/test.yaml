@@ -142,8 +142,8 @@ jobs:
           "$RUNNER_TEMP/bothy" version
           make test
           make render
-          make render DEV_CONFIG=examples/overlay.yaml
-          make render DEV_CONFIG=examples/stack.yaml
+          make render DEV_CONFIG=examples/checkout/overlay.yaml
+          make render DEV_CONFIG=examples/checkout/stack.yaml
       - name: Exercise workspaces, Docker builds, jobs and libvips on Kind
         env:
           BOTHY_HOME: ${{ runner.temp }}/bothy-state

@@ -30,7 +30,7 @@ func (k kindSuite) postgresRestart(t *testing.T, scenario, major string) {
 		runKind(t, k.root, "kubectl", "-n", ns, "create", "-f", pvc)
 		runKind(t, k.root, "kubectl", "-n", ns, "label", "pvc/postgres-data", "bothy.dev/postgres-major-")
 	}
-	file := "examples/smoke.yaml"
+	file := "examples/checkout/smoke.yaml"
 	if scenario == "override" {
 		file = filepath.Join(t.TempDir(), "postgres.yaml")
 		const config = `projects:
@@ -106,7 +106,7 @@ func (k kindSuite) checkRemovedOverride(t *testing.T, ns string) {
 				"--overwrite",
 			)
 		}
-		cmd := exec.Command("make", "postgres", "K8S_NAMESPACE="+ns, "DEV_CONFIG=examples/smoke.yaml")
+		cmd := exec.Command("make", "postgres", "K8S_NAMESPACE="+ns, "DEV_CONFIG=examples/checkout/smoke.yaml")
 		cmd.Dir = k.root
 		out, err := cmd.CombinedOutput()
 		if err == nil || !strings.Contains(string(out), "restore the original PostgreSQL image override") {

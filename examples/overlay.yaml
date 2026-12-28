@@ -1,5 +1,0 @@
-projects:
-  worker:
-    deploy: true
-    image: busybox:1.37
-    overlay: deployments/k8s/overlays/local/worker
