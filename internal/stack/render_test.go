@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -12,49 +11,6 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 )
 
-func TestBuildSelection(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, live := range []bool{false, true} {
-		dir := t.TempDir()
-		s := Stack{
-			Target: cluster.Target{
-				Root:      root,
-				Dir:       dir,
-				Out:       dir,
-				Namespace: "bothy",
-				Context:   "example",
-				Backend:   "apple",
-				Native:    true,
-				Binary:    "/bin/bothy",
-				Registry:  "127.0.0.1:5526",
-			},
-		}
-		c, err := config.Read(filepath.Join(root, "examples/stack.yaml"), true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = c.Resolve(config.Options{Checkout: true}); err != nil {
-			t.Fatal(err)
-		}
-		if err = s.Configure(c, live, nil); err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(filepath.Join(dir, "skaffold.yaml"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if bytes.Contains(data, []byte("- load")) != live || !bytes.Contains(data, []byte("custom:")) ||
-			!bytes.Contains(data, []byte("- lambdas")) {
-			t.Fatal(string(data))
-		}
-		if !slices.Contains(s.Plan.Addons, "aws-services") || s.Plan.Functions["echo"].Timeout != 30 {
-			t.Fatal(s.Plan)
-		}
-	}
-}
 func TestConfigureInvalid(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {

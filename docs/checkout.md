@@ -19,19 +19,21 @@ Open [localhost:8080](http://localhost:8080) for the default Nginx site. Press C
 
 ## Choose an example
 
+Paths in the [checkout examples](../examples/checkout) start at the repository root. Make still accepts `DEV_CONFIG=examples/<name>.yaml` for the four examples. Your own file at the old path takes precedence.
+
 | Example | What it runs |
 | --- | --- |
 | [Default](../configs/dev.yaml.example) | One published web server |
-| [Two services and a job](../examples/smoke.yaml) | A published image, a local Dockerfile and a prerequisite Job |
-| [Go with libvips](../examples/cgo.yaml) | A CGO service that reports the version of its linked C library |
-| [Existing manifests](../examples/overlay.yaml) | A portless worker from a Kubernetes base and a local Kustomize overlay |
-| [Development stack](../examples/stack.yaml) | A web server, SQL migration and Lambda with PostgreSQL, Valkey, Unleash, MiniStack and Grafana |
+| [Two services and a job](../examples/checkout/smoke.yaml) | A published image, a local Dockerfile and a prerequisite Job |
+| [Go with libvips](../examples/checkout/cgo.yaml) | A CGO service that reports the version of its linked C library |
+| [Existing manifests](../examples/checkout/overlay.yaml) | A portless worker from a Kubernetes base and a local Kustomize overlay |
+| [Development stack](../examples/checkout/stack.yaml) | A web server, SQL migration and Lambda with PostgreSQL, Valkey, Unleash, MiniStack and Grafana |
 
 Pass the same `DEV_CONFIG` to both commands when running the two-service example.
 
 ```sh
-make setup DEV_CONFIG=examples/smoke.yaml
-make dev DEV_CONFIG=examples/smoke.yaml
+make setup DEV_CONFIG=examples/checkout/smoke.yaml
+make dev DEV_CONFIG=examples/checkout/smoke.yaml
 ```
 
 For your own stack, edit `configs/dev.yaml`. Each project key becomes the workload name. Set `context: ../my-app` for a sibling repository. Omit `ports` for a worker or set `ports: [{port: 6379, localPort: 6380}]` to reach a cache on a different host port. See [projects and jobs](projects.md#project-fields) for shared fields.

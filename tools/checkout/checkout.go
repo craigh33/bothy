@@ -59,6 +59,15 @@ func selectCluster(s *cluster.Target) error {
 func configPath() (string, error) {
 	const defaultConfig = "configs/dev.yaml"
 	file := os.Getenv("DEV_CONFIG")
+	for _, name := range []string{"cgo.yaml", "overlay.yaml", "smoke.yaml", "stack.yaml"} {
+		legacy := filepath.Join("examples", name)
+		if strings.TrimPrefix(file, "./") != legacy {
+			continue
+		}
+		if _, err := os.Lstat(legacy); errors.Is(err, os.ErrNotExist) {
+			return filepath.Join("examples/checkout", name), nil
+		}
+	}
 	if file != "" && file != defaultConfig {
 		return file, nil
 	}

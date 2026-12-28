@@ -1,4 +1,4 @@
-# Run with make setup DEV_CONFIG=examples/stack.yaml, then make dev with the same option.
+# Run with make setup DEV_CONFIG=examples/checkout/stack.yaml, then make dev with the same option.
 projects:
   site:
     deploy: true
