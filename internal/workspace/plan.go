@@ -60,6 +60,9 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	}
 	rows, err := w.resolveServices(&cfg, opt)
 	if err != nil {
+		if errors.Is(err, config.ErrImage) {
+			return plan, err
+		}
 		return plan, errors.New("cannot resolve project settings, check the profile, sources and connections")
 	}
 	plan = LaunchPlan{

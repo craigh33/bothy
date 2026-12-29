@@ -35,6 +35,9 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 			continue
 		}
 		source := row.Source
+		if row.Image != "" {
+			source += " " + row.Image
+		}
 		if !row.Enabled {
 			source = "disabled"
 		}

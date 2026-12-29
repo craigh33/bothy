@@ -36,11 +36,18 @@ func (c *Config) resolveInputs(root, base string) error {
 		if path == "" {
 			continue
 		}
-		rel, err := filepath.Rel(root, path)
-		component, _, _ := strings.Cut(rel, "/")
-		if err != nil || !filepath.IsLocal(rel) || strings.EqualFold(component, ".git") {
-			return errors.New("agent inputs must belong to the reviewed checkout")
+		if err := reviewedInput(root, path); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func reviewedInput(root, path string) error {
+	rel, err := filepath.Rel(root, path)
+	component, _, _ := strings.Cut(rel, "/")
+	if err != nil || !filepath.IsLocal(rel) || strings.EqualFold(component, ".git") {
+		return errors.New("agent inputs must belong to the reviewed checkout")
 	}
 	return nil
 }

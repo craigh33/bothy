@@ -120,6 +120,15 @@ projects:
 		}
 	}
 	verify()
+	log, done := k.startWatch(t, dir, "--watch-config", "--published")
+	waitForWatch(t, log, done, "Watching for changes", 0)
+	k.switchAPI(t, dir, namespace, log, done)
+	verify()
+}
+
+func (k kindSuite) startWatch(t *testing.T, dir string, args ...string) (string, <-chan struct{}) {
+	t.Helper()
+	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
 	log, err := os.Create(filepath.Join(t.TempDir(), "watch.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +138,7 @@ projects:
 			t.Error(err)
 		}
 	})
-	watch := exec.Command(k.binary, "dev", "--watch-config", "--runtime", "kind", "--published")
+	watch := exec.Command(k.binary, append([]string{"dev", "--runtime", "kind"}, args...)...)
 	watch.Dir, watch.Stdout, watch.Stderr = dir, log, log
 	watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := watch.Start(); err != nil {
@@ -141,7 +150,7 @@ projects:
 		result = watch.Wait()
 		close(done)
 	}()
-	defer func() {
+	t.Cleanup(func() {
 		select {
 		case <-done:
 			t.Errorf("watch exited before interrupt: %v", result)
@@ -161,10 +170,8 @@ projects:
 			<-done
 			t.Error("watch did not stop after interrupt")
 		}
-	}()
-	waitForWatch(t, log.Name(), done, "Watching for changes", 0)
-	k.switchAPI(t, dir, namespace, log.Name(), done)
-	verify()
+	})
+	return log.Name(), done
 }
 
 func (k kindSuite) switchAPI(t *testing.T, dir, namespace, log string, done <-chan struct{}) {

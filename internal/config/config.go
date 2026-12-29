@@ -62,6 +62,7 @@ type Project struct {
 	Repo, Ref                                          string
 	HTTPPort                                           int `yaml:"httpPort"`
 	Image, Tag, Context, Dockerfile, Overlay, Platform string
+	Artifact                                           *ImageArtifact
 	CGOMain                                            string              `yaml:"cgoMain"`
 	BuildArgs                                          map[string]string   `yaml:"buildArgs"`
 	BuildSecrets                                       []map[string]string `yaml:"buildSecrets"`
@@ -278,6 +279,7 @@ func (c *Config) Resolve(o Options) error {
 	if err := addons.registerConnections(); err != nil {
 		return err
 	}
+	artifacts := buildResults{}
 	for _, n := range append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...) {
 		p, job := c.Jobs[n]
 		if !job {
@@ -288,10 +290,13 @@ func (c *Config) Resolve(o Options) error {
 			return err
 		}
 		jobOrCheckout := job || o.Checkout
+		p.Build, p.Deploy = &build, &deploy
+		if err := p.resolveImage(base, o.ReviewRoot, artifacts); err != nil {
+			return fmt.Errorf("%s: %w", n, err)
+		}
 		if err := p.validateDeployment(n, base, jobOrCheckout); err != nil {
 			return err
 		}
-		p.Build, p.Deploy = &build, &deploy
 		p.resolvePaths(n, base, jobOrCheckout)
 		if err := p.resolvePorts(n, job); err != nil {
 			return err
@@ -433,19 +438,19 @@ func (p *Project) localBuild(o Options, selected bool) bool {
 	switch {
 	case selected:
 		return !p.chartOnly()
-	case len(o.Services) > 0 && p.Image != "":
+	case len(o.Services) > 0 && (p.Image != "" || p.Artifact != nil):
 		return false
 	case p.Build != nil:
 		return *p.Build
 	default:
-		return !o.Checkout && p.Image == "" && !p.chartOnly()
+		return !o.Checkout && p.Image == "" && p.Artifact == nil && !p.chartOnly()
 	}
 }
 
 func (p *Project) resolvePaths(n, base string, jobOrCheckout bool) {
 	if p.Context == "" {
 		p.Context = "."
-		if !jobOrCheckout && (p.Repo != "" || *p.Build && p.Image != "") {
+		if !jobOrCheckout && (p.Repo != "" || *p.Build && (p.Image != "" || p.Artifact != nil)) {
 			p.Context = "../" + n
 		}
 	}
