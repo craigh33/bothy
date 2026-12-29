@@ -86,6 +86,9 @@ func overviewLines(state workspace.State, owner string, row status.Service) []st
 	if next := state.Sources[row.Name]; next != "" {
 		lines = append(lines, "Next launch: "+next)
 	}
+	if row.AgentLaunch {
+		lines = append(lines, "Started in agent mode")
+	}
 	if row.Context != "" {
 		lines = append(lines, row.Context+"  ·  "+row.Namespace)
 	}

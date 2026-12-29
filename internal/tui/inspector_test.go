@@ -39,10 +39,11 @@ func TestOverviewEndpoints(t *testing.T) {
 		t.Fatal(text)
 	}
 	row.Status = "Ready"
+	row.AgentLaunch = true
 	row.ProxyHost = "web.shop.first.localhost"
 	row.Endpoints = map[string]string{"web:80": "http://127.0.0.1:19090"}
 	text = strings.Join(overviewLines(state, "first", row), " ")
-	for _, want := range []string{"19090", row.Context, row.Namespace, row.ProxyHost} {
+	for _, want := range []string{"Started in agent mode", "19090", row.Context, row.Namespace, row.ProxyHost} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%s missing in %s", want, text)
 		}

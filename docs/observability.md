@@ -8,7 +8,9 @@ curl -fsS -X POST http://127.0.0.1:8080/welcome
 
 Press `l` to see `Sent welcome email`. Type `/welcome` and press Enter to keep matching lines. Esc clears the filter. The panel refreshes every three seconds. Space pauses automatic updates so you can scroll with PgUp and PgDn.
 
-The overview in Desktop and the TUI uses the same verified addresses as `bothy status --json`. Each service lists its Kubernetes context, namespace, available workspace actions and owned endpoints. The proxy host is the stable bookmark name. Include the port of the running `bothy proxy` listener. If another client changes the project or switches services while you are confirming an action, reopen the confirmation.
+The overview in Desktop and the TUI uses the same verified addresses as `bothy status --json`. Each service lists its Kubernetes context, namespace, available workspace actions and owned endpoints. “Started in agent mode” records how this run began. Check current approval with `bothy trust status`. In `status --agent --json`, the available workspace actions exclude manual restarts and config watching.
+
+The proxy host is the stable bookmark name. Include the port of the running `bothy proxy` listener. If another client changes the project or switches services while you are confirming an action, reopen the confirmation.
 
 ## Wait for a workspace
 

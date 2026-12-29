@@ -83,11 +83,12 @@ type Usage struct {
 
 // Service summarizes the deployment, its pods and the published host ports.
 type Service struct {
-	Context   string            `json:"context,omitempty"`
-	Namespace string            `json:"namespace,omitempty"`
-	Endpoints map[string]string `json:"endpoints,omitempty"`
-	ProxyHost string            `json:"proxyHost,omitempty"`
-	Actions   []string          `json:"workspaceActions,omitempty"`
+	AgentLaunch bool              `json:"agentLaunch,omitempty"`
+	Context     string            `json:"context,omitempty"`
+	Namespace   string            `json:"namespace,omitempty"`
+	Endpoints   map[string]string `json:"endpoints,omitempty"`
+	ProxyHost   string            `json:"proxyHost,omitempty"`
+	Actions     []string          `json:"workspaceActions,omitempty"`
 
 	Deployment string `json:"-"`
 	service    string
@@ -161,7 +162,7 @@ func serviceStatus(ctx context.Context, w *workspace.Workspace, items []resource
 
 func deploymentService(w *workspace.Workspace, d resource) Service {
 	row := Service{
-		Context: w.Context, Namespace: w.Namespace,
+		Context: w.Context, Namespace: w.Namespace, AgentLaunch: w.State.ApprovalID != "",
 		Name:    d.Metadata.Name,
 		Source:  "published",
 		Ready:   d.Status.ReadyReplicas,
@@ -233,7 +234,7 @@ func addPod(row *Service, instance resource) {
 
 func addPorts(ctx context.Context, row *Service, w *workspace.Workspace) {
 	for _, action := range []string{workspace.Start, workspace.Stop, workspace.Restart, workspace.Watch, workspace.Unwatch} {
-		if w.State.Allows(action) {
+		if w.State.Allows(action) && (w.Approval == nil || action == workspace.Stop) {
 			row.Actions = append(row.Actions, action)
 		}
 	}

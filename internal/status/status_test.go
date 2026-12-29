@@ -3,6 +3,7 @@ package status
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/craigh33/bothy/internal/workspace"
@@ -25,7 +26,7 @@ func TestServiceStatus(t *testing.T) {
 	var w workspace.Workspace
 	w.Owner = "abc"
 	w.State = workspace.State{
-		Phase:    "running",
+		Phase: "running", Namespace: "bothy-abc", ApprovalID: "approved",
 		Projects: []string{"api", "web"},
 		Builds:   []string{"api"},
 		Ports:    map[string]workspace.Binding{"web:80": {Local: 8080}},
@@ -34,6 +35,14 @@ func TestServiceStatus(t *testing.T) {
 	if len(rows) != 3 || rows[0].Name != "api" || rows[0].Source != "local" || rows[0].Restarts != 5 ||
 		rows[0].Status != "CrashLoopBackOff" {
 		t.Fatal(rows)
+	}
+	if !rows[0].AgentLaunch || !slices.Contains(rows[0].Actions, workspace.Watch) {
+		t.Fatal("manual client missing available actions", rows)
+	}
+	w.Approval = func() error { return nil }
+	agent := serviceStatus(t.Context(), &w, items)
+	if !slices.Equal(agent[0].Actions, []string{workspace.Stop}) {
+		t.Fatal("agent offered a manual workspace action", agent)
 	}
 	if rows[1].Name != "mysql" || rows[1].Source != "add-on" || rows[1].Status != "Unschedulable" {
 		t.Fatal(rows)

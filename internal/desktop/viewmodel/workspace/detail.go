@@ -93,6 +93,9 @@ func overview(s app.Snapshot, name string) []string {
 				lines = append(lines, i18n.T("Port forward offline. Use Repair port forwards in Tools."))
 			}
 		}
+		if r.AgentLaunch {
+			lines = append(lines, i18n.T("Started in agent mode"))
+		}
 		if r.Context != "" {
 			lines = append(lines, r.Context+"    ·    "+r.Namespace)
 		}
