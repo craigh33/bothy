@@ -132,3 +132,87 @@ addons:
 		}
 	}
 }
+
+func TestRenderExistingConnection(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "examples/existing-secret/bothy.yaml")
+	cfg, err := config.Read(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cfg.Resolve(config.Options{File: file}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	s := stack.Stack{
+		Target: cluster.Target{
+			Root:      root,
+			Out:       dir,
+			Dir:       dir,
+			Context:   "kind-shop",
+			Namespace: "bothy-test",
+			Owner:     "test",
+		},
+	}
+	if err = s.Configure(cfg, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Plan.Addons)+len(s.Plan.Extensions)+len(s.Plan.Databases) != 0 {
+		t.Fatal("unexpected provisioning", s.Plan)
+	}
+	for _, path := range []string{"apps/api", "job-verify/verify"} {
+		data := runKind(t, root, "kubectl", "kustomize", filepath.Join(dir, path))
+		for _, field := range []string{"secretKeyRef:", "name: orders-client", "key: uri", "name: MONGODB_URI"} {
+			if !strings.Contains(data, field) || strings.Contains(data, "kind: Secret") {
+				t.Fatalf("%s missing reference %s", path, field)
+			}
+		}
+	}
+}
+
+func TestRenderDevelopmentPatch(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "examples/overlay/deploy/deployment.yaml")
+	before, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "examples/overlay/bothy.yaml")
+	for _, live := range []bool{false, true} {
+		cfg, err := config.Read(file, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = cfg.Resolve(config.Options{File: file}); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		s := stack.Stack{Target: cluster.Target{
+			Root: root, Out: dir, Dir: dir, Context: "kind-shop", Namespace: "bothy-test",
+			Owner: "test", Commands: command.Executor{},
+		}}
+		if err = s.Configure(cfg, live, nil); err != nil {
+			t.Fatal(err)
+		}
+		data := runKind(t, root, "kubectl", "kustomize", filepath.Join(dir, "apps/web"))
+		observer, app, ok := strings.Cut(data, "name: observer")
+		if !ok || strings.Contains(observer, "secretKeyRef") || !strings.Contains(observer, "value: observer") {
+			t.Fatalf("unexpected sidecar %s", observer)
+		}
+		for _, field := range []string{"image: nginx:stable-alpine", "name: storefront", "value: local",
+			"value: development", "name: MONGODB_URI", "secretKeyRef:", "name: orders-client", "key: uri"} {
+			if !strings.Contains(app, field) {
+				t.Fatalf("missing %s in %s", field, app)
+			}
+		}
+	}
+	if after, err := os.ReadFile(source); err != nil || !bytes.Equal(before, after) {
+		t.Fatal("overlay changed", err)
+	}
+}

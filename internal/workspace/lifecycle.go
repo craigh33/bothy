@@ -76,6 +76,7 @@ func (s State) Allows(action string) bool {
 func (s State) sameLaunch(other State) bool {
 	return s.ApprovalID == other.ApprovalID &&
 		s.Namespace == other.Namespace && s.Path == other.Path && s.CheckoutID == other.CheckoutID &&
+		maps.Equal(s.External, other.External) &&
 		s.Environment == other.Environment && s.Runtime == other.Runtime &&
 		s.Cluster == other.Cluster && s.ClusterID == other.ClusterID && s.Kubeconfig == other.Kubeconfig &&
 		s.WatchID == other.WatchID && s.Profile == other.Profile && s.Published == other.Published &&

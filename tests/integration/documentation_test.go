@@ -74,6 +74,7 @@ func TestProjectDocumentation(t *testing.T) {
 		reflect.TypeFor[config.Project](),
 		reflect.TypeFor[config.Helm](),
 		reflect.TypeFor[config.Config](),
+		reflect.TypeFor[config.ExternalWorkload](),
 	} {
 		for i := range schema.NumField() {
 			field := schema.Field(i)
@@ -98,6 +99,9 @@ func TestDocumentedExamples(t *testing.T) {
 	}{
 		{"welcome", "getting-started.md"},
 		{"cloud", "cloud-services.md"},
+		{"ownership", "projects.md"},
+		{"existing-secret", "projects.md"},
+		{"overlay", "manifests.md"},
 		{"helm-remote", "manifests.md"},
 	} {
 		t.Run(tc.example, func(t *testing.T) {

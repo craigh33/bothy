@@ -86,10 +86,10 @@ projects:
 	}
 	opt := config.Options{Profile: "quick"}
 	want := []ServiceSelection{
-		{Name: "api", Enabled: true, Default: true, Override: "default", Source: "local"},
-		{Name: "helper", Override: "default", Source: "none"},
-		{Name: "web", Enabled: true, Default: true, Override: "default", Source: "chart"},
-		{Name: "worker", Enabled: true, Override: "enabled", Source: "published"},
+		{Name: "api", Owner: "bothy", Enabled: true, Default: true, Override: "default", Source: "local"},
+		{Name: "helper", Owner: "bothy", Override: "default", Source: "none"},
+		{Name: "web", Owner: "bothy", Enabled: true, Default: true, Override: "default", Source: "chart"},
+		{Name: "worker", Owner: "bothy", Enabled: true, Override: "enabled", Source: "published"},
 	}
 	if rows, err := w.ServiceSelections(opt); err != nil || !slices.Equal(rows, want) {
 		t.Fatalf("got %+v, want %+v, error %v", rows, want, err)

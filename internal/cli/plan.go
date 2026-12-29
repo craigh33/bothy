@@ -29,17 +29,23 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 	fmt.Fprintf(&report, "Offline plan for %s · %s\nRuntime: %s  Cluster: %s  Namespace: %s\n",
 		selector, plan.ID, plan.Runtime, target, plan.Namespace)
 	for _, row := range plan.Services {
+		if ref, ok := plan.External[row.Name]; ok {
+			target := strings.Join([]string{ref.Context, ref.Namespace, ref.Deployment}, "/")
+			fmt.Fprintf(&report, "  %s  %s  %s\n", row.Name, row.Owner, target)
+			continue
+		}
 		source := row.Source
 		if !row.Enabled {
 			source = "disabled"
 		}
-		fmt.Fprintf(&report, "  %s  %s\n", row.Name, source)
+		fmt.Fprintf(&report, "  %s  %s  %s\n", row.Name, row.Owner, source)
 	}
 	for _, group := range []struct {
 		label string
 		items []string
 	}{
 		{"Add-ons", plan.Addons},
+		{"Existing Secret keys", plan.SecretRefs},
 		{"Actions", plan.Actions},
 		{"Permissions", plan.Permissions},
 		{"Unknown offline", plan.Unknowns},

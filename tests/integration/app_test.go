@@ -48,7 +48,7 @@ projects:
 	if err != nil {
 		t.Fatal(result.Output, err)
 	}
-	const rows = "api false disabled none cache false default none web true default published"
+	const rows = "api bothy false disabled none cache bothy false default none web bothy true default published"
 	if !strings.Contains(strings.Join(strings.Fields(result.Output), " "), rows) {
 		t.Fatal(result.Output)
 	}

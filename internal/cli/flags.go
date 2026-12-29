@@ -90,6 +90,8 @@ func (cmd *invocation) parse(action string, args []string) error {
 
 func (cmd *invocation) commandFlags(action string) error {
 	switch action {
+	case actionAttach, actionStatus, actionEvents, actionLogs:
+		cmd.inspectionFlags(action)
 	case actionList:
 		cmd.flags.BoolVar(&cmd.offline, "offline", false, "show saved workspaces without checking live status")
 	case actionServices:
@@ -104,15 +106,6 @@ func (cmd *invocation) commandFlags(action string) error {
 		)
 	case actionWait:
 		cmd.flags.DurationVar(&cmd.timeout, "timeout", 2*time.Minute, "maximum time to wait")
-	case actionStatus:
-		cmd.flags.BoolVar(&cmd.pods, "pods", false, "show Kubernetes deployment and pod details")
-		cmd.flags.BoolVar(&cmd.metrics, "metrics", false, "include service CPU and memory from local node summaries")
-	case actionEvents:
-		cmd.flags.BoolVar(&cmd.warnings, "warnings", false, "show warning events only")
-	case actionLogs:
-		cmd.flags.BoolVar(&cmd.follow, "follow", true, "stream live log lines")
-		cmd.flags.BoolVar(&cmd.previous, "previous", false, "read logs from the previous container")
-		cmd.flags.IntVar(&cmd.tail, "tail", 100, "number of recent lines, or -1 for all")
 	case actionPorts:
 		cmd.flags.BoolVar(&cmd.repair, "repair", false, "reconnect missing forwards without redeploying")
 	case actionProxy:
@@ -142,6 +135,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
 	case actionEnable,
+		actionDetach,
 		actionDisable,
 		actionProviders,
 		actionUI,
@@ -180,13 +174,32 @@ func (cmd *invocation) launchFlags() {
 	cmd.flags.BoolVar(&cmd.opt.Published, "published", false, "use published images")
 }
 
+func (cmd *invocation) inspectionFlags(action string) {
+	switch action {
+	case actionAttach:
+		cmd.flags.StringVar(&cmd.target.Context, "context", "", "trusted context matching the linked service")
+		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
+	case actionStatus:
+		cmd.flags.BoolVar(&cmd.pods, "pods", false, "show managed deployment and pod details")
+		cmd.flags.BoolVar(&cmd.metrics, "metrics", false, "include service CPU and memory")
+	case actionEvents:
+		cmd.flags.BoolVar(&cmd.warnings, "warnings", false, "show warning events only")
+	case actionLogs:
+		cmd.flags.BoolVar(&cmd.follow, "follow", true, "stream live log lines")
+		cmd.flags.BoolVar(&cmd.previous, "previous", false, "read logs from the previous container")
+		cmd.flags.IntVar(&cmd.tail, "tail", 100, "number of recent lines, or -1 for all")
+	}
+}
+
 func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
 	case actionTrust:
 		return cmd.trustArgs(args)
+	case actionStatus, actionEvents:
+		return cmd.inspectionArgs(action, args)
 	case actionEnable, actionDisable, actionServices, actionUse:
 		return cmd.selectionArgs(action, args)
-	case actionLogs, actionShell, actionRestart:
+	case actionLogs, actionShell, actionRestart, actionAttach, actionDetach:
 		if action == actionLogs && cmd.tail < -1 {
 			return errors.New("--tail must be -1 or nonnegative")
 		}
@@ -207,6 +220,22 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 		if len(args) > 0 {
 			return fmt.Errorf("unexpected argument %q", args[0])
 		}
+	}
+	return nil
+}
+
+func (cmd *invocation) inspectionArgs(action string, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	if len(args) != 1 || !config.Name.MatchString(args[0]) {
+		return fmt.Errorf("usage: bothy %s [SERVICE]", action)
+	}
+	if cmd.pods {
+		return errors.New("--pods is only available for the managed workspace")
+	}
+	if cmd.flags.Changed("agent") {
+		return errors.New("agent mode does not support linked workload inspection")
 	}
 	return nil
 }

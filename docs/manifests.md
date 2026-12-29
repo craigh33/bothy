@@ -32,9 +32,32 @@ kind: Kustomization
 resources: [deployment.yaml, service.yaml]
 ```
 
-Name the Deployment, main container and Service `web` to match the project. Use `image: web` in the container as the replacement target. The Service must actually expose port 80 and select your pods. Bothy supplies the namespace, workspace labels, image selection and host forwarding. Put environment, probes, mounts and Service definitions in your manifests. `connect` requires a generated workload. To build locally, replace `image` in `bothy.yaml` with the appropriate `context` and keep the placeholder in the Deployment.
+Name the Deployment, main container and Service `web` to match the project. Use `image: web` in the container as the replacement target. The Service must actually expose port 80 and select your pods. Bothy supplies the namespace, workspace labels, image selection and host forwarding. Put environment, probes, mounts and Service definitions in your manifests. To build locally, replace `image` in `bothy.yaml` with the appropriate `context` and keep the placeholder in the Deployment.
 
 Run `bothy render` and check the image, namespace and Service before `bothy up`.
+
+### Development environment
+
+Prefer an existing team overlay. If you need different variables locally, use `devPatch` to add `env` and `connect` to one named container. The Deployment name must match the project. Put pod and container settings in the overlay.
+
+```yaml
+name: shop
+connections:
+  orders-db:
+    secret: orders-client
+    keys: {MONGODB_URI: uri}
+projects:
+  web:
+    image: nginx:stable-alpine
+    overlay: ./deploy
+    devPatch: {deployment: web, container: storefront}
+    env: {MODE: development}
+    connect: [orders-db]
+```
+
+In [the overlay example](../examples/overlay), run `bothy render`. Only `storefront` receives `MODE=development` and the Secret reference. The observer keeps its own settings. Supply [the existing Secret](projects.md#existing-connections) before running `bothy up` or `bothy dev`.
+
+Bothy writes the patch into the generated overlay. A missing or ambiguous target or duplicate variable stops rendering. If you edit the target container during development, restart `bothy dev` to validate it again.
 
 ## Helm
 

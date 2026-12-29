@@ -37,6 +37,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |
 | Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
 | Service health and metrics | [status](../internal/status) |
+| Explicit read-only attachments to team deployments | [linked](../internal/linked) |
 | Interactive clients and workspace operations | [app](../internal/app) |
 | Terminal input and rendering | [tui](../internal/tui) |
 | Desktop widgets, artwork and host integration | [ui](../internal/desktop/view/ui), [assets](../internal/desktop/assets), [platform](../internal/desktop/platform) |

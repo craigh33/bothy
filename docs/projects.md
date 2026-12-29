@@ -32,13 +32,40 @@ If the shared project uses `ports`, repeat the full list in your override to cha
 | --- | --- |
 | `name` | Workspace name for `bothy list` and `-w`. Defaults to `bothy`. Same naming rules, up to 40 characters. The config path and optional environment determine isolation. |
 | `projects` | Map of service names to the [project settings below](#project-fields). At least one project must be enabled. |
+| `external` | Optional map of [services operated by another team or tool](#service-ownership). Defaults to empty. |
 | `profiles` | Map of names to project lists. Use `profiles: {frontend: [web, api], full: ["*"]}` and `bothy up --profile frontend`. |
+| `connections` | Named [existing Secret references](#existing-connections) for projects and jobs. |
 | `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets, including [local cloud services](cloud-services.md). Explicit entries start in every profile. |
 | `jobs` | Named [one-off tasks](#jobs) that run before the applications. |
 | `databases` | PostgreSQL database names to create. Use this or `addons.postgres.databases` once. |
 | `flags` | Map of flag names to initial booleans for [Unleash](dev-config.md#infrastructure). |
 | `secrets` | Map of Secret names to local environment files for [sealed secrets](dev-config.md#infrastructure). |
 | `aws` | [MiniStack configuration](dev-config.md#local-aws-and-lambda) for buckets, queues, topics, subscriptions and secrets. |
+
+## Service ownership
+
+Use `projects` for services Bothy deploys, including copies of CI images. Use `external` to reserve the names and targets of services the team operates. From [examples/ownership](../examples/ownership), run `bothy plan` or `bothy services --json` to check who runs each service.
+
+```yaml
+name: shop
+projects:
+  web: {image: nginx:stable-alpine, port: 80}
+external:
+  worker: {owner: skaffold, context: team-dev, namespace: orders, deployment: worker}
+  payments: {owner: linked, context: team-dev, namespace: billing, deployment: payments}
+```
+
+`bothy up` starts only `web`. `bothy down` stops that copy. Declaring a service leaves the team’s Skaffold session, deployments and forwards alone. To read health, logs or events for `payments`, [attach it explicitly](cli.md#inspect-a-linked-deployment).
+
+| External field | Meaning |
+| --- | --- |
+| `owner` | `skaffold` for a team-run session or `linked` for an existing deployment. Required. |
+| `context` | Kubernetes context name for the team target. Required. |
+| `namespace` | Team namespace, separate from the Bothy workspace namespace. Required. |
+| `deployment` | Deployment name in that namespace. Required. |
+| `container` | Container name. Required to attach a deployment with multiple containers. |
+
+Give each service one owner. Use unique service names and declare each context, namespace and deployment combination once. Run `bothy down` before changing ownership. The config watcher keeps the current launch running if a change conflicts.
 
 ## Project fields
 
@@ -89,15 +116,45 @@ Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and 
 | `port` | integer | One TCP container port, 1–65535. Bothy prefers the same loopback port, or 8080 for ports below 1024. |
 | `ports` | list | Use instead of `port`. Each entry needs `port`. Optional `protocol` is `TCP` (default), `UDP` or `SCTP`. Set `localPort` for a TCP forward. Without it, the port is internal. Omit both fields for a worker. |
 | `httpPort` | integer | Opt into [HTTP proxy routing](dev-config.md#finding-running-services). Must match a forwarded TCP **service** port. |
-| `connect` | list of names | Start [built-in dependencies](dev-config.md#connect-an-application-to-a-service) for this project and provide their client variables. Switching profiles stops dependencies that no selected project or job needs. Explicit add-ons, volumes and secrets are retained. Overlapping variable names cause an error. |
+| `connect` | list of names | Use existing connections or start [built-in dependencies](dev-config.md#connect-an-application-to-a-service) for this project and provide their client variables. Switching profiles stops dependencies that no selected project or job needs. Explicit add-ons, volumes and secrets are retained. Overlapping variable names cause an error. |
 | `env` | string map | Environment variables for the running app. For example, `env: {LOG_LEVEL: debug, FEATURE_X: "true"}`. |
 | `container` | map | Kubernetes container fields such as `command`, `args`, `envFrom`, `readinessProbe`, `resources` and `volumeMounts`. Bothy owns the name and image. |
 | `pod` | map | Kubernetes PodSpec fields such as `volumes`, `securityContext` or `imagePullSecrets`. Bothy supplies `containers`. |
-| `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests](manifests.md#kustomize). Define runtime settings there. `connect` is unavailable on overlays. |
+| `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests](manifests.md#kustomize). Define runtime settings there. |
+| `devPatch` | object | [Add development variables](manifests.md#development-environment) from `env` and `connect` to the specified `deployment` and `container` in a Kustomize application overlay. |
 | `helm` | map | [Install a local or remote chart](manifests.md#helm) with ordered values files. [Fields below](#helm-settings). |
 | `lambda` | map | Register a [local Lambda](dev-config.md#local-aws-and-lambda). ZIP contents must fit the [250 MiB uncompressed limit](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html). Accepts `port` (8080), `timeout` (60 seconds), `architecture` (`arm64`), `bucket` (`bothy-lambda-artifacts`), `artifact`, `buckets`, `queues` and `routes`. |
 
 For example, `ports: [{port: 80, localPort: 8088}, {port: 9090}]` exposes both ports to other containers. Only port 80 gets a host forward. Set `httpPort: 80` for the proxy. Use `bothy ports` for actual addresses because Bothy can substitute a free port.
+
+## Existing connections
+
+Use `connect` with a named connection to pass an existing Kubernetes Secret into a project or job. The Secret must exist in the workspace namespace. Set each environment variable to the key it should read.
+
+```yaml
+name: shop
+connections:
+  orders-db:
+    secret: orders-client
+    keys: {MONGODB_URI: uri}
+projects:
+  api:
+    image: busybox:1.37
+    connect: [orders-db]
+    container:
+      command: [sh, -ec, 'test -n "$MONGODB_URI" && exec sleep 3600']
+jobs:
+  verify:
+    image: busybox:1.37
+    connect: [orders-db]
+    when: [api]
+    container:
+      command: [sh, -ec, 'test -n "$MONGODB_URI"']
+```
+
+In [the example directory](../examples/existing-secret), run `bothy plan --json`. The job and service check for a nonempty variable without printing it or connecting to MongoDB. Check `namespace` and `secretRefs` before `bothy up`. Bothy generates a required `secretKeyRef` for each variable. Kubernetes supplies the value at pod startup. A missing Secret or key blocks startup. Bothy never provisions a replacement database. Stop with `bothy down`. The external Secret and database stay in place.
+
+Choose a connection name distinct from built-in services, add-ons, projects and jobs. Personal overrides in `bothy.local.yaml` can replace the Secret name or key. Conflicting variable names fail validation.
 
 ## Helm settings
 

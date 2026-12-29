@@ -52,6 +52,11 @@ func (w *Workspace) SetServices(names []string, mode string) error {
 	if mode != reset && len(names) == 0 {
 		return errors.New("provide at least one service")
 	}
+	if mode != reset {
+		if err := w.RequireManaged(names...); err != nil {
+			return err
+		}
+	}
 	return w.updateServices(func(next map[string]bool) error {
 		if len(names) == 0 {
 			clear(next)

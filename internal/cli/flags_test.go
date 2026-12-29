@@ -5,6 +5,19 @@ import (
 	"testing"
 )
 
+func TestLinkedFlags(t *testing.T) {
+	for _, line := range []string{
+		"attach", "detach", "status payments --pods", "events payments other", "logs --tail=-2 payments",
+		"attach payments --agent", "status payments --agent", "status payments --context other",
+		"events payments --kubeconfig file",
+	} {
+		action, flags, _ := strings.Cut(line, " ")
+		if err := new(invocation).parse(action, strings.Fields(flags)); err == nil {
+			t.Errorf("accepted %s", line)
+		}
+	}
+}
+
 func TestServiceSelectionFlags(t *testing.T) {
 	for _, line := range []string{"disable", "enable", "services api", "services --reset --json", "services --reset --profile one", "up --watch-config", "enable --watch-config api", "render --watch-config"} {
 		action, flags, _ := strings.Cut(line, " ")

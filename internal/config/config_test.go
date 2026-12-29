@@ -239,3 +239,27 @@ jobs:
 		}
 	}
 }
+
+func TestValidateDeployment(t *testing.T) {
+	target := &DevPatch{Deployment: "web", Container: "app"}
+	env := map[string]string{"MODE": "local"}
+	for _, tc := range []struct {
+		name string
+		p    Project
+		job  bool
+	}{
+		{"no overlay", Project{DevPatch: target, Env: env}, false},
+		{"job", Project{Overlay: "local", DevPatch: target, Env: env}, true},
+		{"wrong target", Project{Overlay: "local", DevPatch: &DevPatch{Deployment: "other", Container: "app"}, Env: env}, false},
+		{"missing container", Project{Overlay: "local", DevPatch: &DevPatch{Deployment: "web"}, Env: env}, false},
+		{"pod", Project{Overlay: "local", DevPatch: target, Env: env, Pod: object{}}, false},
+		{"empty", Project{Overlay: "local", DevPatch: target}, false},
+		{"chart", Project{Overlay: "local", DevPatch: target, Env: env, Helm: &Helm{}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.p.validateDeployment("web", ".", tc.job); err == nil {
+				t.Fatal("accepted invalid patch")
+			}
+		})
+	}
+}

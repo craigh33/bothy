@@ -29,7 +29,8 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
-	ApprovalID string `json:"approvalID,omitempty"`
+	External   config.ExternalWorkloads `json:"external,omitempty"`
+	ApprovalID string                   `json:"approvalID,omitempty"`
 	// ReviewID is transient. A client captures it when displaying a confirmation.
 	ReviewID string `json:"-"`
 

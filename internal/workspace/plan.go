@@ -19,23 +19,25 @@ const autoRuntime = "auto"
 // LaunchPlan is an allowlist of information safe to show before running any project tools.
 // Never embed the raw config, saved state or command arguments in this report.
 type LaunchPlan struct {
-	SchemaVersion int                `json:"schemaVersion"`
-	Name          string             `json:"name"`
-	ID            string             `json:"id"`
-	Environment   string             `json:"environment"`
-	Profile       string             `json:"profile,omitempty"`
-	Runtime       string             `json:"runtime"`
-	Cluster       string             `json:"cluster"`
-	Namespace     string             `json:"namespace"`
-	SavedTarget   bool               `json:"savedTarget"`
-	Services      []ServiceSelection `json:"services"`
-	Addons        []string           `json:"addons"`
-	Jobs          []string           `json:"jobs"`
-	Actions       []string           `json:"actions"`
-	Permissions   []string           `json:"permissions"`
-	Unknowns      []string           `json:"unknowns"`
-	MissingTools  []string           `json:"missingTools"`
-	Blockers      []string           `json:"blockers"`
+	SchemaVersion int                      `json:"schemaVersion"`
+	Name          string                   `json:"name"`
+	ID            string                   `json:"id"`
+	Environment   string                   `json:"environment"`
+	Profile       string                   `json:"profile,omitempty"`
+	Runtime       string                   `json:"runtime"`
+	Cluster       string                   `json:"cluster"`
+	Namespace     string                   `json:"namespace"`
+	SavedTarget   bool                     `json:"savedTarget"`
+	Services      []ServiceSelection       `json:"services"`
+	External      config.ExternalWorkloads `json:"external,omitempty"`
+	Addons        []string                 `json:"addons"`
+	Jobs          []string                 `json:"jobs"`
+	Actions       []string                 `json:"actions"`
+	Permissions   []string                 `json:"permissions"`
+	Unknowns      []string                 `json:"unknowns"`
+	MissingTools  []string                 `json:"missingTools"`
+	Blockers      []string                 `json:"blockers"`
+	SecretRefs    []string                 `json:"secretRefs,omitempty"`
 }
 
 // Preview reads the inputs of the next up without installing assets, probing a runtime,
@@ -61,7 +63,8 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	}
 	plan = LaunchPlan{
 		SchemaVersion: 1, Name: cfg.Name, ID: w.Owner, Namespace: w.Namespace,
-		Environment: cmp.Or(environment, defaultChoice), Profile: opt.Profile, Services: rows,
+		Environment: cmp.Or(environment, defaultChoice), Profile: opt.Profile,
+		Services: inventory(rows, cfg.External), External: cfg.External,
 		Addons: []string{}, Jobs: []string{}, Blockers: []string{},
 		Unknowns: []string{"cluster access and permissions", "image availability", "assigned local ports"},
 	}
@@ -137,14 +140,39 @@ func (p *LaunchPlan) resources(w *Workspace, cfg config.Config) {
 			}
 		}
 	}
+	p.existingConnections(cfg)
 	p.projects(w, cfg)
+}
+
+func (p *LaunchPlan) existingConnections(cfg config.Config) {
+	for _, name := range append(slices.Sorted(maps.Keys(cfg.Projects)), cfg.JobOrder...) {
+		project := cfg.Projects[name]
+		if project == nil {
+			project = cfg.Jobs[name]
+		}
+		if !*project.Deploy {
+			continue
+		}
+		for _, alias := range project.Connect {
+			ref := cfg.Connections[alias]
+			for _, key := range ref.Keys {
+				p.SecretRefs = append(p.SecretRefs, ref.Secret+"/"+key)
+			}
+		}
+	}
+	if len(p.SecretRefs) > 0 {
+		slices.Sort(p.SecretRefs)
+		p.SecretRefs = slices.Compact(p.SecretRefs)
+		p.Permissions = append(p.Permissions, "use existing Kubernetes Secret references")
+		p.Unknowns = append(p.Unknowns, "Secret and key availability in the workspace namespace")
+	}
 }
 
 func (p *LaunchPlan) projects(w *Workspace, cfg config.Config) {
 	helm := len(w.State.Releases) > 0
 	active := []string{}
 	for _, row := range p.Services {
-		if !row.Enabled {
+		if row.Owner != config.OwnerBothy || !row.Enabled {
 			continue
 		}
 		active = append(active, row.Name)
@@ -162,6 +190,9 @@ func (p *LaunchPlan) projects(w *Workspace, cfg config.Config) {
 		case project.Overlay != "":
 			p.Actions = append(p.Actions, "apply Kustomize overlay for "+row.Name)
 			p.Unknowns = append(p.Unknowns, "overlay resources for "+row.Name)
+			if patch := project.DevPatch; patch != nil {
+				p.Actions = append(p.Actions, "patch environment for "+patch.Deployment+"/"+patch.Container)
+			}
 		default:
 			p.Actions = append(p.Actions, "deploy "+row.Name)
 		}

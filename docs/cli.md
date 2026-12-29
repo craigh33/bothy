@@ -71,7 +71,7 @@ Use `bothy addons` to see local services and ports. Filter by [cloud provider](c
 | Watch the configured builds | `bothy dev` | Keep this terminal open. Use a second one for requests and logs. |
 | Work on the API | `bothy dev api` | Builds the API locally and uses published images for other image-backed services. Enabled source-only projects still build. |
 | Run a subset | `bothy up --profile frontend` | Selects a [configured group](projects.md#top-level-keys). `up` takes no service names. |
-| Preview the selection | `bothy services --profile frontend --json` | Lists each project’s enabled state, saved override and source. Omit `--profile` for the default selection or `--json` for a table. |
+| Preview the selection | `bothy services --profile frontend --json` | Lists [service owners](projects.md#service-ownership). Enabled state, overrides and image source apply to Bothy-managed projects. Omit `--profile` for the default selection or `--json` for a table. |
 | Change the selection | `bothy disable web` or `bothy enable web api` | Saves switches for this workspace across profiles and launches. |
 | Restore defaults | `bothy services --reset web` | Clears the named switches. Omit the names to clear all switches. Saved sources stay intact. |
 | Run published images once | `bothy up --published` | Each selected service needs a published image or a chart that provides one. |
@@ -148,6 +148,22 @@ bothy logs api --tail 50 --follow=false
 | Service is slow | `bothy status --metrics` or [inspect resource usage](observability.md#read-cpu-and-memory) |
 | Need a shell | `bothy shell api` if the image contains `sh` |
 | Need a database client | `bothy db connect shop` for the PostgreSQL database named `shop`. [Snapshot it](dev-config.md#postgresql-snapshots) before replacing data. |
+
+## Inspect a linked deployment
+
+Start with [service ownership](projects.md#service-ownership). Check the team context, namespace, Deployment and container in `external.payments`. Use a trusted kubeconfig file. Kubernetes can run credential plugins declared in that file.
+
+```sh
+bothy attach payments --context team-dev --kubeconfig "$HOME/.kube/team.yaml"
+bothy status payments --metrics --json
+bothy logs payments --tail 50 --follow=false
+bothy events payments --warnings
+bothy detach payments
+```
+
+You can attach before `up`. Bothy reads that Deployment by name. Ordinary `status` and `events` stay in the managed workspace. Logs select the configured container in one pod. Events cover the Deployment itself. Optional metrics sum that container across pods matching the Deployment’s labels. If metrics are unavailable or denied, health remains visible.
+
+The local attachment in `~/.bothy-links` records the target, Deployment UID, kubeconfig path and file digest. Review and attach again if the file, target or Deployment identity changes. `detach` forgets the attachment offline. Stop an existing log stream with Ctrl-C. Stopping or restarting the workspace leaves the team deployment and its forwards alone.
 
 ## Stop
 

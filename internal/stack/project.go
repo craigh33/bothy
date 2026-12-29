@@ -62,7 +62,7 @@ func (r *renderer) project(name string, c config.Config) error {
 	if p.Helm != nil {
 		return r.addRelease(name, p, image, firstForward)
 	}
-	resource, err := r.resource(name, stage, p, job, persistent)
+	resource, err := r.resource(name, stage, p, job, persistent, k)
 	if err != nil {
 		return err
 	}
@@ -169,13 +169,20 @@ func (r *renderer) addRelease(name string, p *config.Project, image map[string]s
 	return nil
 }
 
-func (r *renderer) resource(name, stage string, p *config.Project, job, persistent bool) (string, error) {
+func (r *renderer) resource(name, stage string, p *config.Project, job, persistent bool, k object) (string, error) {
 	if p.Overlay != "" {
 		source := config.ResolvePath(r.Root, p.Overlay)
 		if _, err := os.Stat(filepath.Join(source, "kustomization.yaml")); err != nil {
 			return "", err
 		}
 
+		if p.DevPatch != nil {
+			patches, err := r.developmentPatch(p)
+			if err != nil {
+				return "", fmt.Errorf("%s: %w", name, err)
+			}
+			k["patches"] = patches
+		}
 		return filepath.Rel(stage, source)
 	}
 	docs, err := r.workload(name, p, job, persistent)

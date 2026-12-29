@@ -33,6 +33,8 @@ const (
 	actionDiscover  = "discover"
 	actionTrust     = "trust"
 	actionPlan      = "plan"
+	actionAttach    = "attach"
+	actionDetach    = "detach"
 	actionDoctor    = "doctor"
 	actionRender    = "render"
 	actionUp        = "up"
@@ -76,8 +78,11 @@ const usage = `Usage: bothy COMMAND [options]
   proxy                Serve opted-in HTTP projects on *.localhost
   ui                   Manage workspaces (a), services (t) and tools (:)
   wait                 Wait for deployed services and verified local forwards
-  status | ports       Inspect a workspace or repair forwards with ports --repair
-  events               Show recent workspace events, optionally --warnings only
+  attach SERVICE       Verify a linked deployment with --context and --kubeconfig
+  detach SERVICE       Forget a local attachment without contacting its cluster
+  status [SERVICE]     Inspect the workspace or a named linked deployment
+  ports                List forwards or repair them with ports --repair
+  events [SERVICE]     Show workspace or linked deployment events, optionally --warnings only
   logs | shell | restart SERVICE
   db connect | seed | snapshot | snapshots | restore [DATABASE]
   down                 Stop this workspace and uninstall its Helm releases
@@ -225,7 +230,7 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 		return err
 	}
 	listSnapshots := action == actionDB && args[0] == dbSnapshots
-	useCheckout := cmd.agent || cmd.selector == "" || (action != actionDown && !listSnapshots)
+	useCheckout := cmd.agent || cmd.selector == "" || (action != actionDown && action != actionDetach && !listSnapshots)
 	if useCheckout {
 		cmd.opt.File, err = filepath.EvalSymlinks(cmd.opt.File)
 		if err != nil {
@@ -272,6 +277,22 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 	switch action {
 	case actionWait:
 		return cmd.wait(w)
+	case actionAttach, actionDetach, actionStatus, actionEvents:
+		if len(args) == 1 {
+			return cmd.linked(action, args[0], &w)
+		}
+	case actionLogs:
+		if w.RequireManaged(args...) != nil {
+			return cmd.linked(action, args[0], &w)
+		}
+	case actionDev:
+		if err := w.RequireManaged(cmd.opt.Services...); err != nil {
+			return err
+		}
+	case actionShell, actionRestart:
+		if err := w.RequireManaged(args...); err != nil {
+			return err
+		}
 	case actionServices, actionEnable, actionDisable:
 		return cmd.services(action, args, &w)
 	case actionDiscover:
@@ -289,11 +310,15 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 	case actionUI:
 		return tui.Run(w)
 	}
+	return cmd.managed(action, args, &w, listSnapshots)
+}
+
+func (cmd *invocation) managed(action string, args []string, w *workspace.Workspace, listSnapshots bool) error {
 	if err := w.SelectRuntime(cmd.target); err != nil {
 		return err
 	}
 	if slices.Contains([]string{actionUp, actionDev, actionDoctor, actionRender}, action) {
-		return cmd.launch(action, &w)
+		return cmd.launch(action, w)
 	}
 	if w.State.Namespace != w.Namespace {
 		return errors.New("start this workspace with bothy up first")
@@ -308,7 +333,7 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 			return err
 		}
 	}
-	return cmd.operate(action, args, &w)
+	return cmd.operate(action, args, w)
 }
 
 func (cmd *invocation) operate(action string, args []string, w *workspace.Workspace) error {

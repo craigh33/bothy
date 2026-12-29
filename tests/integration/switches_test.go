@@ -81,12 +81,45 @@ func (k kindSuite) watchConfig(t *testing.T) {
 	const spec = `name: switches
 projects:
   api: {image: nginx:stable-alpine, ports: [{port: 80}]}
-  web: {image: nginx:stable-alpine}
+  web:
+    image: nginx:stable-alpine
+    overlay: ./deploy
+    devPatch: {deployment: web, container: storefront}
+    env: {MODE: development}
 `
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(k.root, "examples/overlay"))); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "bothy.yaml"), []byte(spec), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
+	t.Cleanup(func() { runKind(t, dir, k.binary, "down") })
+	runKind(t, dir, k.binary, "up", "--runtime", "kind", "--published")
+	namespace := k.namespace(t, dir)
+	verify := func() {
+		t.Helper()
+		for container, want := range map[string]string{"storefront": "development", "observer": "observer"} {
+			got := runKind(
+				t,
+				dir,
+				"kubectl",
+				"-n",
+				namespace,
+				"exec",
+				"deployment/web",
+				"-c",
+				container,
+				"--",
+				"printenv",
+				"MODE",
+			)
+			if strings.TrimSpace(got) != want {
+				t.Fatalf("%s MODE = %q, want %q", container, got, want)
+			}
+		}
+	}
+	verify()
 	log, err := os.Create(filepath.Join(t.TempDir(), "watch.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +135,6 @@ projects:
 	if err := watch.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { runKind(t, dir, k.binary, "down") })
 	done := make(chan struct{})
 	var result error
 	go func() {
@@ -131,7 +163,8 @@ projects:
 		}
 	}()
 	waitForWatch(t, log.Name(), done, "Watching for changes", 0)
-	k.switchAPI(t, dir, k.namespace(t, dir), log.Name(), done)
+	k.switchAPI(t, dir, namespace, log.Name(), done)
+	verify()
 }
 
 func (k kindSuite) switchAPI(t *testing.T, dir, namespace, log string, done <-chan struct{}) {
