@@ -28,12 +28,12 @@ func routes(list workspace.Inventory) map[string]route {
 	result := map[string]route{}
 	counts := map[string]int{}
 	for _, st := range list.States {
-		if st.Phase == "running" {
+		if st.Phase == "running" || st.Phase == "watching" || st.Phase == "starting" {
 			counts[st.String()]++
 		}
 	}
 	for _, st := range list.States {
-		if st.Phase != "running" {
+		if st.Phase != "running" && st.Phase != "watching" {
 			continue
 		}
 		for name := range st.HTTP {
@@ -90,7 +90,10 @@ func Run(ctx context.Context, home string, port int, ready func(Info)) error {
 	}
 	defer func() { _ = listener.Close() }()
 	info := Info{Address: addr, Unreadable: list.Unreadable}
-	for name := range routes(list) {
+	for name, dest := range routes(list) {
+		if _, _, ok := dest.forwardURL(ctx, port); !ok {
+			continue
+		}
 		info.URLs = append(info.URLs, "http://"+net.JoinHostPort(name, strconv.Itoa(port)))
 	}
 	slices.Sort(info.URLs)
@@ -130,12 +133,12 @@ func handler(home string, port int) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		target, ok := dest.forwardURL(port)
+		target, transport, ok := dest.forwardURL(r.Context(), port)
 		if !ok {
-			http.Error(w, "Forward offline. Run bothy ports --repair.", http.StatusBadGateway)
+			http.Error(w, "Forward offline. Check bothy wait.", http.StatusBadGateway)
 			return
 		}
-		proxy := httputil.ReverseProxy{Rewrite: func(req *httputil.ProxyRequest) {
+		proxy := httputil.ReverseProxy{Transport: transport, Rewrite: func(req *httputil.ProxyRequest) {
 			req.SetURL(target)
 			req.Out.Host = req.In.Host
 			req.SetXForwarded()
@@ -144,7 +147,7 @@ func handler(home string, port int) http.HandlerFunc {
 	}
 }
 
-func (dest route) forwardURL(port int) (*url.URL, bool) {
+func (dest route) forwardURL(ctx context.Context, port int) (*url.URL, *http.Transport, bool) {
 	st := dest.stack
 	key := fmt.Sprintf("%s:%d", dest.service, st.HTTP[dest.service])
 	forward := st.Ports[key]
@@ -154,8 +157,25 @@ func (dest route) forwardURL(port int) (*url.URL, bool) {
 	if st.Runtime == "kind" {
 		ws.Context = "kind-" + st.Cluster
 	}
-	if forward.Local < 1 || forward.Local > 65535 || forward.Local == port || !ws.Owns(key, forward) {
-		return nil, false
+	if forward.Local < 1 || forward.Local > 65535 || forward.Local == port || !ws.OwnsContext(ctx, key, forward) {
+		return nil, nil, false
 	}
-	return &url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", forward.Local)}, true
+	addr := fmt.Sprintf("127.0.0.1:%d", forward.Local)
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var dialer net.Dialer
+			conn, err := dialer.DialContext(ctx, "tcp4", addr)
+			if err != nil {
+				return nil, err
+			}
+			// A different process may have reclaimed the port since the state was read.
+			if !ws.OwnsContext(ctx, key, forward) {
+				_ = conn.Close()
+				return nil, errors.New("forward changed")
+			}
+			return conn, nil
+		},
+	}
+	return &url.URL{Scheme: "http", Host: addr}, transport, true
 }

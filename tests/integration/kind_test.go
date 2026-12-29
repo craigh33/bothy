@@ -254,6 +254,7 @@ func (k kindSuite) welcome(t *testing.T) {
 	if err := json.Unmarshal([]byte(runKind(t, welcome, k.binary, "ports", "--json")), &demo); err != nil {
 		t.Fatal(err)
 	}
+	k.checkPrivateURL(t, "mailpit.welcome.localhost")
 	sent, err := k.client.Post("http://"+demo["api:8080"]+"/welcome", "text/plain", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -293,7 +294,7 @@ func (k kindSuite) helm(t *testing.T) {
 	dir := copyHelmExample(t, k.root)
 	if err := os.WriteFile(
 		filepath.Join(dir, "bothy.local.yaml"),
-		[]byte("projects: {web: {context: ./site}}\n"),
+		[]byte("projects: {web: {context: ./site, httpPort: 80}}\n"),
 		0600,
 	); err != nil {
 		t.Fatal(err)
@@ -305,6 +306,7 @@ func (k kindSuite) helm(t *testing.T) {
 	}
 	k.checkNginx(t, ports["web:80"])
 	namespace := k.namespace(t, dir)
+	k.checkPrivateURL(t, "web.shop."+strings.TrimPrefix(namespace, "bothy-")+".localhost")
 	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
 	if names := runKind(t, dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "web" {
 		t.Fatal(names)
@@ -345,10 +347,14 @@ func (k kindSuite) watchHelm(t *testing.T, dir, namespace, address string) {
 		}
 	}()
 	k.waitForLocalImage(t, address, log.Name())
+	runKind(t, dir, k.binary, "wait", "--timeout", "60s", "--json")
+	k.checkPrivateURL(t, "web.shop."+strings.TrimPrefix(namespace, "bothy-")+".localhost")
 	if err := os.WriteFile(filepath.Join(dir, "values/local.yaml"), []byte("replicaCount: 2\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	waitForScale(t, dir, namespace, log.Name())
+	runKind(t, dir, k.binary, "wait", "--timeout", "60s", "--json")
+	k.checkPrivateURL(t, "web.shop."+strings.TrimPrefix(namespace, "bothy-")+".localhost")
 	if err := syscall.Kill(-watch.Process.Pid, syscall.SIGINT); err != nil {
 		t.Fatal(err)
 	}

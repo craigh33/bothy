@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/craigh33/bothy/internal/config"
@@ -153,9 +154,17 @@ func (w *Workspace) monitorDev(
 	changes *configWatch,
 	done <-chan error,
 ) error {
-	if changes == nil {
-		return <-done
+	forwards, stop := context.WithCancel(session)
+	updates := make(chan forwardUpdate)
+	var workers sync.WaitGroup
+	for key, b := range w.State.Ports {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			w.watchForward(forwards, key, b, updates)
+		}()
 	}
+	defer func() { stop(); workers.Wait() }()
 	const interval = 350 * time.Millisecond
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
@@ -163,8 +172,19 @@ func (w *Workspace) monitorDev(
 		select {
 		case err := <-done:
 			return err
+		case update := <-updates:
+			b := w.State.Ports[update.key]
+			b.PID = update.pid
+			w.State.Ports[update.key] = b
+			if err := store.Save(w.StatePath, w.State); err != nil {
+				cancel()
+				return errors.Join(err, <-done)
+			}
+			if b.PID > 0 {
+				fmt.Fprintf(os.Stdout, "%-28s 127.0.0.1:%d\n", update.key, b.Local)
+			}
 		case <-tick.C:
-			if session.Err() != nil || !changes.changed() {
+			if changes == nil || session.Err() != nil || !changes.changed() {
 				continue
 			}
 			if err := changes.prepare(w); err != nil {

@@ -100,7 +100,7 @@ func (s *Stack) runSkaffold(ctx context.Context, action string, session devSessi
 		}
 	}
 	if action == devAction {
-		args = append(args, "--port-forward=user")
+		args = append(args, "--port-forward=off")
 		if len(s.Plan.Releases) > 0 {
 			// File notifications can miss chart and values paths outside the generated workspace.
 			args = append(args, "--trigger=polling")

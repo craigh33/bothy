@@ -23,6 +23,7 @@ func TestRoutes(t *testing.T) {
 	}
 	second := first
 	second.Namespace = "bothy-bbbbbbbbbbbb"
+	second.Phase = "watching"
 	hosts := routes(workspace.Inventory{States: []workspace.State{first, second}})
 	if len(hosts) != 2 || hosts["api.shop.aaaaaaaaaaaa.localhost"].stack.Namespace != first.Namespace ||
 		hosts["api.shop.bbbbbbbbbbbb.localhost"].stack.Namespace != second.Namespace {
