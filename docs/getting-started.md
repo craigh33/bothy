@@ -14,7 +14,9 @@ brew install craigh33/bothy/bothy
 bothy version
 ```
 
-Start Docker for the default Kind setup. Already running Docker Desktop Kubernetes, OrbStack, Minikube or another development cluster? [Choose an existing cluster](providers.md) with the same `bothy.yaml`.
+The [Homebrew formula](../Formula/bothy.rb) installs [v0.8.0](https://github.com/craigh33/bothy/blob/v0.8.0/docs/getting-started.md). Start Docker for the default Kind setup or use [Apple Container](#apple-container). The [welcome API](#run-the-welcome-api) works with this release.
+
+These guides follow `main`. For [existing clusters](providers.md), [service switches and config watching](cli.md#watch-service-changes), [Google and Azure emulators](cloud-services.md) or the [agent skill](agents.md), [build from source](#install-with-go). Check `bothy --help` and `bothy up --help` for the commands and flags in your build.
 
 ### Apple Container
 

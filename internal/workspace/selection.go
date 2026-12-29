@@ -68,6 +68,10 @@ func (w *Workspace) serviceSelections(opt config.Options) ([]ServiceSelection, e
 	if err != nil {
 		return nil, err
 	}
+	return w.resolveServices(&cfg, opt)
+}
+
+func (w *Workspace) resolveServices(cfg *config.Config, opt config.Options) ([]ServiceSelection, error) {
 	opt.File, opt.Sources = w.File, w.State.Sources
 	rows := make([]ServiceSelection, 0, len(cfg.Projects))
 	for _, name := range slices.Sorted(maps.Keys(cfg.Projects)) {
@@ -85,7 +89,7 @@ func (w *Workspace) serviceSelections(opt config.Options) ([]ServiceSelection, e
 		}
 		rows = append(rows, row)
 	}
-	if err = cfg.Resolve(opt); err != nil {
+	if err := cfg.Resolve(opt); err != nil {
 		return nil, err
 	}
 	for i := range rows {

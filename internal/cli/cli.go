@@ -31,6 +31,7 @@ const (
 	actionAddons    = "addons"
 	actionProviders = "providers"
 	actionDiscover  = "discover"
+	actionPlan      = "plan"
 	actionDoctor    = "doctor"
 	actionRender    = "render"
 	actionUp        = "up"
@@ -62,6 +63,7 @@ const usage = `Usage: bothy COMMAND [options]
   providers            Compare cluster runtimes and image support
   addons               List local services, providers and ports
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
+  plan                 Preview the next up offline, without running tools
   doctor | render      Check dependencies or print manifests
   up                   Start a workspace
   dev [SERVICE…]       Watch local services in a workspace
@@ -136,7 +138,11 @@ func (cmd *invocation) run(action string, args []string) error {
 		}
 		return project.Init(cmd.image, cmd.composeFile, cmd.port, cmd.addons, cmd.connect)
 	}
-	home, err := workspace.Home()
+	homePath := workspace.Home
+	if action == actionPlan || cmd.offline {
+		homePath = workspace.HomePath
+	}
+	home, err := homePath()
 	if err != nil {
 		return err
 	}
@@ -144,7 +150,7 @@ func (cmd *invocation) run(action string, args []string) error {
 		return proxy.Serve(home, cmd.port)
 	}
 	if action == actionList {
-		return listWorkspaces(home, cmd.asJSON, os.Stdout, os.Stderr)
+		return listWorkspaces(home, cmd.asJSON, cmd.offline, os.Stdout, os.Stderr)
 	}
 	return cmd.runWorkspace(home, action, args)
 }
@@ -223,6 +229,9 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 		if err != nil {
 			return err
 		}
+	}
+	if action == actionPlan {
+		return cmd.plan(home, namespace, os.Stdout)
 	}
 	w := workspace.Workspace{Home: home, File: cmd.opt.File}
 	w.Commands = cmd.commands

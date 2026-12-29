@@ -213,15 +213,23 @@ func Environment(name string) (string, error) {
 	return name, nil
 }
 
-// Open loads the saved state, taking the launch lock before reading for a mutating command.
-// The caller must close a non-nil lock when the command finishes.
-func (w *Workspace) Open(environment, namespace string, exclusive bool) (*os.File, error) {
+func (w *Workspace) identify(environment, namespace string) error {
 	w.Owner = ID(w.File, environment)
 	w.Namespace = "bothy-" + w.Owner
 	if namespace != "" && namespace != w.Namespace {
-		return nil, errors.New("workspace identity changed, run bothy list")
+		return errors.New("workspace identity changed, run bothy list")
 	}
 	w.DataDir = filepath.Join(w.Home, "stacks", w.Owner)
+	w.StatePath = filepath.Join(w.DataDir, "state.json")
+	return nil
+}
+
+// Open loads the saved state, taking the launch lock before reading for a mutating command.
+// The caller must close a non-nil lock when the command finishes.
+func (w *Workspace) Open(environment, namespace string, exclusive bool) (*os.File, error) {
+	if err := w.identify(environment, namespace); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(w.DataDir, 0700); err != nil {
 		return nil, err
 	}
@@ -233,23 +241,27 @@ func (w *Workspace) Open(environment, namespace string, exclusive bool) (*os.Fil
 			return nil, fmt.Errorf("stop the current launch or watch first: %w", err)
 		}
 	}
-	w.StatePath = filepath.Join(w.DataDir, "state.json")
-	w.State, err = readState(w.StatePath, w.Owner)
-	if errors.Is(err, os.ErrNotExist) {
-		err = nil
-	}
-	if err != nil {
+	if err = w.read(environment); err != nil {
 		if lock != nil {
 			err = errors.Join(err, lock.Close())
 		}
 		return nil, err
 	}
-	w.State.Environment = environment
 	return lock, nil
 }
 
-// Home creates the private state directory and returns its canonical path.
-func Home() (string, error) {
+func (w *Workspace) read(environment string) error {
+	state, err := readState(w.StatePath, w.Owner)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	w.State = state
+	w.State.Environment = environment
+	return nil
+}
+
+// HomePath locates the state directory without creating it.
+func HomePath() (string, error) {
 	home := os.Getenv("BOTHY_HOME")
 	if home == "" {
 		dir, err := os.UserHomeDir()
@@ -258,7 +270,12 @@ func Home() (string, error) {
 		}
 		home = filepath.Join(dir, ".local/share/bothy")
 	}
-	home, err := filepath.Abs(home)
+	return filepath.Abs(home)
+}
+
+// Home creates the private state directory and returns its canonical path.
+func Home() (string, error) {
+	home, err := HomePath()
 	if err != nil {
 		return "", err
 	}

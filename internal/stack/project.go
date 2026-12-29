@@ -248,8 +248,6 @@ func (r *renderer) projectImage(name, stage string, p *config.Project, built boo
 }
 
 func (r *renderer) addFunction(name string, f config.Function, built bool, k object) {
-	r.enabled["aws-services"] = true
-
 	if built {
 		f.Artifact = nil
 	}

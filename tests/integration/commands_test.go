@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ import (
 // cluster and builder code without ever contacting a local runtime.
 func TestMain(m *testing.M) {
 	tool := filepath.Base(os.Args[0])
-	if os.Getenv("BOTHY_FIXTURE") != "" && (tool == "kubectl" || tool == "container" || tool == "aws") {
+	if os.Getenv("BOTHY_FIXTURE") != "" && (tool == "aws" || slices.Contains(offlineTools(), tool)) {
 		os.Exit(fixtureCommand(tool, strings.Join(os.Args[1:], " ")))
 	}
 	os.Exit(m.Run())

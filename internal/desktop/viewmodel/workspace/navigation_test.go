@@ -16,6 +16,7 @@ func TestNavigate(t *testing.T) {
 	m.Toggle(1)
 	name := m.Selected
 	m.Navigate(ConsolePage)
+	q.next(t)()
 	if m.View != app.Logs || m.Page != ConsolePage || !m.ChartsVisible() {
 		t.Fatal("missing console logs and charts")
 	}
@@ -32,6 +33,7 @@ func TestNavigate(t *testing.T) {
 		t.Fatal("library saved a hidden service draft")
 	}
 	m.Navigate(WorkspacePage)
+	q.next(t)()
 	if m.Selected != name || !m.Selection.Changed() || m.Current.File != w.File {
 		t.Fatal("navigation lost the draft or target")
 	}
@@ -44,11 +46,10 @@ func TestNavigate(t *testing.T) {
 		t.Fatal("a new environment bypassed the draft guard")
 	}
 	m.Discard()
+	q.next(t)()
 	m.Open(other)
-	for m.Busy != "" {
-		q.next(t)()
-	}
-	if m.Page != WorkspacePage || m.Current.Owner == w.Owner || m.Opened != 2 {
-		t.Fatal(m.Current.State, m.Problem)
+	q.next(t)()
+	if m.Busy != "" || m.Page != WorkspacePage || m.Current.Owner == w.Owner || m.Opened != 2 {
+		t.Fatal(m.Current.State, m.Busy, m.Problem)
 	}
 }

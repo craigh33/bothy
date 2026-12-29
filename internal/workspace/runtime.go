@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	macOS        = "darwin"
 	kindBackend  = "kind"
 	probeTimeout = 30 * time.Second
 )
@@ -37,7 +38,7 @@ func (w *Workspace) SelectRuntime(o cluster.Options) error {
 		w.Provider = kindBackend
 		ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 		defer cancel()
-		if runtime.GOOS == "darwin" && appleAvailable(ctx) {
+		if runtime.GOOS == macOS && appleAvailable(ctx) {
 			w.Provider = "apple"
 		}
 	}

@@ -24,7 +24,7 @@ type invocation struct {
 	db                                        databaseCommand
 	port, tail                                int
 	previous, follow, warnings, pods, metrics bool
-	clone, asJSON, repair                     bool
+	clone, asJSON, repair, offline            bool
 	selector, environment                     string
 	provider                                  string
 	reset, watchConfig                        bool
@@ -42,7 +42,16 @@ func (cmd *invocation) parse(action string, args []string) error {
 		cmd.flags.StringVarP(&cmd.environment, "environment", "e", "", "isolated environment for this config")
 	}
 	if slices.Contains(
-		[]string{actionWait, actionList, actionPorts, actionAddons, actionProviders, actionStatus, actionServices},
+		[]string{
+			actionWait,
+			actionList,
+			actionPorts,
+			actionAddons,
+			actionProviders,
+			actionStatus,
+			actionServices,
+			actionPlan,
+		},
 		action,
 	) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
@@ -71,6 +80,8 @@ func (cmd *invocation) parse(action string, args []string) error {
 
 func (cmd *invocation) commandFlags(action string) error {
 	switch action {
+	case actionList:
+		cmd.flags.BoolVar(&cmd.offline, "offline", false, "show saved workspaces without checking live status")
 	case actionServices:
 		cmd.flags.BoolVar(&cmd.reset, "reset", false, "clear saved overrides for the named services or all services")
 		cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "preview services selected by a profile")
@@ -110,29 +121,8 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.image, "image", "", "published image")
 		cmd.flags.StringVar(&cmd.composeFile, "compose", "", "import a Compose file")
 		cmd.flags.IntVar(&cmd.port, "port", 0, "container TCP port")
-	case actionUp, actionDev, actionRender, actionDoctor:
-		cmd.flags.StringVar(&cmd.target.Runtime, "runtime", "", "runtime name from bothy providers")
-		cmd.flags.StringVar(
-			&cmd.target.Context,
-			"context",
-			"",
-			"existing Kubernetes context (implies --runtime kubeconfig)",
-		)
-		cmd.flags.StringVar(
-			&cmd.target.Kubeconfig,
-			"kubeconfig",
-			"",
-			"trusted kubeconfig path (defaults to KUBECONFIG or ~/.kube/config)",
-		)
-		cmd.flags.StringVar(
-			&cmd.target.Registry,
-			"registry",
-			"",
-			"push builds to this registry prefix for this invocation",
-		)
-		cmd.flags.StringVar(&cmd.target.Cluster, "cluster", "", "dedicated Kind or Apple cluster name")
-		cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "select a group of projects")
-		cmd.flags.BoolVar(&cmd.opt.Published, "published", false, "use published images")
+	case actionUp, actionDev, actionRender, actionDoctor, actionPlan:
+		cmd.launchFlags()
 	case actionDB:
 		cmd.flags.StringVar(&cmd.db.service, "service", postgresService, "postgres, postgis or mysql (connect only)")
 		cmd.flags.StringVar(&cmd.db.input, "input", "", "SQL seed file or snapshot to restore")
@@ -145,7 +135,6 @@ func (cmd *invocation) commandFlags(action string) error {
 		actionDisable,
 		actionProviders,
 		actionUI,
-		actionList,
 		actionShell,
 		actionRestart,
 		actionUse,
@@ -154,6 +143,31 @@ func (cmd *invocation) commandFlags(action string) error {
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}
 	return nil
+}
+
+func (cmd *invocation) launchFlags() {
+	cmd.flags.StringVar(&cmd.target.Runtime, "runtime", "", "runtime name from bothy providers")
+	cmd.flags.StringVar(
+		&cmd.target.Context,
+		"context",
+		"",
+		"existing Kubernetes context (implies --runtime kubeconfig)",
+	)
+	cmd.flags.StringVar(
+		&cmd.target.Kubeconfig,
+		"kubeconfig",
+		"",
+		"trusted kubeconfig path (defaults to KUBECONFIG or ~/.kube/config)",
+	)
+	cmd.flags.StringVar(
+		&cmd.target.Registry,
+		"registry",
+		"",
+		"push builds to this registry prefix for this invocation",
+	)
+	cmd.flags.StringVar(&cmd.target.Cluster, "cluster", "", "dedicated Kind or Apple cluster name")
+	cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "select a group of projects")
+	cmd.flags.BoolVar(&cmd.opt.Published, "published", false, "use published images")
 }
 
 func (cmd *invocation) validateArgs(action string, args []string) error {

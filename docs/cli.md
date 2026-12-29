@@ -2,6 +2,22 @@
 
 Run these commands from a directory containing `bothy.yaml` or one of its children. [Create the file](getting-started.md#configure-your-own-project) if you need one. The examples use a workspace named `shop` and a project named `api`. Substitute your own names.
 
+## Preview a launch offline
+
+From your application checkout, review the next `up` before starting anything.
+
+```sh
+bothy plan
+bothy plan -e preview --runtime kind --json
+bothy list --offline --json
+```
+
+`plan` reads the project, its local override, saved service switches and source choices. It shows the selected cluster and namespace, builds, jobs, add-ons and possible removals. Use the same target, profile and `--published` flags you intend to pass to `up`. On a new Mac workspace, `auto` means the choice between Apple Container and Kind needs a live check.
+
+JSON schema version 1 reports `actions`, `permissions`, `unknowns`, `missingTools` and `blockers`. A successful preview can still have blockers. Tool discovery only checks PATH. The preview omits environment values, build commands, chart URLs and credentials. Project and cluster names remain visible.
+
+Both commands finish without running tools, fetching charts, creating state or contacting clusters. Offline inventory shows saved phases and config paths. Readiness stays unknown. Run `bothy doctor` when ready for connected checks.
+
 ## Start and check
 
 ```sh

@@ -35,8 +35,8 @@ type Summary struct {
 	Total       *int     `json:"total"`
 }
 
-// Summaries checks the health and port forwards of known workspaces.
-func Summaries(ctx context.Context, home string, states []workspace.State) []Summary {
+// SavedSummaries lists local workspace records without probing clusters or processes.
+func SavedSummaries(states []workspace.State) []Summary {
 	rows := []Summary{}
 	for _, s := range states {
 		if s.Namespace == "" {
@@ -67,6 +67,12 @@ func Summaries(ctx context.Context, home string, states []workspace.State) []Sum
 		}
 		return strings.Compare(a.Selector, b.Selector)
 	})
+	return rows
+}
+
+// Summaries checks the health and port forwards of known workspaces.
+func Summaries(ctx context.Context, home string, states []workspace.State) []Summary {
+	rows := SavedSummaries(states)
 	var wg sync.WaitGroup
 	const maxChecks = 4
 	limit := make(chan struct{}, maxChecks)

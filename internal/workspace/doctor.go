@@ -64,7 +64,7 @@ func (w *Workspace) check(diagnostics bool) error {
 	return nil
 }
 
-func (w *Workspace) checkTools() error {
+func (w *Workspace) requiredTools() []string {
 	tools := []string{"kubectl", "kustomize", "skaffold"}
 	switch w.Backend {
 	case cluster.Existing:
@@ -75,6 +75,8 @@ func (w *Workspace) checkTools() error {
 		if w.ImageMode == cluster.ImageMinikube {
 			tools = append(tools, cluster.ImageMinikube)
 		}
+	case autoRuntime:
+		// Runtime-specific tools depend on the Apple Container probe.
 	case kindBackend:
 		tools = append(tools, "docker", kindBackend)
 	default:
@@ -96,13 +98,21 @@ func (w *Workspace) checkTools() error {
 			}
 		}
 	}
-	var missing []string
+	return tools
+}
+
+func missingTools(tools []string) []string {
+	missing := []string{}
 	for _, tool := range tools {
 		if _, err := exec.LookPath(tool); err != nil {
 			missing = append(missing, tool)
 		}
 	}
-	if len(missing) > 0 {
+	return missing
+}
+
+func (w *Workspace) checkTools() error {
+	if missing := missingTools(w.requiredTools()); len(missing) > 0 {
 		return fmt.Errorf("install missing tools: %s", strings.Join(missing, ", "))
 	}
 	return nil
@@ -112,7 +122,7 @@ func (w *Workspace) printDiagnostics(ctx context.Context) {
 	fmt.Fprintf(os.Stdout, "Host: %s/%s", runtime.GOOS, runtime.GOARCH)
 	var memory uint64
 	switch runtime.GOOS {
-	case "darwin":
+	case macOS:
 		if value, err := exec.CommandContext(ctx, "sysctl", "-n", "hw.memsize").Output(); err == nil {
 			memory, _ = strconv.ParseUint(strings.TrimSpace(string(value)), 10, 64)
 		}
