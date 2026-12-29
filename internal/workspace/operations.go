@@ -74,7 +74,7 @@ func (w *Workspace) teardown() error {
 			"delete",
 			"deployment,daemonset,job,service",
 			"-l",
-			"bothy.dev/workspace="+w.Owner,
+			w.Selector(),
 			"--ignore-not-found",
 			"--wait=true",
 		),

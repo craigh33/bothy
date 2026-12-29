@@ -147,6 +147,10 @@ func serviceStatus(ctx context.Context, w *workspace.Workspace, items []resource
 		if d.Kind != "Deployment" || d.Metadata.Labels["bothy.dev/workspace"] != w.Owner {
 			continue
 		}
+		if w.Attempt.ID != "" &&
+			(d.Metadata.Labels["bothy.dev/attempt"] != w.Attempt.ID || d.Metadata.Labels["bothy.dev/run"] != w.Attempt.Claim) {
+			continue
+		}
 		row := deploymentService(w, d)
 		for _, instance := range items {
 			if instance.matchesPod(d.Spec.Selector.MatchLabels) {

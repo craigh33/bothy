@@ -78,6 +78,9 @@ func (s *Stack) Addon(name string) error {
 }
 
 func (s *Stack) ensureNamespace() error {
+	if s.Attempt.ID != "" {
+		return s.CreateAttempt()
+	}
 	meta := object{nameField: s.Namespace}
 	verb := "apply"
 	if s.Owner != "" {

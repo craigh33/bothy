@@ -18,6 +18,24 @@ JSON schema version 1 reports `actions`, `permissions`, `unknowns`, `missingTool
 
 Both commands finish without running tools, fetching charts, creating state or contacting clusters. Offline inventory shows saved phases and config paths. Readiness stays unknown. Run `bothy doctor` when ready for connected checks.
 
+## Isolate CI jobs on a shared cluster
+
+Choose a unique attempt ID per job and retry. Use 1–36 lowercase letters, digits or internal hyphens. For example, combine a run number, a retry number and the job name.
+
+```sh
+attempt="build-482-2-api"
+bothy plan --attempt "$attempt" --context team-ci --published --json
+bothy up --attempt "$attempt" --context team-ci --published
+bothy wait --attempt "$attempt" --timeout 2m --json
+bothy status --attempt "$attempt" --json
+bothy ports --attempt "$attempt" --json
+bothy down --attempt "$attempt"
+```
+
+Keep the checkout, kubeconfig and private `BOTHY_HOME` for the whole job. An attempt needs an existing context and permission to create and read a namespace. It has its own environment and cannot use `-e`, `-w`, `--agent`, `dev` or port repair. The offline plan shows the attempt, workspace ID and namespace. A fresh launch refuses to adopt an existing namespace.
+
+Bothy records the cluster endpoint, namespace UID and a fresh ownership label. A replaced namespace or lost state prevents cleanup. Run `down` in the job’s cleanup step. It removes owned workloads and Helm releases and retains the namespace, volumes and secrets. Arrange separate retention and namespace cleanup with the cluster operator. Commands already running can finish between checks. Apply namespace access controls on the cluster.
+
 ## Review a project for agent use
 
 ```sh

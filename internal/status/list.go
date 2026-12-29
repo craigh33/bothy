@@ -18,6 +18,7 @@ import (
 
 // Summary reports a workspace’s saved configuration and current readiness.
 type Summary struct {
+	Attempt     string `json:"attempt,omitempty"`
 	ports       map[string]workspace.Binding
 	kubeconfig  string
 	clusterID   string
@@ -46,6 +47,7 @@ func SavedSummaries(states []workspace.State) []Summary {
 		rows = append(
 			rows,
 			Summary{
+				Attempt:     s.Attempt.ID,
 				ports:       s.Ports,
 				kubeconfig:  s.Kubeconfig,
 				clusterID:   s.ClusterID,
@@ -78,7 +80,7 @@ func Summaries(ctx context.Context, home string, states []workspace.State) []Sum
 	limit := make(chan struct{}, maxChecks)
 	for i := range rows {
 		row := &rows[i]
-		if row.Phase != running && row.Phase != watching && row.Phase != "starting" {
+		if row.Attempt != "" || row.Phase != running && row.Phase != watching && row.Phase != "starting" {
 			continue
 		}
 		limit <- struct{}{}

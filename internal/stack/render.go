@@ -92,7 +92,7 @@ func (r *renderer) overlay(name string) object {
 		namespaceField:  r.Namespace,
 	}
 	if r.Owner != "" {
-		pairs := object{"bothy.dev/workspace": r.Owner}
+		pairs := r.OwnershipLabels()
 		if name != "" {
 			pairs["bothy.dev/project"] = name
 		}
@@ -163,7 +163,7 @@ func (r *renderer) write() error {
 		delete(r.app, "manifests")
 	}
 	if len(r.releases) > 0 {
-		flags := []string{"--labels", "bothy.dev/workspace=" + r.Owner, "--hide-notes", "--skip-crds"}
+		flags := []string{"--labels", r.Selector(), "--hide-notes", "--skip-crds"}
 		if r.plan.HelmPatch != nil && r.live {
 			path, err := helm.PreparePatch(r.Target, *r.plan.HelmPatch)
 			if err != nil {

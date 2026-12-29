@@ -97,8 +97,17 @@ func (s *Target) Verify() error {
 	if owner != s.Context {
 		return fmt.Errorf("cannot verify local context %s", s.Context)
 	}
+	if s.Attempt.ID != "" {
+		return s.verifyAttempt()
+	}
 	label, err := s.Commands.Output(
-		s.Kube("get", "namespace", s.Namespace, "-o", `jsonpath={.metadata.labels.bothy\.dev/workspace}`),
+		s.Kube(
+			"get",
+			"namespace",
+			s.Namespace,
+			"-o",
+			`jsonpath={.metadata.labels.bothy\.dev/workspace}{.metadata.labels.bothy\.dev/run}`,
+		),
 	)
 	if err != nil {
 		return err

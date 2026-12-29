@@ -232,7 +232,8 @@ func findConfig() (string, error) {
 	}
 }
 
-func (cmd *invocation) open(home, namespace, action string, args []string) (err error) {
+func (cmd *invocation) open(home, namespace, action string, args []string) error {
+	var err error
 	cmd.opt.File, err = filepath.Abs(cmd.opt.File)
 	if err != nil {
 		return err
@@ -255,9 +256,21 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 	}
 	w := workspace.Workspace{Home: home, File: cmd.opt.File}
 	w.Commands = cmd.commands
+	if cmd.target.Attempt != "" {
+		return cmd.openAttempt(&w, action, args)
+	}
 	if cmd.agent {
 		return cmd.openAgent(&w, namespace, action, args)
 	}
+	return cmd.openLocal(&w, namespace, action, args, useCheckout, listSnapshots)
+}
+
+func (cmd *invocation) openLocal(
+	w *workspace.Workspace,
+	namespace, action string,
+	args []string,
+	useCheckout, listSnapshots bool,
+) (err error) {
 	exclusive := cmd.repair ||
 		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart}, action)
 	lock, err := w.Open(cmd.environment, namespace, exclusive)
@@ -269,6 +282,9 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 			err = errors.Join(err, lock.Close())
 		}
 	}()
+	if w.State.Attempt.ID != "" {
+		return errors.New("select this runner workspace with --attempt ID")
+	}
 	if useCheckout {
 		if err = w.CheckCheckout(); err != nil {
 			return err
@@ -280,7 +296,7 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 			return err
 		}
 	}
-	return cmd.execute(action, args, w, listSnapshots)
+	return cmd.execute(action, args, *w, listSnapshots)
 }
 
 func (cmd *invocation) execute(action string, args []string, w workspace.Workspace, listSnapshots bool) error {

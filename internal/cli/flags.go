@@ -68,6 +68,14 @@ func (cmd *invocation) parse(action string, args []string) error {
 	) {
 		cmd.flags.BoolVar(&cmd.agent, "agent", false, "require matching local project approval")
 	}
+	if slices.Contains([]string{actionPlan, actionUp, actionWait, actionStatus, actionPorts, actionDown}, action) {
+		cmd.flags.StringVar(
+			&cmd.target.Attempt,
+			"attempt",
+			"",
+			"unique ID for a CI runner attempt on an existing cluster",
+		)
+	}
 	if action == actionDev {
 		cmd.flags.BoolVar(
 			&cmd.watchConfig,
@@ -85,6 +93,11 @@ func (cmd *invocation) parse(action string, args []string) error {
 	for _, key := range []string{"runtime", "cluster", "context", "kubeconfig", "registry"} {
 		if cmd.flags.Changed(key) && cmd.flags.Lookup(key).Value.String() == "" {
 			return fmt.Errorf("provide a non-empty --%s", key)
+		}
+	}
+	if cmd.flags.Changed("attempt") {
+		if err := cmd.attemptFlags(action); err != nil {
+			return err
 		}
 	}
 	if cmd.agent && (action == actionDev || cmd.watchConfig || cmd.repair) {
