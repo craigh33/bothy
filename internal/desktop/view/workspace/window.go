@@ -51,6 +51,8 @@ type dashboard struct {
 	apply, discard, launch *widget.Button
 	rows                   []viewmodel.Row
 	table                  *widget.List
+	pending                *fyne.Container
+	services               servicePanel
 	selected, summary      *widget.Label
 	details                detailPanel
 }
@@ -191,11 +193,7 @@ func (d *dashboard) render() {
 		d.message.Importance = widget.DangerImportance
 		d.more.Show()
 	}
-	var hint string
-	if w.File != "" {
-		hint = "Tick services to run. Use the undo arrow to restore the project default."
-	}
-	d.message.SetText(cmp.Or(m.Busy, m.Problem, m.Notice, hint))
+	d.message.SetText(cmp.Or(m.Busy, m.Problem, m.Notice))
 	d.message.Refresh()
 	if w.File == "" {
 		return

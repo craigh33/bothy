@@ -3,12 +3,14 @@ package workspace
 import (
 	"errors"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/store"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -96,5 +98,84 @@ func TestDisabledSelection(t *testing.T) {
 			got.Grafana != nil || got.DetailErr != nil || m.Problem != "" {
 			t.Fatal("showed another project's details", view, got)
 		}
+	}
+}
+
+func TestSaveLastProject(t *testing.T) {
+	m, w, q := testModel(t)
+	m.Open(w)
+	q.next(t)()
+	m.Toggle(0)
+	m.Toggle(1)
+	m.Save()
+	if m.Busy != "" || !strings.Contains(m.Problem, "at least one") || !m.Selection.Changed() {
+		t.Fatal("accepted an empty launch", m.Busy, m.Problem)
+	}
+	if overrides, err := w.ServiceOverrides(); err != nil || len(overrides) > 0 {
+		t.Fatal(overrides, err)
+	}
+}
+
+func TestRefreshAfterSave(t *testing.T) {
+	m, w, q := testModel(t)
+	m.Open(w)
+	q.next(t)()
+	last := m.LastObserved
+	m.Toggle(0)
+	m.Save()
+	save := q.next(t)
+	if err := os.WriteFile(w.StatePath, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	save()
+	q.next(t)()
+	if !strings.Contains(m.Problem, "Saved · Refresh failed") || m.Selection.Changed() || m.LastObserved != last {
+		t.Fatal("lost the saved state", m.Selection.Rows, m.Problem)
+	}
+	if err := store.Save(w.StatePath, w.State); err != nil {
+		t.Fatal(err)
+	}
+	m.Refresh()
+	q.next(t)()
+	if m.Problem != "" || m.LastObserved.Equal(last) || m.Selection.Saved(0).Enabled {
+		t.Fatal("refresh did not recover", m.Selection.Rows, m.Problem)
+	}
+}
+
+func TestWatchedReload(t *testing.T) {
+	m, w, q := testModel(t)
+	w.State.Path, w.State.Namespace = w.File, w.Namespace
+	w.State.Runtime, w.State.Cluster = "kind", "bothy"
+	w.State.WatchID, w.State.WatchConfig, w.State.Phase = "watch-1", true, "watching"
+	w.State.Selected = []string{"api", "web"}
+	if err := store.Save(w.StatePath, w.State); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	m.Selection, err = app.OpenSelection(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Toggle(0)
+	m.Save()
+	q.next(t)()
+	if !m.ReloadPending || m.Selection.Changed() {
+		t.Fatal("watch save did not await observation")
+	}
+	s := app.Snapshot{State: w.State, Updated: time.Now()}
+	m.receive(w, s, nil, false)
+	if !m.ReloadPending {
+		t.Fatal("old launch reported a reload")
+	}
+	s.State.Selected = []string{"web"}
+	s.Err = errors.New("cluster unavailable")
+	m.receive(w, s, nil, false)
+	if !m.ReloadPending {
+		t.Fatal("failed inspection reported a reload")
+	}
+	s.Err = nil
+	m.receive(w, s, nil, false)
+	if m.ReloadPending {
+		t.Fatal("watched launch still pending after successful observation")
 	}
 }

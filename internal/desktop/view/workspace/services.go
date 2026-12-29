@@ -3,8 +3,6 @@
 package workspace
 
 import (
-	"fmt"
-	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -55,7 +53,12 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 		pop.ShowAtRelativePosition(fyne.NewPos(0, d.launch.Size().Height), d.launch)
 	})
 	refresh := ui.Button("", theme.ViewRefreshIcon(), func() { d.model.Refresh(); d.model.RefreshInventory() })
-	auto := widget.NewCheck("Auto refresh", func(enabled bool) { d.paused = !enabled })
+	auto := widget.NewCheck("Auto refresh", func(enabled bool) {
+		d.paused = !enabled
+		if d.table != nil {
+			d.updateRows()
+		}
+	})
 	auto.SetChecked(true)
 	toolbar.Add(d.launch)
 	toolbar.Add(layout.NewSpacer())
@@ -64,7 +67,7 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	top := container.NewVBox(title, d.path, inset(0, controlPadding, toolbar))
 	split := container.NewVSplit(d.servicesContent(), d.detailContent())
 	split.Offset = 0.52
-	return container.NewBorder(top, nil, nil, nil, split)
+	return container.NewBorder(container.NewVBox(top, d.pendingChanges()), nil, nil, nil, split)
 }
 
 func (d *dashboard) updateActions() {
@@ -108,124 +111,6 @@ func (d *dashboard) updateActions() {
 		d.launch.Disable()
 	} else {
 		d.launch.Enable()
-	}
-	if !dirty || m.Busy != "" {
-		d.apply.Disable()
-		d.discard.Disable()
-	} else {
-		d.apply.Enable()
-		d.discard.Enable()
-	}
-}
-
-func (d *dashboard) servicesContent() fyne.CanvasObject {
-	d.apply = widget.NewButtonWithIcon("Apply", theme.ConfirmIcon(), d.model.Save)
-	d.apply.Importance = widget.HighImportance
-	d.discard = ui.Button("Discard", theme.CancelIcon(), d.model.Discard)
-	d.summary = ui.Clipped("")
-	d.summary.Alignment = fyne.TextAlignTrailing
-	bar := container.NewBorder(
-		nil,
-		nil,
-		heading("Services", sectionTitle, cream),
-		container.NewHBox(d.discard, d.apply),
-		d.summary,
-	)
-	labels := container.NewGridWithColumns(5)
-	for _, field := range []string{"SERVICE", "LIVE STATE", "SOURCE", "READY", "HOST PORTS"} {
-		l := ui.Clipped(field)
-		l.SizeName = theme.SizeNameCaptionText
-		l.Importance = widget.LowImportance
-		l.TextStyle.Bold = true
-		labels.Add(l)
-	}
-	header := container.NewBorder(nil, nil, space(iconWidth, 0), space(iconWidth, 0), labels)
-	d.table = ui.ItemList(func() int { return len(d.rows) }, d.serviceItem)
-	d.table.OnSelected = func(i int) {
-		if i >= 0 && i < len(d.rows) && d.model.Busy == "" {
-			d.model.Select(d.rows[i].Name, d.model.View)
-		}
-	}
-	return surface(container.NewBorder(container.NewVBox(bar, header, widget.NewSeparator()), nil, nil, nil, d.table))
-}
-
-func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
-	check := widget.NewCheck("", nil)
-	reset := ui.Button("", theme.ContentUndoIcon(), nil)
-	cells := []*widget.Label{ui.Clipped(""), ui.Clipped(""), ui.Clipped(""), ui.Clipped(""), ui.Clipped("")}
-	cells[0].TextStyle.Bold = true
-	fields := container.NewGridWithColumns(len(cells))
-	for _, label := range cells {
-		fields.Add(label)
-	}
-	left := container.NewStack(space(iconWidth, 0), check)
-	right := container.NewStack(space(iconWidth, 0), reset)
-	return container.NewBorder(nil, nil, left, right, fields), func(i int) {
-		row := d.rows[i]
-		check.OnChanged = nil
-		check.SetChecked(row.Enabled)
-		check.OnChanged = func(bool) { d.model.Toggle(row.Selection) }
-		reset.OnTapped = func() { d.model.Reset(row.Selection) }
-		if row.Pinned || d.model.Busy != "" {
-			check.Disable()
-			reset.Disable()
-		} else {
-			check.Enable()
-			reset.Enable()
-		}
-		if row.Selection < 0 {
-			check.Hide()
-			reset.Hide()
-		} else {
-			check.Show()
-			reset.Show()
-		}
-		name := row.Name
-		if row.Edited {
-			name += " *"
-		}
-		switch row.State {
-		case "Ready":
-			cells[1].Importance = widget.SuccessImportance
-		case "Disabled", "Not running":
-			cells[1].Importance = widget.LowImportance
-		default:
-			cells[1].Importance = widget.WarningImportance
-		}
-		for j, value := range []string{name, row.State, row.Source, row.Ready, row.Ports} {
-			cells[j].SetText(value)
-		}
-	}
-}
-
-func (d *dashboard) updateRows() {
-	m := d.model
-	d.rows = viewmodel.Rows(m.Selection, m.Snapshot)
-	var disabled, edits int
-	for _, r := range d.rows {
-		if r.Selection >= 0 && !r.Enabled {
-			disabled++
-		}
-		if r.Edited {
-			edits++
-		}
-	}
-	text := fmt.Sprintf("%d services   ·   %d disabled", len(d.rows), disabled)
-	if edits > 0 {
-		text = fmt.Sprintf("%d unsaved   ·   Next launch", edits)
-		if m.Current.State.Allows(workspace.Unwatch) {
-			text = fmt.Sprintf("%d unsaved   ·   Reload on apply", edits)
-		}
-	} else if m.Current.State.Allows(workspace.Unwatch) {
-		text += "   ·   Config watch on"
-	}
-	d.summary.SetText(text)
-	d.table.Refresh()
-	index := slices.IndexFunc(d.rows, func(r viewmodel.Row) bool { return r.Name == m.Selected })
-	if index >= 0 {
-		d.table.Select(index)
-	} else {
-		d.table.UnselectAll()
 	}
 }
 

@@ -8,11 +8,22 @@ import (
 	"github.com/craigh33/bothy/internal/status"
 )
 
+// Health is the observed deployment state or the reason reported by Kubernetes.
+type Health string
+
+const (
+	Ready      Health = "Ready"
+	NotRunning Health = "Not running"
+	Unknown    Health = "Unknown"
+)
+
 // Row keeps the requested project state separate from the observed deployment.
 type Row struct {
-	Name, Source, State, Ready, Ports string
-	Selection                         int
-	Enabled, Edited, Pinned           bool
+	Name, Source, Ready, Ports string
+	State                      Health
+	Saved, Overridden, Stale   bool
+	Selection                  int
+	Enabled, Edited, Pinned    bool
 }
 
 // Rows includes disabled projects as well as deployments managed by add-ons.
@@ -30,17 +41,19 @@ func Rows(selection *app.Selection, snapshot app.Snapshot) []Row {
 		row := Row{Name: c.Name, Selection: -1, Enabled: c.Enabled, Pinned: c.Pinned, Source: c.Source}
 		if selection != nil {
 			row.Selection, row.Edited = i, selection.Edited(i)
+			row.Saved = selection.Saved(i).Enabled
+			row.Overridden = c.Override != "default"
+		} else {
+			row.Saved = c.Enabled
 		}
 		switch svc, ok := live[c.Name]; {
 		case ok:
 			row.observe(svc, snapshot.Err)
 			delete(live, c.Name)
-		case !c.Enabled:
-			row.State = "Disabled"
 		case snapshot.Err != nil:
-			row.State = "Unknown"
+			row.State = Unknown
 		default:
-			row.State = "Not running"
+			row.State = NotRunning
 		}
 		rows = append(rows, row)
 	}
@@ -56,11 +69,8 @@ func Rows(selection *app.Selection, snapshot app.Snapshot) []Row {
 
 func (r *Row) observe(svc status.Service, err error) {
 	r.Source = svc.Source
-	if err != nil {
-		r.State = "Unknown"
-		return
-	}
-	r.State = svc.Status
+	r.Stale = err != nil
+	r.State = Health(svc.Status)
 	r.Ready = fmt.Sprintf("%d/%d", svc.Ready, svc.Desired)
 	r.Ports = strings.Join(svc.Ports, ", ")
 }

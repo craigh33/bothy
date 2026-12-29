@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/craigh33/bothy/internal/config"
@@ -11,7 +10,7 @@ import (
 
 var (
 	ErrPinned        = errors.New("project is pinned by this session")
-	ErrLaunchChanged = errors.New("launch options changed")
+	ErrLaunchChanged = workspace.ErrLaunchChanged
 )
 
 // Selection stages service switches against the workspace as it was opened.
@@ -52,6 +51,14 @@ func (s *Selection) Watching() bool { return s.w.State.Allows(workspace.Unwatch)
 // Changed reports whether any edits are pending.
 func (s *Selection) Changed() bool { return !slices.Equal(s.original, s.Rows) }
 
+// HasEnabled reports whether at least one project would be deployed.
+func (s *Selection) HasEnabled() bool {
+	return slices.ContainsFunc(s.Rows, func(row workspace.ServiceSelection) bool { return row.Enabled })
+}
+
+// Saved returns the choice before editing, independently of live health.
+func (s *Selection) Saved(index int) workspace.ServiceSelection { return s.original[index] }
+
 // Edited reports whether a project's override has changed.
 func (s *Selection) Edited(index int) bool {
 	return s.Rows[index].Override != s.original[index].Override
@@ -89,23 +96,9 @@ func (s *Selection) edit(index int, reset bool) error {
 
 // Save rechecks the launch and commits edited overrides under the workspace writer lock.
 func (s *Selection) Save() error {
-	w, err := Open(s.w)
+	rows, err := s.w.SaveServiceSelections(serviceOptions(s.w.State), s.original, s.Rows)
 	if err != nil {
 		return err
-	}
-	before, now := serviceOptions(s.w.State), serviceOptions(w.State)
-	if now.Profile != before.Profile || now.Published != before.Published ||
-		!slices.Equal(now.Services, before.Services) {
-		return ErrLaunchChanged
-	}
-	if err := w.SaveServiceSelections(now, s.original, s.Rows); err != nil {
-		return err
-	}
-	s.w = w
-	// Re-resolve sources after enabling projects and include concurrent changes to untouched rows.
-	rows, err := w.ServiceSelections(now)
-	if err != nil {
-		return fmt.Errorf("service changes saved but refresh failed: %w", err)
 	}
 	s.Rows, s.original = rows, slices.Clone(rows)
 	return nil

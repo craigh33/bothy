@@ -146,7 +146,7 @@ func TestSaveServiceSelections(t *testing.T) {
 	if err := w.SetServices([]string{"worker"}, "disable"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.SaveServiceSelections(opt, before, after); err != nil {
+	if _, err := w.SaveServiceSelections(opt, before, after); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]bool{"jobs": true, "web": false, "worker": false, "removed": true}
@@ -189,7 +189,7 @@ func TestSaveServiceSelectionsRejected(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = w.SaveServiceSelections(opt, before, after)
+		_, err = w.SaveServiceSelections(opt, before, after)
 		if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 			t.Fatalf("%s: save error %v, want %q", tc.name, err, tc.wantErr)
 		}
@@ -216,7 +216,7 @@ func TestSaveServiceSelectionsRevalidates(t *testing.T) {
 	}
 	after := slices.Clone(before)
 	after[1].Override = "enabled"
-	err = w.SaveServiceSelections(opt, before, after)
+	_, err = w.SaveServiceSelections(opt, before, after)
 	if err == nil || !strings.Contains(err.Error(), "chart has no local build") {
 		t.Fatalf("invalid source should prevent enabling web: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestSaveServiceSelectionsRevalidates(t *testing.T) {
 	}
 	after = slices.Clone(before)
 	after[0].Override = "enabled"
-	err = w.SaveServiceSelections(opt, before, after)
+	_, err = w.SaveServiceSelections(opt, before, after)
 	if err == nil || !strings.Contains(err.Error(), "api changed") {
 		t.Fatalf("expected changed defaults to prevent stale edit: %v", err)
 	}

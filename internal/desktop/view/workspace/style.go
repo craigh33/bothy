@@ -27,8 +27,6 @@ const (
 	gap                  = 6
 	controlPadding       = 7
 	sectionPadding       = 14
-	sectionTitle         = 18
-	iconWidth            = 38
 )
 
 func (c shade) RGBA() (uint32, uint32, uint32, uint32) {
