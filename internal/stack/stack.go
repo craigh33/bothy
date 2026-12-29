@@ -32,7 +32,8 @@ const (
 type Stack struct {
 	cluster.Target
 
-	Plan Plan
+	CheckoutID string
+	Plan       Plan
 }
 
 // Plan records the selected resources and build steps for Skaffold hooks.

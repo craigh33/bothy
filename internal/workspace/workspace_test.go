@@ -38,6 +38,27 @@ func TestSelect(t *testing.T) {
 	}
 }
 
+func TestCheckCheckout(t *testing.T) {
+	dir := t.TempDir()
+	w := Workspace{Home: t.TempDir(), File: filepath.Join(dir, "bothy.yaml")}
+	if err := os.WriteFile(w.File, []byte("name: shop"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.CheckCheckout(); err != nil {
+		t.Fatal(err)
+	}
+	w.State.CheckoutID = w.CheckoutID
+	if err := os.Rename(w.File, w.File+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(w.File, []byte("name: app"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.CheckCheckout(); err != nil {
+		t.Fatalf("editing the config changed the checkout: %v", err)
+	}
+}
+
 func TestOpen(t *testing.T) {
 	home := t.TempDir()
 	w := Workspace{Home: home, File: filepath.Join(home, "bothy.yaml")}

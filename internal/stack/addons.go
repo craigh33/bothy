@@ -81,14 +81,26 @@ func (s *Stack) ensureNamespace() error {
 	meta := object{nameField: s.Namespace}
 	verb := "apply"
 	if s.Owner != "" {
-		existing, err := s.Commands.Output(s.Kube("get", "namespace", s.Namespace, "--ignore-not-found", "-o", "name"))
+		const fields = `jsonpath={.metadata.name}{" "}{.metadata.labels.bothy\.dev/checkout}`
+		existing, err := s.Commands.Output(s.Kube("get", "namespace", s.Namespace, "--ignore-not-found", "-o", fields))
 		if err != nil {
 			return err
+		}
+		_, checkout, _ := strings.Cut(existing, " ")
+		if checkout != "" && checkout != s.CheckoutID {
+			return fmt.Errorf(
+				"namespace %s has retained data from another checkout, use a new environment with -e",
+				s.Namespace,
+			)
 		}
 		if existing != "" {
 			return s.Verify()
 		}
-		meta["labels"] = object{"bothy.dev/workspace": s.Owner}
+		labels := object{"bothy.dev/workspace": s.Owner}
+		if s.CheckoutID != "" {
+			labels["bothy.dev/checkout"] = s.CheckoutID
+		}
+		meta["labels"] = labels
 		verb = "create"
 	}
 	b, err := json.Marshal(object{apiVersionField: "v1", kindField: "Namespace", metadataField: meta})

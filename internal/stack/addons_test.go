@@ -10,6 +10,38 @@ import (
 	"github.com/craigh33/bothy/tests/mocks"
 )
 
+func TestEnsureNamespace(t *testing.T) {
+	var s Stack
+	s.Namespace, s.Owner, s.CheckoutID = "bothy-shop", "shop", "current"
+	var saved string
+	s.Commands = &mocks.MockRunner{
+		OutputFunc: func(*exec.Cmd) (string, error) { return saved, nil },
+		RunFunc: func(cmd *exec.Cmd) error {
+			if cmd.Stdin == nil {
+				return nil
+			}
+			var ns struct {
+				Metadata struct {
+					Name   string            `json:"name"`
+					Labels map[string]string `json:"labels"`
+				} `json:"metadata"`
+			}
+			if err := json.NewDecoder(cmd.Stdin).Decode(&ns); err != nil {
+				t.Fatal(err)
+			}
+			saved = ns.Metadata.Name + " " + ns.Metadata.Labels["bothy.dev/checkout"]
+			return nil
+		},
+	}
+	if err := s.ensureNamespace(); err != nil || saved != "bothy-shop current" {
+		t.Fatalf("namespace identity %q: %v", saved, err)
+	}
+	s.CheckoutID = "replacement"
+	if err := s.ensureNamespace(); err == nil || !strings.Contains(err.Error(), "retained data") {
+		t.Fatalf("reused namespace from another checkout: %v", err)
+	}
+}
+
 func TestEnsureAzuriteSecret(t *testing.T) {
 	var account string
 	commands := &mocks.MockRunner{

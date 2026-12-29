@@ -221,7 +221,8 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 		return err
 	}
 	listSnapshots := action == actionDB && args[0] == dbSnapshots
-	if cmd.selector == "" || (action != actionDown && !listSnapshots) {
+	useCheckout := cmd.selector == "" || (action != actionDown && !listSnapshots)
+	if useCheckout {
 		cmd.opt.File, err = filepath.EvalSymlinks(cmd.opt.File)
 		if err != nil {
 			return err
@@ -238,14 +239,21 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if lock != nil {
+			err = errors.Join(err, lock.Close())
+		}
+	}()
+	if useCheckout {
+		if err = w.CheckCheckout(); err != nil {
+			return err
+		}
+	}
 	if action == actionDown {
 		lock, err = w.LockForChange(context.Background())
 		if err != nil {
 			return err
 		}
-	}
-	if lock != nil {
-		defer func() { err = errors.Join(err, lock.Close()) }()
 	}
 	return cmd.execute(action, args, w, listSnapshots)
 }
