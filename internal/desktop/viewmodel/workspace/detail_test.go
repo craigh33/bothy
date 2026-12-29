@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -85,5 +86,34 @@ func TestMetricsReadFailure(t *testing.T) {
 	lines := Details(s, "api", app.Metrics, "")
 	if len(lines) != 1 || lines[0] != s.Err.Error() {
 		t.Fatal("outdated metrics", lines)
+	}
+}
+
+func TestDetailsFilteredError(t *testing.T) {
+	s := app.Snapshot{Logs: []string{"Ready", "api"}, DetailErr: errors.New("disconnected")}
+	got := Details(s, "api", app.Logs, "none")
+	if !slices.Equal(got, []string{"disconnected"}) {
+		t.Fatal("filter hid read error", got)
+	}
+}
+
+func TestDetailsLanguage(t *testing.T) {
+	i18n.SetLanguage("de")
+	t.Cleanup(func() { i18n.SetLanguage("en-GB") })
+	s := app.Snapshot{
+		Logs: []string{"Ready", "api"},
+		Rows: []status.Service{{Name: "Ready", Status: "Ready", Ready: 1, Desired: 1, Restarts: 1}},
+	}
+	if got := Details(s, "Ready", app.Logs, ""); !slices.Equal(got, s.Logs) {
+		t.Fatal("translated logs", got)
+	}
+	if got := Details(
+		s,
+		"Ready",
+		app.Overview,
+		"",
+	); len(got) != 1 ||
+		got[0] != "Ready    Bereit    1/1 bereit    1 Neustart" {
+		t.Fatal(got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -112,4 +113,29 @@ func TestOpenSession(t *testing.T) {
 		t.Fatal("stopping Bothy should cancel all sessions")
 	}
 	sessions.Wait()
+}
+
+func TestLogPanelScroll(t *testing.T) {
+	gui := test.NewApp()
+	defer gui.Quit()
+	panel := newLogPanel()
+	w := test.NewWindow(panel.list)
+	defer w.Close()
+	w.Resize(fyne.NewSize(560, 280))
+	if _, err := io.WriteString(&panel.tail, strings.Repeat("some output\n", 100)); err != nil {
+		t.Fatal(err)
+	}
+	panel.refresh()
+	panel.list.ScrollToTop()
+	if _, err := io.WriteString(&panel.tail, "next line\n"); err != nil {
+		t.Fatal(err)
+	}
+	panel.refresh()
+	if !panel.paused || len(panel.rows) != 100 || panel.list.GetScrollOffset() != 0 {
+		t.Fatal("scrolled view jumped to latest")
+	}
+	test.Tap(panel.pause)
+	if panel.paused || len(panel.rows) != 101 || panel.rows[100] != "next line" || panel.list.GetScrollOffset() == 0 {
+		t.Fatal("failed to resume tail")
+	}
 }
