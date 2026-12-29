@@ -12,6 +12,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/assets"
+	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 )
 
@@ -20,7 +21,11 @@ func (d *dashboard) sidebar() fyne.CanvasObject {
 	const logoSize = 48
 	logo.SetMinSize(fyne.NewSquareSize(logoSize))
 	logo.FillMode = canvas.ImageFillContain
-	brand := container.NewHBox(logo, container.NewCenter(heading("Bothy", logoSize/2, cream)))
+	title := widget.NewLabelWithStyle("Bothy", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	title.SizeName = theme.SizeNameHeadingText
+	brand := container.NewHBox(logo, container.NewCenter(title))
+	workspaces := widget.NewLabelWithStyle("WORKSPACES", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	workspaces.SizeName = theme.SizeNameCaptionText
 	tools := widget.NewButtonWithIcon("All tools", theme.SearchIcon(), func() { d.tools.Show("") })
 	open := ui.Button("Open project", theme.FolderOpenIcon(), func() { d.tools.Show(app.OpenProject) })
 	create := ui.Button("New project", theme.ContentAddIcon(), func() { d.tools.Show(app.Init) })
@@ -39,7 +44,7 @@ func (d *dashboard) sidebar() fyne.CanvasObject {
 			nil,
 			nil,
 			ui.Button("", theme.ViewRefreshIcon(), d.model.RefreshInventory),
-			heading("WORKSPACES", theme.CaptionTextSize(), soft),
+			workspaces,
 		),
 	)
 	d.listHint = ui.Clipped(d.model.InventoryHint)
@@ -70,9 +75,11 @@ func (d *dashboard) sidebar() fyne.CanvasObject {
 		func() { d.browse("https://github.com/craigh33/bothy/blob/main/docs/README.md") },
 	)
 	docs.Alignment = widget.ButtonAlignLeading
-	bottom := container.NewVBox(widget.NewSeparator(), docs, ui.Clipped("Bothy   ·   "+d.version))
+	settingsButton := ui.Button("Settings", theme.SettingsIcon(), func() { settings.Show(d.window) })
+	settingsButton.Alignment = widget.ButtonAlignLeading
+	bottom := container.NewVBox(widget.NewSeparator(), docs, settingsButton, ui.Clipped("Bothy   ·   "+d.version))
 	nav := container.NewBorder(head, bottom, nil, nil, container.NewBorder(d.listHint, nil, nil, nil, d.list))
-	return container.NewStack(canvas.NewRectangle(panel), inset(navMargin, navMargin, nav))
+	return ui.Rail(inset(navMargin, navMargin, nav))
 }
 
 func (d *dashboard) welcomeContent() fyne.CanvasObject {
@@ -80,8 +87,9 @@ func (d *dashboard) welcomeContent() fyne.CanvasObject {
 	banner.FillMode = canvas.ImageFillCover
 	const bannerWidth, bannerHeight = 440, 204
 	banner.SetMinSize(fyne.NewSize(bannerWidth, bannerHeight))
-	const welcomeTitle = 27
-	intro := heading("Your development workspaces", welcomeTitle, cream)
+	intro := widget.NewLabelWithStyle("Your development workspaces", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	intro.SizeName = theme.SizeNameHeadingText
+	intro.Wrapping = fyne.TextWrapWord
 	lead := widget.NewLabel("Open a bothy.yaml file or create one from a Dockerfile, image or Compose project.")
 	lead.Wrapping = fyne.TextWrapWord
 	open := widget.NewButtonWithIcon("Open project", theme.FolderOpenIcon(), func() { d.tools.Show(app.OpenProject) })

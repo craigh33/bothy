@@ -51,6 +51,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Feature | View | View model |
 | --- | --- | --- |
 | Workspace list, services and metrics | [workspace](../internal/desktop/view/workspace) | [workspace](../internal/desktop/viewmodel/workspace) |
+| Appearance and type sizes | [settings](../internal/desktop/view/settings) | [settings](../internal/desktop/viewmodel/settings) |
 | Tool search, forms and confirmation | [tools](../internal/desktop/view/tools) | [tools](../internal/desktop/viewmodel/tools) |
 | Shells, database consoles and logs | [session](../internal/desktop/view/session) | [session](../internal/desktop/viewmodel/session) |
 

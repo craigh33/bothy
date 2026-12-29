@@ -64,7 +64,7 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	toolbar.Add(layout.NewSpacer())
 	toolbar.Add(auto)
 	toolbar.Add(refresh)
-	top := container.NewVBox(title, d.path, inset(0, controlPadding, toolbar))
+	top := container.NewVBox(title, d.path, inset(0, theme.InnerPadding(), toolbar))
 	split := container.NewVSplit(d.servicesContent(), d.detailContent())
 	split.Offset = 0.52
 	return container.NewBorder(container.NewVBox(top, d.pendingChanges()), nil, nil, nil, split)

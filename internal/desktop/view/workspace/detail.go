@@ -114,7 +114,10 @@ func (d *dashboard) updateDetails() {
 			cpu = append(cpu, point.CPU)
 			ram = append(ram, float64(point.Memory)/mebibyte)
 		}
-		p.graphs.Objects = []fyne.CanvasObject{plot("CPU", cpu, "mCPU", mint), plot("Memory", ram, "MiB", amber)}
+		p.graphs.Objects = []fyne.CanvasObject{
+			plot("CPU", cpu, "mCPU", theme.ColorNamePrimary),
+			plot("Memory", ram, "MiB", ui.ColorNameInfo),
+		}
 		p.graphs.Show()
 		p.graphs.Refresh()
 	} else {
@@ -149,14 +152,14 @@ func (d *dashboard) refreshLines() {
 	p.list.Refresh()
 }
 
-func plot(label string, points []float64, unit string, ink shade) fyne.CanvasObject {
+func plot(label string, points []float64, unit string, role fyne.ThemeColorName) fyne.CanvasObject {
 	peak := max(1, slices.Max(points))
 	chart := canvas.NewRaster(func(w, h int) image.Image {
 		im := image.NewNRGBA(image.Rect(0, 0, w, h))
-		fill := color.NRGBA{111, 218, 185, 48}
-		if ink == amber {
-			fill = color.NRGBA{255, 187, 117, 48}
-		}
+		ink := theme.Color(role)
+		const alpha = 48
+		fill, _ := color.NRGBAModel.Convert(ink).(color.NRGBA)
+		fill.A = alpha
 		for x := range w {
 			n := float64(x) * float64(len(points)-1) / float64(max(w-1, 1))
 			left := int(n)

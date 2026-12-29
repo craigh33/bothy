@@ -37,12 +37,13 @@ func Transcript(window fyne.Window, title, body string) {
 		}
 	}
 	if len(lines) == 1 && len(body) <= maxSingleLine {
-		l := widget.NewLabel(body)
+		l := widget.NewLabelWithStyle(body, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
+		l.SizeName = SizeNameCode
 		l.Selectable = true
 		l.Wrapping = fyne.TextWrapBreak
 		show := dialog.NewCustom(title, i18n.T("Close"), container.NewVScroll(l), window)
 		const dialogWidth, dialogHeight = 640, 310
-		show.Resize(fyne.NewSize(dialogWidth, dialogHeight).Min(window.Canvas().Size()))
+		show.Resize(DialogSize(window, dialogWidth, dialogHeight))
 		show.Show()
 		return
 	}
@@ -58,7 +59,7 @@ func Transcript(window fyne.Window, title, body string) {
 		window,
 	)
 	const dialogWidth, dialogHeight = 740, 470
-	show.Resize(fyne.NewSize(dialogWidth, dialogHeight).Min(window.Canvas().Size()))
+	show.Resize(DialogSize(window, dialogWidth, dialogHeight))
 	show.Show()
 }
 
@@ -70,7 +71,7 @@ func OutputList(rows *[]string, selectable bool) *widget.List {
 	list := widget.NewList(func() int { return len(*rows) }, func() fyne.CanvasObject {
 		line := widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 		line.Selectable = selectable
-		line.SizeName = theme.SizeNameCaptionText
+		line.SizeName = SizeNameCode
 		line.Truncation = fyne.TextTruncateEllipsis
 		return line
 	}, func(i widget.ListItemID, item fyne.CanvasObject) {

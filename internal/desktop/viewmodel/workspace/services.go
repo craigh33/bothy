@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -32,7 +33,7 @@ func (m *Workspace) rejectDirty() bool {
 	if m.Selection == nil || !m.Selection.Changed() {
 		return false
 	}
-	m.Problem = "Save or discard service changes first."
+	m.Problem = i18n.T("Save or discard service changes first.")
 	m.changed()
 	return true
 }
@@ -73,7 +74,7 @@ func (m *Workspace) Save() {
 		return
 	}
 	if !m.Selection.HasEnabled() {
-		m.Problem = "Keep at least one project enabled."
+		m.Problem = i18n.T("Keep at least one project enabled.")
 		m.changed()
 		return
 	}
@@ -89,7 +90,7 @@ func (m *Workspace) Save() {
 			m.Busy = ""
 			switch {
 			case errors.Is(err, app.ErrLaunchChanged):
-				m.Problem = "Launch options changed. Discard your edits to reload the current settings."
+				m.Problem = i18n.T("Launch options changed. Discard your edits to reload the current settings.")
 			case err != nil:
 				m.Problem = err.Error()
 			default:

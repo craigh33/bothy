@@ -3,11 +3,8 @@
 package workspace
 
 import (
-	"fmt"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -15,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 )
@@ -29,7 +27,7 @@ type servicePanel struct {
 func (d *dashboard) pendingChanges() fyne.CanvasObject {
 	d.apply = widget.NewButton("", d.model.Save)
 	d.apply.Importance = widget.HighImportance
-	d.discard = ui.Button("Discard", nil, d.model.Discard)
+	d.discard = ui.Button(i18n.T("Discard"), nil, d.model.Discard)
 	d.summary = ui.Clipped("")
 	d.summary.TextStyle.Bold = true
 	d.pending = container.NewBorder(nil, nil, nil, container.NewHBox(d.discard, d.apply), d.summary)
@@ -47,10 +45,10 @@ func (d *dashboard) pendingChanges() fyne.CanvasObject {
 
 func (d *dashboard) servicesContent() fyne.CanvasObject {
 	p := &d.services
-	title := widget.NewLabelWithStyle("Services", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	title := widget.NewLabelWithStyle(i18n.T("Services"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	title.SizeName = theme.SizeNameSubHeadingText
 	p.search = widget.NewEntry()
-	p.search.SetPlaceHolder("Search services")
+	p.search.SetPlaceHolder(i18n.T("Search services"))
 	p.search.Hide()
 	p.search.OnChanged = func(string) { d.updateRows() }
 	p.find = ui.Button("", theme.SearchIcon(), nil)
@@ -67,13 +65,13 @@ func (d *dashboard) servicesContent() fyne.CanvasObject {
 	}
 	p.status = ui.Clipped("")
 	p.status.SizeName = theme.SizeNameCaptionText
-	p.retry = ui.Button("Retry", theme.ViewRefreshIcon(), d.model.Refresh)
+	p.retry = ui.Button(i18n.T("Retry"), theme.ViewRefreshIcon(), d.model.Refresh)
 	p.retry.Hide()
 	bar := container.NewBorder(nil, nil, title, container.NewHBox(p.retry, p.find), p.status)
 
-	p.state, p.effect = ui.Clipped("Live"), ui.Clipped("Next start")
+	p.state, p.effect = ui.Clipped(i18n.T("Live")), ui.Clipped(i18n.T("Next start"))
 	p.effect.Alignment = fyne.TextAlignCenter
-	name := ui.Clipped("Service")
+	name := ui.Clipped(i18n.T("Service"))
 	for _, l := range []*widget.Label{name, p.state, p.effect} {
 		l.SizeName = theme.SizeNameCaptionText
 		l.Importance = widget.LowImportance
@@ -103,8 +101,8 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 		sub.SizeName = theme.SizeNameCaptionText
 		sub.Importance = widget.LowImportance
 	}
-	check := widget.NewCheck("Off", nil)
-	reset := ui.Button("Default", theme.ContentUndoIcon(), nil)
+	check := widget.NewCheck(i18n.T("Off"), nil)
+	reset := ui.Button(i18n.T("Default"), theme.ContentUndoIcon(), nil)
 	locked := ui.Clipped("")
 	locked.Alignment = fyne.TextAlignCenter
 	locked.SizeName = theme.SizeNameCaptionText
@@ -127,7 +125,7 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 			locked.Show()
 			locked.SetText("—")
 			if row.Pinned {
-				locked.SetText("Pinned by dev")
+				locked.SetText(i18n.T("Pinned by dev"))
 			}
 			return
 		}
@@ -135,9 +133,9 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 		check.Show()
 		check.OnChanged = nil
 		check.SetChecked(row.Enabled)
-		check.SetText("Off")
+		check.SetText(i18n.T("Off"))
 		if row.Enabled {
-			check.SetText("On")
+			check.SetText(i18n.T("On"))
 		}
 		check.OnChanged = func(bool) { d.model.Toggle(row.Selection) }
 		reset.OnTapped = func() { d.model.Reset(row.Selection) }
@@ -160,10 +158,10 @@ func (l serviceLabels) update(row viewmodel.Row) {
 	l.name.SetText(row.Name)
 	details := []string{}
 	if row.Edited {
-		details = append(details, "Edited")
+		details = append(details, i18n.T("Edited"))
 	}
 	if row.Source != "" && row.Source != "none" {
-		details = append(details, row.Source)
+		details = append(details, i18n.T(row.Source))
 	}
 	if row.Ports != "" {
 		details = append(details, row.Ports)
@@ -177,7 +175,12 @@ func (l serviceLabels) update(row viewmodel.Row) {
 	default:
 		l.health.Importance = widget.WarningImportance
 	}
-	l.health.SetText(string(row.State))
+	status := string(row.State)
+	switch row.State {
+	case viewmodel.Ready, viewmodel.NotRunning, viewmodel.Unknown, "Starting", "PortOffline", "ScaledDown":
+		status = i18n.T(status)
+	}
+	l.health.SetText(status)
 	l.ready.SetText(row.Ready)
 }
 
@@ -201,30 +204,30 @@ func (d *dashboard) updateRows() {
 		d.rows = slices.DeleteFunc(d.rows, func(row viewmodel.Row) bool { return !strings.Contains(row.Name, query) })
 	}
 	p.status.Importance = widget.LowImportance
-	p.state.SetText("Live")
+	p.state.SetText(i18n.T("Live"))
 	p.retry.Hide()
 	switch {
 	case m.Snapshot.Err != nil || m.Snapshot.SelectionErr != nil || d.paused:
-		p.state.SetText("Last known")
-		label := "Paused"
+		p.state.SetText(i18n.T("Last known"))
+		label := i18n.T("Paused")
 		if m.Snapshot.Err != nil || m.Snapshot.SelectionErr != nil {
-			label = "Stale"
+			label = i18n.T("Stale")
 			p.retry.Show()
 			p.status.Importance = widget.WarningImportance
 			if m.LastObserved.IsZero() {
-				label = "Unavailable"
+				label = i18n.T("Unavailable")
 			}
 		}
 		if !m.LastObserved.IsZero() {
-			label += " · " + m.LastObserved.Format(time.TimeOnly)
+			label += " · " + i18n.Time(m.LastObserved)
 		}
 		p.status.SetText(label)
 	case m.ReloadPending:
-		p.status.SetText("Reload pending")
+		p.status.SetText(i18n.T("Reload pending"))
 	case len(d.rows) == 0 && p.search.Text != "":
-		p.status.SetText("No matches")
+		p.status.SetText(i18n.T("No matches"))
 	default:
-		p.status.SetText(strconv.Itoa(len(d.rows)))
+		p.status.SetText(i18n.T("%d", len(d.rows)))
 	}
 	d.table.Refresh()
 	index := slices.IndexFunc(d.rows, func(r viewmodel.Row) bool { return r.Name == m.Selected })
@@ -238,11 +241,11 @@ func (d *dashboard) updateRows() {
 func (d *dashboard) updateChanges() {
 	m := d.model
 	if m.Selection != nil && m.Selection.Watching() {
-		d.services.effect.SetText("On save")
-		d.apply.SetText("Save & reload")
+		d.services.effect.SetText(i18n.T("On save"))
+		d.apply.SetText(i18n.T("Save & reload"))
 	} else {
-		d.services.effect.SetText("Next start")
-		d.apply.SetText("Save for next start")
+		d.services.effect.SetText(i18n.T("Next start"))
+		d.apply.SetText(i18n.T("Save for next start"))
 	}
 	if m.Selection == nil || !m.Selection.Changed() {
 		d.apply.Disable()
@@ -257,17 +260,14 @@ func (d *dashboard) updateChanges() {
 		}
 		switch {
 		case row.Enabled == row.Saved:
-			edits = append(edits, row.Name+" · Default")
+			edits = append(edits, i18n.T("%s · Default", row.Name))
 		case row.Enabled:
-			edits = append(edits, row.Name+" Off → On")
+			edits = append(edits, i18n.T("%s Off → On", row.Name))
 		default:
-			edits = append(edits, row.Name+" On → Off")
+			edits = append(edits, i18n.T("%s On → Off", row.Name))
 		}
 	}
-	text := fmt.Sprintf("%d changes · %s", len(edits), strings.Join(edits, ", "))
-	if len(edits) == 1 {
-		text = "1 change · " + edits[0]
-	}
+	text := i18n.N("%d change", "%d changes", len(edits)) + " · " + strings.Join(edits, ", ")
 	if m.Busy != "" {
 		d.discard.Disable()
 		d.apply.Disable()
@@ -277,7 +277,7 @@ func (d *dashboard) updateChanges() {
 			d.apply.Enable()
 		} else {
 			d.apply.Disable()
-			text = "Keep at least one project enabled."
+			text = i18n.T("Keep at least one project enabled.")
 		}
 	}
 	d.summary.SetText(text)

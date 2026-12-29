@@ -29,7 +29,7 @@ desktop desktop-package desktop-notarize desktop-cask: export VERSION ?= dev
 
 desktop:
 	go build -trimpath -ldflags "-X main.version=$$VERSION" -o dist/desktop/bothy ./cmd
-	go build -trimpath -tags desktop -ldflags "-X main.version=$$VERSION" -o dist/desktop/bothy-desktop ./cmd/bothy-desktop
+	go build -trimpath -tags desktop,accessibility -ldflags "-X main.version=$$VERSION" -o dist/desktop/bothy-desktop ./cmd/bothy-desktop
 
 desktop-package: desktop
 	go run ./tools/desktop package

@@ -11,9 +11,9 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/theme"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/view/settings"
 )
 
 type windowWithoutMonitor struct {
@@ -40,7 +40,7 @@ func TestDashboardWithoutMonitor(t *testing.T) {
 func TestDashboard(t *testing.T) {
 	gui := test.NewApp()
 	defer gui.Quit()
-	gui.Settings().SetTheme(bothyTheme{theme.DefaultTheme()})
+	settings.Apply(gui)
 	w := gui.NewWindow("Bothy")
 	defer w.Close()
 	client := app.Client{Home: t.TempDir()}

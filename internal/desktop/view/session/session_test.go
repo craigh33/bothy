@@ -13,9 +13,12 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/fyne-io/terminal"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 )
 
@@ -113,6 +116,33 @@ func TestOpenSession(t *testing.T) {
 		t.Fatal("stopping Bothy should cancel all sessions")
 	}
 	sessions.Wait()
+}
+
+func TestTerminalTheme(t *testing.T) {
+	gui := test.NewTempApp(t)
+	settings.Apply(gui)
+	term := terminal.New()
+	sizes := make(chan terminal.Config, 16)
+	term.AddListener(sizes)
+	defer term.RemoveListener(sizes)
+	window := test.NewTempWindow(t, container.NewThemeOverride(term, terminalTheme{theme.DefaultTheme()}))
+	window.Resize(fyne.NewSize(900, 600))
+	window.Canvas().Focus(term)
+	var before, after terminal.Config
+	for len(sizes) > 0 {
+		before = <-sizes
+	}
+	gui.Preferences().SetInt("appearance.code", 26)
+	settings.Apply(gui)
+	for len(sizes) > 0 {
+		after = <-sizes
+	}
+	if before.Rows == 0 || after.Rows == 0 || after.Rows >= before.Rows || after.Columns >= before.Columns {
+		t.Fatalf("terminal did not reflow after code zoom, before %v, after %v", before, after)
+	}
+	if term.Theme().Size(theme.SizeNameText) != 26 || window.Canvas().Focused() != term {
+		t.Fatal("terminal lost size or focus on zoom")
+	}
 }
 
 func TestLogPanelScroll(t *testing.T) {
