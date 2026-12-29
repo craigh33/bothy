@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -184,6 +185,10 @@ func TestRenderDevelopmentPatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(root, "examples/overlay/bothy.yaml")
+	generated := filepath.Join(t.TempDir(), "generated")
+	if err := os.Symlink(t.TempDir(), generated); err != nil {
+		t.Fatal(err)
+	}
 	for _, live := range []bool{false, true} {
 		cfg, err := config.Read(file, false)
 		if err != nil {
@@ -192,7 +197,7 @@ func TestRenderDevelopmentPatch(t *testing.T) {
 		if err = cfg.Resolve(config.Options{File: file}); err != nil {
 			t.Fatal(err)
 		}
-		dir := t.TempDir()
+		dir := filepath.Join(generated, strconv.FormatBool(live))
 		s := stack.Stack{Target: cluster.Target{
 			Root: root, Out: dir, Dir: dir, Context: "kind-shop", Namespace: "bothy-test",
 			Owner: "test", Commands: command.Executor{},

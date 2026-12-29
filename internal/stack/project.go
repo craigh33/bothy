@@ -170,27 +170,35 @@ func (r *renderer) addRelease(name string, p *config.Project, image map[string]s
 }
 
 func (r *renderer) resource(name, stage string, p *config.Project, job, persistent bool, k object) (string, error) {
-	if p.Overlay != "" {
-		source := config.ResolvePath(r.Root, p.Overlay)
-		if _, err := os.Stat(filepath.Join(source, "kustomization.yaml")); err != nil {
+	if p.Overlay == "" {
+		docs, err := r.workload(name, p, job, persistent)
+		if err != nil {
 			return "", err
 		}
-
-		if p.DevPatch != nil {
-			patches, err := r.developmentPatch(p)
-			if err != nil {
-				return "", fmt.Errorf("%s: %w", name, err)
-			}
-			k["patches"] = patches
-		}
-		return filepath.Rel(stage, source)
+		const file = "workload.yaml"
+		return file, manifest.Write(filepath.Join(stage, file), docs...)
 	}
-	docs, err := r.workload(name, p, job, persistent)
+	source := config.ResolvePath(r.Root, p.Overlay)
+	if _, err := os.Stat(filepath.Join(source, "kustomization.yaml")); err != nil {
+		return "", err
+	}
+
+	if p.DevPatch != nil {
+		patches, err := r.developmentPatch(p)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", name, err)
+		}
+		k["patches"] = patches
+	}
+	// Kustomize resolves bases from the physical overlay path, including on macOS under /var.
+	if err := os.MkdirAll(stage, 0700); err != nil {
+		return "", err
+	}
+	dir, err := filepath.EvalSymlinks(stage)
 	if err != nil {
 		return "", err
 	}
-	const file = "workload.yaml"
-	return file, manifest.Write(filepath.Join(stage, file), docs...)
+	return filepath.Rel(dir, source)
 }
 
 func (r *renderer) jobStage(name, group, stage string) error {
