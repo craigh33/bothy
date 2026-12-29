@@ -1,4 +1,12 @@
 {
+  "Target": "Ziel",
+  "Proposed URL": "Vorgeschlagene URL",
+  "Checking preview access…": "Zugriff auf die Vorschau wird geprüft…",
+  "Preview unavailable or permission denied.": "Vorschau nicht verfügbar oder Zugriff verweigert.",
+  "Publish": "Veröffentlichen",
+  "Sharing cancelled.": "Freigabe abgebrochen.",
+  "Publishing preview…": "Vorschau wird veröffentlicht…",
+  "Preview pending. Review the same attempt again.": "Vorschau ausstehend. Denselben Versuch erneut prüfen.",
   "Owner": "Verantwortlich",
   "Share preview": "Vorschau teilen",
   "Share disabled · Trusted preview platform required": "Teilen deaktiviert · Vertrauenswürdige Vorschauplattform erforderlich",

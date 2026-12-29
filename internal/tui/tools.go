@@ -13,6 +13,7 @@ import (
 )
 
 type toolsPanel struct {
+	intent                   *app.ShareIntent
 	preview                  *previewReview
 	workspace                workspace.Workspace
 	target, query            string
@@ -52,7 +53,7 @@ func (d *dashboardSession) openTools() {
 	d.refresh = false
 	d.actions = nil
 	d.editor = nil
-	catalog := app.Tools(w, d.selected())
+	catalog := d.addShareTool(app.Tools(w, d.selected()))
 	d.tools = &toolsPanel{workspace: w, target: target, catalog: catalog, items: catalog}
 }
 
@@ -85,11 +86,7 @@ func (d *dashboardSession) handleTools(ctx context.Context, e *tcell.EventKey) e
 	case p.confirm:
 		switch {
 		case e.Key() == tcell.KeyEscape:
-			p.confirm = false
-			p.scroll = 0
-			if len(p.form.Fields) == 0 {
-				p.form = nil
-			}
+			p.cancelConfirmation(ctx)
 		case e.Rune() == 'y':
 			return d.executeTool(ctx)
 		default:
@@ -197,5 +194,18 @@ func (p *toolsPanel) scrollPage(e *tcell.EventKey) {
 		p.scroll = 0
 	case key == tcell.KeyEnd:
 		p.scroll = last
+	}
+}
+
+func (p *toolsPanel) cancelConfirmation(ctx context.Context) {
+	if p.intent != nil {
+		_, _ = p.intent.Confirm(ctx, false)
+		p.intent = nil
+		p.problem = "Preview sharing cancelled."
+	}
+	p.confirm = false
+	p.scroll = 0
+	if len(p.form.Fields) == 0 {
+		p.form = nil
 	}
 }

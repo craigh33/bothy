@@ -23,7 +23,8 @@ func TestReviewPreview(t *testing.T) {
 		}
 	}
 	key(tcell.KeyRune, 'o')
-	if d.tools == nil || !d.tools.confirm || !strings.Contains(d.tools.form.Confirm, app.ShareUnavailable) ||
+	if d.tools == nil || !d.tools.confirm ||
+		strings.Contains(d.tools.form.Confirm, app.ShareUnavailable) == app.PlatformPreviews().Enabled() ||
 		!strings.Contains(d.tools.form.Confirm, "developers") {
 		t.Fatal(d.tools)
 	}

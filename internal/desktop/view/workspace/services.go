@@ -207,9 +207,9 @@ func (d *dashboard) serviceMenu() {
 		}
 		menu.Items = append(menu.Items, fyne.NewMenuItem(i18n.T("Open team preview"), open))
 	}
-	if preview.URL != "" {
-		share := fyne.NewMenuItem(i18n.T("Share preview"), nil)
-		share.Disabled = true
+	if m.Managed() {
+		share := fyne.NewMenuItem(i18n.T("Share preview"), d.sharePreview)
+		share.Disabled = !m.CanShare()
 		menu.Items = append(menu.Items, share)
 	}
 	for _, t := range m.ServiceActions() {

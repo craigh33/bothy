@@ -18,12 +18,16 @@ const ShareUnavailable = "Share disabled · Trusted preview platform required"
 type PreviewActions struct {
 	Open        bool   `json:"open"`
 	Share       bool   `json:"share"`
-	ShareReason string `json:"shareReason"`
+	ShareReason string `json:"shareReason,omitempty"`
 }
 
 // PreviewActionsFor never uses a project declaration as authority to publish a route.
 func PreviewActionsFor(p config.Preview, now time.Time) PreviewActions {
-	return PreviewActions{Open: p.URL != "" && !p.Expired(now), ShareReason: "platform_unavailable"}
+	actions := PreviewActions{Open: p.URL != "" && !p.Expired(now), Share: PlatformPreviews().Enabled()}
+	if !actions.Share {
+		actions.ShareReason = "platform_unavailable"
+	}
+	return actions
 }
 
 // PreviewUnchanged rechecks the exact URL and metadata after confirmation.

@@ -204,6 +204,9 @@ func (d *frame) drawToolPage() {
 		if len(text) == 0 {
 			text = []string{p.form.Description}
 		}
+	case p.confirm && p.intent != nil:
+		keys = "↑↓ scroll   y publish   Esc cancel"
+		text = strings.Split(p.form.Confirm, "\n")
 	case p.confirm && p.result == nil:
 		keys = "↑↓ scroll   y confirm   Esc edit"
 		if p.preview != nil {

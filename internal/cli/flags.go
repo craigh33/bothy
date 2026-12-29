@@ -161,7 +161,12 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
 	case actionPreview:
 		cmd.flags.BoolVar(&cmd.openPreview, "open", false, "review and open the configured HTTPS address in a browser")
-		cmd.flags.BoolVar(&cmd.sharePreview, "share", false, "request temporary sharing (requires a trusted platform)")
+		cmd.flags.BoolVar(
+			&cmd.sharePreview,
+			"share",
+			false,
+			"review platform sharing and confirm publication (--json reviews only)",
+		)
 	case actionEnable,
 		actionCheck,
 		actionDetach,

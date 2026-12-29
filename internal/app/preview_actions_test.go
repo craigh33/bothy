@@ -20,7 +20,7 @@ func TestPreviewUnchanged(t *testing.T) {
 	deadline := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	before := deadline.Add(-time.Second)
 	actions := PreviewActionsFor(p, before)
-	if !actions.Open || actions.Share || !PreviewUnchanged(file, "api", p, before) ||
+	if !actions.Open || actions.Share != PlatformPreviews().Enabled() || !PreviewUnchanged(file, "api", p, before) ||
 		PreviewUnchanged(file, "api", p, deadline) {
 		t.Fatal(actions)
 	}

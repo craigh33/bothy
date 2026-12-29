@@ -17,6 +17,7 @@ import (
 
 // Workspace belongs to the UI thread. Workers receive copies and publish their results through dispatch.
 type Workspace struct {
+	broker                app.PreviewBroker
 	Current               workspace.Workspace
 	Snapshot              app.Snapshot
 	Selection             *app.Selection
@@ -51,6 +52,7 @@ type Workspace struct {
 // NewWorkspace connects a client to a serial UI event loop.
 func NewWorkspace(client app.Client, dispatch func(func()), changed func()) *Workspace {
 	return &Workspace{
+		broker:        app.PlatformPreviews(),
 		home:          client.Home,
 		transition:    client.Transition,
 		dispatch:      dispatch,

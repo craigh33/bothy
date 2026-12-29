@@ -7,6 +7,9 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 )
 
+// ErrPreviewMissing means a managed service has no configured team URL.
+var ErrPreviewMissing = errors.New("no team preview configured for this project")
+
 // ReadPreview reads only declared project metadata, including local overrides.
 func ReadPreview(file, project string) (config.Preview, error) {
 	cfg, err := config.Read(file, false)
@@ -14,8 +17,11 @@ func ReadPreview(file, project string) (config.Preview, error) {
 		return config.Preview{}, errors.New("check the project configuration and local override")
 	}
 	item := cfg.Projects[project]
-	if item == nil || item.Preview == nil {
-		return config.Preview{}, errors.New("no team preview configured for this project")
+	if item == nil {
+		return config.Preview{}, errors.New("select a managed project")
+	}
+	if item.Preview == nil {
+		return config.Preview{}, ErrPreviewMissing
 	}
 	return *item.Preview, nil
 }
@@ -53,7 +59,10 @@ func PreviewLines(p config.Preview, now time.Time, text func(string, ...any) str
 	} else if p.Expired(now) {
 		expiry += " · " + text("Expired")
 	}
-	return []string{text("Team preview · Configured, unverified"), p.URL, text("Revision") + "  " + revision,
-		text("Owner") + "  " + owner, text("Audience") + "  " + audience, text("Expires") + "  " + expiry,
-		text(ShareUnavailable)}
+	lines := []string{text("Team preview · Configured, unverified"), p.URL, text("Revision") + "  " + revision,
+		text("Owner") + "  " + owner, text("Audience") + "  " + audience, text("Expires") + "  " + expiry}
+	if !PlatformPreviews().Enabled() {
+		lines = append(lines, text(ShareUnavailable))
+	}
+	return lines
 }
