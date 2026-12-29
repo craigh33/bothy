@@ -22,7 +22,7 @@ func (k kindSuite) postgis(t *testing.T) {
 		out, err = exec.Command("docker", "exec", id, "psql", "-h", "127.0.0.1", "-U", "postgres", "-Atc", query).
 			CombinedOutput()
 		if err == nil {
-			if !strings.HasPrefix(strings.TrimSpace(string(out)), "17|3.5.") {
+			if !strings.HasPrefix(strings.TrimSpace(string(out)), "18|3.5.") {
 				t.Fatalf("unexpected versions %s", out)
 			}
 			return

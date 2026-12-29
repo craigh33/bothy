@@ -181,6 +181,8 @@ flags: {welcome: false}
 
 New `postgres` volumes default to PostgreSQL 19. The override above creates a PostgreSQL 16 volume. Bothy checks the image’s `postgres --version` and reads `PG_VERSION` from existing data in a temporary pod with a read-only mount. The image must provide `sh`, `cat` and `postgres` on its path.
 
+The built-in `postgis` add-on uses PostgreSQL 16 for compatibility with existing volumes. The standalone [PostGIS example](../examples/postgis/Dockerfile) runs PostgreSQL 18 with PostGIS 3.5 on amd64 and arm64.
+
 After `bothy down`, the default image selection keeps PostgreSQL 16 data and unlabelled legacy volumes on 16. Keep the PostGIS override for that volume. Bothy refuses to replace a custom image with its default Alpine image, which can lack required extensions or collations. If an older volume was labelled 19 but contains 16 data, restore its original image override. To change major versions, [take a snapshot](#postgresql-snapshots) and restore it into a new environment.
 
 For the CLI, use [`bothy db`](#postgresql-snapshots) to manage data. The [checkout database targets](checkout.md#database-targets) operate on the Make examples.
@@ -223,7 +225,7 @@ Use `gh` or `glab` with access to the release. Tags can be explicit versions, `l
 
 Kind loads locally built images through Skaffold. Apple Container builds Dockerfiles natively and pushes to a loopback Zot registry on port 5526. Override `APPLE_REGISTRY_PORT` before starting the registry or use `APPLE_IMAGE_BACKEND=docker` with a running Docker daemon. Apple builds default to 6 GB of builder memory. Override `APPLE_BUILDER_MEMORY` when needed.
 
-For pure Go services, pass a Skaffold `ko` definition with `main: ./cmd/server` and install Go. The optional [CGO builder](../internal/images/build.go) also handles Linux Go Lambda binaries that need libvips. Set `cgoMain: ./cmd/lambda` on a locally built project to use it. The [PostGIS Dockerfile](../examples/postgis/Dockerfile) uses PostgreSQL 17 with PostGIS 3.5 on amd64 and arm64. The built-in `postgis` add-on stays on PostgreSQL 16 for existing data volumes.
+For pure Go services, pass a Skaffold `ko` definition with `main: ./cmd/server` and install Go. The optional [CGO builder](../internal/images/build.go) also handles Linux Go Lambda binaries that need libvips. Set `cgoMain: ./cmd/lambda` on a locally built project to use it.
 
 Apple nodes reclaim temporary image archives and unused blocks after imports, starts and restores. The native build wrapper serializes builds, prunes the BuildKit cache to a target of about 20 GB and stops the shared Apple builder after a build.
 
