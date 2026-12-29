@@ -64,13 +64,11 @@ func TestGrafanaEndpoints(t *testing.T) {
 		"lgtm:3000": {Local: 9000}, "lgtm:4317": {Local: 9001}, "lgtm:4318": {Local: 9002},
 	}
 	rows[0].Source = "add-on"
-	got := grafanaEndpoints(&w, rows, "web")
-	if got == nil || got.URL != "http://127.0.0.1:9000/d/bothy-services/bothy-services?var-service=web" ||
-		got.OTLPGRPC != "http://127.0.0.1:9001" || got.OTLPHTTP != "http://127.0.0.1:9002" {
-		t.Fatal(got)
-	}
-	w.State.Phase = "running"
-	if got = grafanaEndpoints(&w, rows, "web"); !got.Offline || got.URL != "" {
-		t.Fatal("advertised an unowned dashboard port", got)
+	for _, phase := range []string{phaseWatching, phaseRunning} {
+		w.State.Phase = phase
+		got := grafanaEndpoints(&w, rows, "web")
+		if got == nil || !got.Offline || got.URL != "" || got.OTLPHTTP != "" || got.OTLPGRPC != "" {
+			t.Fatal("advertised an unowned monitoring port", phase, got)
+		}
 	}
 }

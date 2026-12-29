@@ -191,55 +191,67 @@ func (w *Workspace) forward(ports map[string]Binding) (err error) {
 		}
 	}()
 	for key, b := range ports {
-		path := filepath.Join(w.DataDir, strings.ReplaceAll(key, ":", "-")+".log")
-		f, e := os.Create(path)
-		if e != nil {
-			return e
-		}
-		cmd := w.forwardCommand(key, b)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		cmd.Stdout = f
-		cmd.Stderr = f
-		err = cmd.Start()
-		if err == nil {
-			started = append(started, cmd.Process)
-		}
-		err = errors.Join(err, f.Close())
+		process, _, err := w.startForward(context.Background(), key, b)
 		if err != nil {
 			return err
 		}
-
-		if err = waitForForward(cmd, key, path); err != nil {
-			return err
-		}
-		b.PID = cmd.Process.Pid
+		started = append(started, process)
+		b.PID = process.Pid
 		w.State.Ports[key] = b
 	}
 	return store.Save(w.StatePath, w.State)
 }
 
-func waitForForward(cmd *exec.Cmd, key, path string) error {
+// startForward waits for kubectl to bind. The caller owns the process after a successful return.
+func (w *Workspace) startForward(ctx context.Context, key string, b Binding) (*os.Process, <-chan error, error) {
+	path := filepath.Join(w.DataDir, strings.ReplaceAll(key, ":", "-")+".log")
+	f, err := os.Create(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd := w.forwardCommand(key, b)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Stdout, cmd.Stderr = f, f
+	if err = cmd.Start(); err != nil {
+		return nil, nil, errors.Join(err, f.Close())
+	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	deadline := time.Now().Add(15 * time.Second)
+	if err = f.Close(); err == nil {
+		err = waitForForward(ctx, done, key, path, b.Local)
+	}
+	if err != nil {
+		_ = cmd.Process.Kill()
+		return nil, nil, err
+	}
+	return cmd.Process, done, nil
+}
+
+func waitForForward(ctx context.Context, done <-chan error, key, path string, port int) error {
+	deadline := time.NewTimer(15 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	want := fmt.Sprintf("Forwarding from 127.0.0.1:%d ->", port)
 	for {
-		data, e := os.ReadFile(path)
-		if e != nil {
-			return e
-		}
-		if strings.Contains(string(data), "Forwarding from ") {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("forward timed out, see %s", path)
-		}
 		select {
-		case e := <-done:
-			if e == nil {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return fmt.Errorf("forward timed out, see %s", path)
+		case err := <-done:
+			if err == nil {
 				return fmt.Errorf("port forward exited before %s was ready, see %s", key, path)
 			}
-			return fmt.Errorf("port forward failed for %s, see %s: %w", key, path, e)
-		case <-time.After(100 * time.Millisecond):
+			return fmt.Errorf("port forward failed for %s, see %s: %w", key, path, err)
+		case <-tick.C:
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if strings.Contains(string(data), want) {
+				return nil
+			}
 		}
 	}
 }

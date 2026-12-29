@@ -87,7 +87,7 @@ func TestWatch(t *testing.T) {
 		"skaffold run -m job-init --kube-context test -f skaffold.yaml",
 		"skaffold run -m job-seed --kube-context test -f skaffold.yaml",
 		"skaffold dev -m local-dev --kube-context test --label bothy.dev/workspace=team " +
-			"--port-forward=user --trigger=polling --cleanup=false --no-prune -f skaffold.yaml",
+			"--port-forward=off --trigger=polling --cleanup=false --no-prune -f skaffold.yaml",
 	}
 	var got []string
 	for _, call := range runner.RunCalls() {
@@ -273,7 +273,7 @@ func TestSkaffoldExisting(t *testing.T) {
 				}
 				want := append([]string{"skaffold", action, "-m", "local-dev", "--kube-context", "team"}, tc.flags...)
 				if action == "dev" {
-					want = append(want, "--port-forward=user")
+					want = append(want, "--port-forward=off")
 				}
 				want = append(want, "-f", "skaffold.yaml")
 				calls := cmd.RunCalls()

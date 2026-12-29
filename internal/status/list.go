@@ -78,7 +78,7 @@ func Summaries(ctx context.Context, home string, states []workspace.State) []Sum
 	limit := make(chan struct{}, maxChecks)
 	for i := range rows {
 		row := &rows[i]
-		if row.Phase != running && row.Phase != "watching" && row.Phase != "starting" {
+		if row.Phase != running && row.Phase != watching && row.Phase != "starting" {
 			continue
 		}
 		limit <- struct{}{}
@@ -150,13 +150,13 @@ func (row *Summary) check(ctx context.Context, home string) {
 		}
 	}
 	row.Ready, row.Total = &ready, &total
-	if row.Phase != running {
+	if row.Phase != running && row.Phase != watching {
 		return
 	}
 	var ws workspace.Workspace
 	ws.Namespace, ws.Context = "bothy-"+row.ID, kubeContext
 	for key, b := range row.ports {
-		if !ws.Owns(key, b) {
+		if !ws.OwnsContext(ctx, key, b) {
 			row.Offline = append(row.Offline, key)
 		}
 	}

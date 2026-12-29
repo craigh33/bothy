@@ -16,6 +16,8 @@ const (
 )
 
 const (
+	mailpit       = "mailpit"
+	rabbitmq      = "rabbitmq"
 	mysql         = "mysql"
 	postgis       = "postgis"
 	kafka         = "kafka"
@@ -53,6 +55,16 @@ const (
 	MySQLSecretName    = "bothy-mysql"       // #nosec G101 -- Kubernetes resource name. The password is generated at deployment.
 	PostGISPasswordKey = "POSTGRES_PASSWORD" // #nosec G101 -- Key in the generated PostGIS secret.
 )
+
+// WebPorts lists browser endpoints on built-in services.
+func WebPorts() map[string]int {
+	return map[string]int{
+		LGTM:     grafanaPort,
+		Unleash:  unleashPort,
+		mailpit:  inboxPort,
+		rabbitmq: rabbitManagementPort,
+	}
+}
 
 // Service describes a built-in service and the settings it exposes to projects.
 type Service struct {
@@ -100,11 +112,11 @@ func Services() map[string]Service {
 			Ports:       []Port{{Port: unleashPort, Local: unleashPort}},
 			Env:         map[string]string{"UNLEASH_URL": "http://unleash:4242/api"},
 		},
-		"mailpit": {
+		mailpit: {
 			Description: "SMTP and inbox",
 			Image:       "axllent/mailpit:v1.27.0",
 			Ports:       []Port{{Port: smtpPort}, {Port: inboxPort, Local: inboxPort}},
-			Env:         map[string]string{"SMTP_HOST": "mailpit", "SMTP_PORT": "1025"},
+			Env:         map[string]string{"SMTP_HOST": mailpit, "SMTP_PORT": "1025"},
 		},
 		"nats": {
 			Description: "Messaging",
@@ -144,7 +156,7 @@ func Services() map[string]Service {
 				pgPassword:   PostGISPasswordKey,
 			},
 		},
-		"rabbitmq": {
+		rabbitmq: {
 			Description: "AMQP and management UI",
 			Image:       "rabbitmq:4-management-alpine@sha256:6d46b6db6905068152b2930d3301ec7a8ab5ed4b287e2c8f57f23c86a338cd5a",
 			Ports: []Port{
@@ -152,7 +164,7 @@ func Services() map[string]Service {
 				{Port: rabbitManagementPort, Local: rabbitManagementPort},
 			},
 			Secret: "bothy-rabbitmq",
-			Env:    map[string]string{"RABBITMQ_HOST": "rabbitmq", "RABBITMQ_PORT": "5672"},
+			Env:    map[string]string{"RABBITMQ_HOST": rabbitmq, "RABBITMQ_PORT": "5672"},
 			SecretKeys: map[string]string{
 				"RABBITMQ_USER":     "RABBITMQ_DEFAULT_USER",
 				"RABBITMQ_PASSWORD": "RABBITMQ_DEFAULT_PASS",
