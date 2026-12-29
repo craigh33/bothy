@@ -247,11 +247,12 @@ projects:
     preview:
       url: https://review.example.org/shop/pr-42
       revision: "a6c480d"
+      owner: shop-team
       audience: Team VPN
       expiresAt: "2027-05-21T16:00:00Z"
 ```
 
-Only `url` is required. Use a plain HTTPS address without credentials, query, fragment or encoded path segments. Keep sensitive data out of the path and metadata. Optional `revision` and `audience` are short labels. `expiresAt` uses RFC3339 with a time zone.
+Only `url` is required. Use a plain HTTPS address without credentials, query, fragment or encoded path segments. Keep sensitive data out of the path and metadata. Optional `revision`, `owner` and `audience` are short labels supplied by the project. They do not confer access. `expiresAt` uses RFC3339 with a time zone.
 
 A local `preview` replaces the whole entry so the new URL cannot inherit details from another deployment. Set `preview: null` locally to hide a shared link. [View the preview](cli.md#view-a-team-preview) without starting a workspace.
 

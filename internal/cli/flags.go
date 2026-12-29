@@ -24,6 +24,7 @@ type invocation struct {
 	db                                        databaseCommand
 	port, tail                                int
 	previous, follow, warnings, pods, metrics bool
+	openPreview, sharePreview                 bool
 	clone, asJSON, repair, offline, agent     bool
 	selector, environment                     string
 	provider                                  string
@@ -101,6 +102,9 @@ func (cmd *invocation) parse(action string, args []string) error {
 			return err
 		}
 	}
+	if cmd.openPreview && (cmd.sharePreview || cmd.asJSON) {
+		return errors.New("use --open separately in an interactive terminal")
+	}
 	if cmd.agent && (action == actionDev || cmd.watchConfig || cmd.repair) {
 		return errors.New("agent mode does not support dev, configuration watching or port repair")
 	}
@@ -157,9 +161,11 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.db.from, "from", "", "source workspace for a named restore")
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
+	case actionPreview:
+		cmd.flags.BoolVar(&cmd.openPreview, "open", false, "review and open the configured HTTPS address in a browser")
+		cmd.flags.BoolVar(&cmd.sharePreview, "share", false, "request temporary sharing (requires a trusted platform)")
 	case actionEnable,
 		actionCheck,
-		actionPreview,
 		actionDetach,
 		actionDisable,
 		actionProviders,

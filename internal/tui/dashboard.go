@@ -336,6 +336,8 @@ func (d *dashboardSession) handleKey(ctx context.Context, e *tcell.EventKey, key
 		return nil
 	}
 	switch key {
+	case 'o':
+		d.reviewPreview(selected)
 	case 'a':
 		d.openActions()
 	case 't':

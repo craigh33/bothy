@@ -29,7 +29,7 @@ func TestPreview(t *testing.T) {
 	if err := cmd.preview(
 		"api",
 		&out,
-	); err != nil || strings.Count(out.String(), "Unknown") != 3 ||
+	); err != nil || strings.Count(out.String(), "Unknown") != 4 ||
 		!strings.Contains(out.String(), "unverified") {
 		t.Fatal(err, out.String())
 	}
@@ -55,5 +55,54 @@ func TestPreview(t *testing.T) {
 	}
 	if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("preview wrote state")
+	}
+}
+
+func TestPreviewActions(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	data := "projects: {api: {image: nginx, preview: {url: https://preview.invalid, audience: Everyone, owner: user, expiresAt: '2010-01-01T00:00:00Z'}}}"
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := invocation{}
+	if err := cmd.parse(actionPreview, []string{"-f", file, "api", "--share", "--json"}); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := cmd.preview("api", &output); err == nil {
+		t.Fatal("publishing enabled")
+	}
+	var report previewReport
+	if err := json.Unmarshal(
+		output.Bytes(),
+		&report,
+	); err != nil || report.Actions.Share || report.Actions.Open || report.Verified || report.Outcome != "denied" ||
+		report.Actions.ShareReason != "platform_unavailable" {
+		t.Fatal(report, err)
+	}
+	if err := os.WriteFile(file, []byte("projects: {api: {image: nginx}}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	output.Reset()
+	cmd.sharePreview = false
+	if err := cmd.preview("api", &output); err == nil {
+		t.Fatal("removed link accepted")
+	}
+	if err := json.Unmarshal(
+		output.Bytes(),
+		&report,
+	); err != nil || report.Outcome != "unavailable" || report.URL != "" ||
+		report.Actions.Open {
+		t.Fatal(report, err)
+	}
+	for _, flag := range []string{"--share", "--json", "--agent"} {
+		if err := cmd.parse(actionPreview, []string{"api", "--open", flag}); err == nil {
+			t.Fatal("browser launch accepted", flag)
+		}
+	}
+	for _, answer := range []string{"n\n", "\n", "", "y"} {
+		if err := confirmPreview(strings.NewReader(answer), &output); err == nil {
+			t.Fatal("accepted cancellation")
+		}
 	}
 }

@@ -176,9 +176,5 @@ func grafanaLines(g *app.GrafanaEndpoints) []string {
 
 // CanOpenPreview verifies the exact project and link the user confirmed.
 func (m *Workspace) CanOpenPreview(project, file string, reviewed config.Preview, now time.Time) bool {
-	if m.Current.File != file || m.Selected != project || reviewed.URL == "" || reviewed.Expired(now) {
-		return false
-	}
-	current, err := app.ReadPreview(file, project)
-	return err == nil && current == reviewed
+	return m.Current.File == file && m.Selected == project && app.PreviewUnchanged(file, project, reviewed, now)
 }

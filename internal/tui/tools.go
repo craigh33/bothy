@@ -13,6 +13,7 @@ import (
 )
 
 type toolsPanel struct {
+	preview                  *previewReview
 	workspace                workspace.Workspace
 	target, query            string
 	catalog, items           []app.Tool
@@ -79,6 +80,8 @@ func (d *dashboardSession) handleTools(ctx context.Context, e *tcell.EventKey) e
 			p.scroll = 0
 		}
 		p.scrollPage(e)
+	case p.preview != nil:
+		d.confirmPreview(ctx, e)
 	case p.confirm:
 		switch {
 		case e.Key() == tcell.KeyEscape:

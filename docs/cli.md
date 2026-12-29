@@ -74,11 +74,15 @@ From the checkout with a [configured team preview](projects.md#team-preview-link
 ```sh
 bothy preview api
 bothy preview api --json
+bothy preview api --open
 ```
 
-The command reads the configured HTTPS address offline. Missing details appear as unknown. JSON marks the source as `configuration`, `verified` as false and `expired` as null when no expiry was supplied. The link cannot confirm which revision is deployed or who has access.
+The default and JSON views work offline. Missing details appear as unknown. The HTTPS link points to a team deployment separate from the service running in your workspace.
 
-Use **Show team preview** in either client’s tools or see the service overview. In Desktop, choose **Actions → Open team preview** and confirm the address. Expired links stay visible with a warning. Desktop checks the link again before opening it in your browser.
+- **Open** asks you to confirm the address in an interactive terminal. You can also press `o` for the selected service in the TUI or choose **Actions → Open team preview** in Desktop. Check the URL, owner, revision, audience and expiry before continuing. Bothy rejects expired or changed links. Your browser handles sign-in.
+- **Share** stays disabled without a trusted platform to verify project membership, ownership and expiry. `bothy preview api --share --json` returns `denied` and exits unsuccessfully. No routes are created. Configured labels cannot grant access.
+
+For automation, read `actions.open` as eligibility for human review. The report marks the supplied metadata with `source: configuration`, `verified: false` and `expired: null` when no expiry was supplied. `actions.share` remains false. A removed link returns `unavailable`.
 
 To detach, remove the entry or set `preview: null`. Viewing, detaching and running `bothy down` leave the team’s route untouched. Opening the link uses your browser’s usual network and sign-in requirements.
 

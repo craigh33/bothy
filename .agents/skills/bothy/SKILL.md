@@ -39,6 +39,8 @@ Check [fields and defaults](https://github.com/craigh33/bothy/blob/main/docs/pro
 
 On `main`, use `bothy plan --json` to [preview the next launch offline](https://github.com/craigh33/bothy/blob/main/docs/cli.md#preview-a-launch-offline). Match the planned target, profile and published mode. Review actions, permissions, unknowns and missing tools. Resolve blockers even when the command succeeds. If offline inspection is unavailable, limit offline checks to files and installed help.
 
+Use `bothy preview NAME --json` to inspect a configured team link offline. Treat the address, owner, revision, audience and expiry as unverified. Leave `--open` to the user. Never publish a route or infer access from a link when `actions.share` is false.
+
 Review build commands, hooks and chart sources before running them. Use `bothy render` and `bothy doctor` only within the authorised scope. Both can download remote charts. Treat rendered manifests as sensitive.
 
 When asked to run the stack, use `bothy up`. On `main`, [check readiness](https://github.com/craigh33/bothy/blob/main/docs/observability.md#wait-for-a-workspace) with `bothy wait --timeout 90s --json` for the same workspace. For `bothy dev`, run the check in another terminal after startup. It probes only the selected saved target and emits a single result. A nonzero exit means failure, timeout or cancellation. Check the reason before retrying.

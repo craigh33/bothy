@@ -185,7 +185,8 @@ func (d *dashboard) serviceMenu() {
 		return
 	}
 	menu := fyne.NewMenu(m.Selected)
-	if preview := m.Snapshot.Preview(m.Selected); preview.URL != "" && !preview.Expired(time.Now()) {
+	preview := m.Snapshot.Preview(m.Selected)
+	if app.PreviewActionsFor(preview, time.Now()).Open {
 		project, file := m.Selected, m.Current.File
 		open := func() {
 			prompt := strings.Join(app.PreviewLines(preview, time.Now(), i18n.T), "\n")
@@ -205,6 +206,11 @@ func (d *dashboard) serviceMenu() {
 			}, d.window)
 		}
 		menu.Items = append(menu.Items, fyne.NewMenuItem(i18n.T("Open team preview"), open))
+	}
+	if preview.URL != "" {
+		share := fyne.NewMenuItem(i18n.T("Share preview"), nil)
+		share.Disabled = true
+		menu.Items = append(menu.Items, share)
 	}
 	for _, t := range m.ServiceActions() {
 		menu.Items = append(menu.Items, fyne.NewMenuItem(i18n.T(t.Title), func() { d.tools.Show(t.ID) }))

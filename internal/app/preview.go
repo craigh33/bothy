@@ -38,7 +38,10 @@ func PreviewLines(p config.Preview, now time.Time, text func(string, ...any) str
 		return nil
 	}
 	unknown := text("Unknown")
-	revision, audience, expiry := p.Revision, p.Audience, p.ExpiresAt
+	revision, audience, expiry, owner := p.Revision, p.Audience, p.ExpiresAt, p.Owner
+	if owner == "" {
+		owner = unknown
+	}
 	if revision == "" {
 		revision = unknown
 	}
@@ -51,5 +54,6 @@ func PreviewLines(p config.Preview, now time.Time, text func(string, ...any) str
 		expiry += " · " + text("Expired")
 	}
 	return []string{text("Team preview · Configured, unverified"), p.URL, text("Revision") + "  " + revision,
-		text("Audience") + "  " + audience, text("Expires") + "  " + expiry}
+		text("Owner") + "  " + owner, text("Audience") + "  " + audience, text("Expires") + "  " + expiry,
+		text(ShareUnavailable)}
 }

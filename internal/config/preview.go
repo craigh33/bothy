@@ -13,6 +13,7 @@ import (
 // Preview describes an existing team link. Its metadata is supplied by the
 // project and says nothing about the readiness or identity of a local workload.
 type Preview struct {
+	Owner     string `json:"owner"`
 	URL       string `json:"url"`
 	Revision  string `json:"revision"`
 	Audience  string `json:"audience"`
@@ -61,9 +62,10 @@ func (p *Preview) validate(unsupported bool) error {
 	if err := p.validateURL(); err != nil {
 		return err
 	}
-	if p.Revision != "" && !previewMetadata.MatchString(p.Revision) ||
-		p.Audience != "" && !previewMetadata.MatchString(p.Audience) {
-		return errors.New("preview revision and audience must be short labels")
+	for _, label := range []string{p.Owner, p.Revision, p.Audience} {
+		if label != "" && !previewMetadata.MatchString(label) {
+			return errors.New("preview owner, revision and audience must be short labels")
+		}
 	}
 	if p.ExpiresAt != "" {
 		if _, err := time.Parse(time.RFC3339, p.ExpiresAt); err != nil {
