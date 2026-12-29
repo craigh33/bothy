@@ -32,7 +32,9 @@ Check [fields and defaults](https://github.com/craigh33/bothy/blob/main/docs/pro
 
 For offline work, inspect the files and installed help. Review build commands, hooks and chart sources before running them. Use `bothy render` and `bothy doctor` only within the authorised scope. Both can download remote charts. Treat rendered manifests as sensitive. Distinguish a missing runtime or registry login from an invalid project.
 
-When asked to run the stack, use `bothy up`, check `bothy status --json` and `bothy ports --json`, then probe a known endpoint at the returned host address. Avoid leaving `dev` or a log stream running unless requested.
+When asked to run the stack, use `bothy up`. On `main`, [check readiness](https://github.com/craigh33/bothy/blob/main/docs/observability.md#wait-for-a-workspace) with `bothy wait --timeout 90s --json` for the same workspace. For `bothy dev`, run the check in another terminal after startup. It probes only the selected saved target and emits a single result. A nonzero exit means failure, timeout or cancellation. Check the reason before retrying.
+
+Inspect `bothy status --json` and `bothy ports --json`, then probe a known endpoint at the returned host address. Avoid leaving `dev` or a log stream running unless requested.
 
 On failure, inspect `bothy events --warnings` and `bothy logs NAME --tail 50 --follow=false`. Add `--previous` after a restart. Summarise and redact sensitive output. For a lost forward from `up`, verify the target and repair permission before `bothy ports --repair` and read the addresses again.
 

@@ -2,7 +2,7 @@
 
 The [Bothy skill](../.agents/skills/bothy/SKILL.md) helps a coding agent inspect an application, write `bothy.yaml` and diagnose a workspace. Bothy runs without an AI account or model. The skill gives instructions to an external agent.
 
-Use the CLI and skill from [the same checkout of `main`](getting-started.md#install-with-go). On the machine where the agent runs, check `bothy version` and `bothy --help`. Homebrew’s v0.8.0 lacks commands such as `bothy providers` and `bothy services`.
+Use the CLI and skill from [the same checkout of `main`](getting-started.md#install-with-go). On the machine where the agent runs, check `bothy version` and `bothy --help`. Homebrew’s v0.8.0 lacks commands such as `bothy providers`, `bothy services` and `bothy wait`.
 
 ## Permissions and data
 
@@ -33,7 +33,7 @@ Start a new [Codex session](https://learn.chatgpt.com/docs/build-skills) in the 
 
 **Use an existing chart**
 
-> Use $bothy to run our chart in deploy/api on local Kind with values/common.yaml and values/local.yaml in that order. Check the Service port and show me the address.
+> Use $bothy to run our chart in deploy/api on local Kind with values/common.yaml and values/local.yaml in that order. Wait for readiness and show me the forwarded address.
 
 **Diagnose an existing workspace**
 
