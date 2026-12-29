@@ -18,10 +18,10 @@ import (
 )
 
 type servicePanel struct {
-	owner                 string
-	search                *widget.Entry
-	state, effect, status *widget.Label
-	retry, find           *widget.Button
+	owner                        string
+	search                       *widget.Entry
+	title, state, effect, status *widget.Label
+	retry, find                  *widget.Button
 }
 
 func (d *dashboard) pendingChanges() fyne.CanvasObject {
@@ -36,7 +36,8 @@ func (d *dashboard) pendingChanges() fyne.CanvasObject {
 	d.discard.Disable()
 	shortcut := &desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierShortcutDefault}
 	d.window.Canvas().AddShortcut(shortcut, func(fyne.Shortcut) {
-		if d.pending.Visible() && !d.apply.Disabled() && d.window.Canvas().Overlays().Top() == nil {
+		if d.workspace.Visible() && d.pending.Visible() && !d.apply.Disabled() &&
+			d.window.Canvas().Overlays().Top() == nil {
 			d.model.Save()
 		}
 	})
@@ -45,8 +46,8 @@ func (d *dashboard) pendingChanges() fyne.CanvasObject {
 
 func (d *dashboard) servicesContent() fyne.CanvasObject {
 	p := &d.services
-	title := widget.NewLabelWithStyle(i18n.T("Services"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	title.SizeName = theme.SizeNameSubHeadingText
+	p.title = widget.NewLabelWithStyle(i18n.T("Services"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	p.title.SizeName = theme.SizeNameSubHeadingText
 	p.search = widget.NewEntry()
 	p.search.SetPlaceHolder(i18n.T("Search services"))
 	p.search.Hide()
@@ -67,7 +68,7 @@ func (d *dashboard) servicesContent() fyne.CanvasObject {
 	p.status.SizeName = theme.SizeNameCaptionText
 	p.retry = ui.Button(i18n.T("Retry"), theme.ViewRefreshIcon(), d.model.Refresh)
 	p.retry.Hide()
-	bar := container.NewBorder(nil, nil, title, container.NewHBox(p.retry, p.find), p.status)
+	bar := container.NewBorder(nil, nil, p.title, container.NewHBox(p.retry, p.find), p.status)
 
 	p.state, p.effect = ui.Clipped(i18n.T("Live")), ui.Clipped(i18n.T("Next start"))
 	p.effect.Alignment = fyne.TextAlignCenter
@@ -203,6 +204,7 @@ func (d *dashboard) updateRows() {
 	if query := strings.ToLower(strings.TrimSpace(p.search.Text)); query != "" {
 		d.rows = slices.DeleteFunc(d.rows, func(row viewmodel.Row) bool { return !strings.Contains(row.Name, query) })
 	}
+	p.title.SetText(i18n.T("Services (%d)", len(d.rows)))
 	p.status.Importance = widget.LowImportance
 	p.state.SetText(i18n.T("Live"))
 	p.retry.Hide()
@@ -227,7 +229,7 @@ func (d *dashboard) updateRows() {
 	case len(d.rows) == 0 && p.search.Text != "":
 		p.status.SetText(i18n.T("No matches"))
 	default:
-		p.status.SetText(i18n.T("%d", len(d.rows)))
+		p.status.SetText("")
 	}
 	d.table.Refresh()
 	index := slices.IndexFunc(d.rows, func(r viewmodel.Row) bool { return r.Name == m.Selected })

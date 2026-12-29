@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 	"github.com/craigh33/bothy/internal/status"
 )
@@ -16,12 +17,17 @@ import (
 func TestMetricsLayout(t *testing.T) {
 	gui := test.NewApp()
 	defer gui.Quit()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
 	history := map[string][]status.Usage{"api": {{CPU: 23, Memory: 65536}}}
 	d := dashboard{model: &viewmodel.Workspace{Selected: "api", History: history}}
+	d.model.View = app.Logs
 	d.model.Snapshot.Rows = []status.Service{{Name: "api", Usage: &history["api"][0]}}
 	w := test.NewWindow(d.detailContent())
 	defer w.Close()
-	w.Resize(fyne.NewSize(800, 300))
+	w.Resize(fyne.NewSize(800, 480))
 	w.Show()
 	d.updateDetails()
 	p := &d.details
@@ -33,6 +39,18 @@ func TestMetricsLayout(t *testing.T) {
 	if !p.graphs.Visible() || top <= original || top < bottom {
 		t.Fatalf("list %v, plot bottom %v, original %v", top, bottom, original)
 	}
+	d.model.Page = viewmodel.ConsolePage
+	d.model.View = app.Logs
+	w.Resize(fyne.NewSize(1100, 500))
+	d.updateDetails()
+	start := gui.Driver().AbsolutePositionForObject(p.graphs).X
+	right := gui.Driver().AbsolutePositionForObject(p.list).X + p.list.Size().Width
+	if !p.graphs.Visible() || start < right {
+		t.Fatalf("console chart starts at %v, output ends at %v", start, right)
+	}
+	d.model.Page = viewmodel.WorkspacePage
+	d.model.View = app.Metrics
+	w.Resize(fyne.NewSize(800, 480))
 	d.model.Snapshot.Rows[0].Usage = nil
 	d.updateDetails()
 	if p.graphs.Visible() {
@@ -48,7 +66,11 @@ func TestMetricsLayout(t *testing.T) {
 func TestWorkspaceFilter(t *testing.T) {
 	gui := test.NewApp()
 	defer gui.Quit()
-	d := dashboard{model: &viewmodel.Workspace{Selected: "api"}}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
+	d := dashboard{model: &viewmodel.Workspace{Selected: "api", View: app.Logs}}
 	w := test.NewWindow(d.detailContent())
 	defer w.Close()
 	d.model.Current.Owner = "preview"
@@ -58,6 +80,23 @@ func TestWorkspaceFilter(t *testing.T) {
 	if d.details.filter.Text != "checkout" {
 		t.Fatal("refresh lost the current filter")
 	}
+	d.model.View = app.Events
+	d.updateDetails()
+	if d.details.filter.Text != "" {
+		t.Fatal("events inherited the logs filter")
+	}
+	d.details.filter.SetText("scheduled")
+	d.model.View = app.Logs
+	d.updateDetails()
+	if d.details.filter.Text != "checkout" {
+		t.Fatal("log filter lost on return")
+	}
+	d.model.Selected = "web"
+	d.updateDetails()
+	if d.details.filter.Text != "" {
+		t.Fatal("filter leaked across services")
+	}
+	d.model.Selected = "api"
 	d.model.Current.Owner = "local"
 	d.updateDetails()
 	if d.details.filter.Text != "" {

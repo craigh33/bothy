@@ -15,7 +15,7 @@ codeSize: 13       # 12, 13, 14, 16, 18, 20, 24, 26 (px)
 language: system   # system, en-GB, de
 ```
 
-Omit any field to use its default. Reopen **Settings** after editing the file elsewhere. Bothy reports invalid files and conflicting edits without overwriting them.
+Omit any field to use its default. Saving from the app rewrites all six fields and removes YAML comments. Reopen **Settings** after editing the file elsewhere. Bothy reports invalid files and conflicting edits without overwriting them.
 
 ## Try it in isolation
 

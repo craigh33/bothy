@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -20,6 +21,9 @@ type Workspace struct {
 	Snapshot              app.Snapshot
 	Selection             *app.Selection
 	View                  app.View
+	Page                  Page
+	HideMetrics           bool
+	Opened                uint64
 	Selected              string
 	Busy, Notice, Problem string
 	History               map[string][]status.Usage
@@ -66,7 +70,7 @@ func (m *Workspace) Open(w workspace.Workspace) {
 	if m.home != "" && w.Home != m.home {
 		m.cancelRead()
 		m.Busy = ""
-		m.Problem = "This workspace belongs to another Bothy home."
+		m.Problem = i18n.T("This workspace belongs to another Bothy home.")
 		m.changed()
 		return
 	}
@@ -129,13 +133,14 @@ func (m *Workspace) read(w workspace.Workspace, replace bool) {
 		// Inspect otherwise falls back to the first live row when a service is disabled.
 		view = app.Overview
 	}
+	request := app.Inspection{Selected: selected, View: view, WithUsage: replace || m.ChartsVisible()}
 	loadSelection := replace || m.Selection == nil || !m.Selection.Changed()
 	go func() {
 		defer cancel()
 		current, err := app.Open(w)
 		s := app.Snapshot{Err: err}
 		if err == nil {
-			s = app.Inspect(ctx, current, selected, view)
+			s = request.Read(ctx, current)
 		}
 		var selection *app.Selection
 		if loadSelection && !s.Updated.IsZero() && s.SelectionErr == nil {
@@ -159,6 +164,8 @@ func (m *Workspace) receive(w workspace.Workspace, s app.Snapshot, selection *ap
 	}
 	if replace && !s.Updated.IsZero() {
 		m.Selection, m.saved, m.Selected, m.View = nil, nil, "", app.Overview
+		m.Page = WorkspacePage
+		m.Opened++
 		clear(m.History)
 		m.ReloadPending, m.afterSave, m.awaiting = false, false, nil
 	}
@@ -207,7 +214,7 @@ func (m *Workspace) updateMessage(s app.Snapshot) {
 	if err := errors.Join(s.Err, s.SelectionErr, s.DetailErr); err != nil {
 		m.readProblem = err.Error()
 		if m.afterSave {
-			m.readProblem = "Saved · Refresh failed. " + m.readProblem
+			m.readProblem = i18n.T("Saved · Refresh failed. %s", m.readProblem)
 		}
 	} else {
 		m.afterSave = false
@@ -217,9 +224,9 @@ func (m *Workspace) updateMessage(s app.Snapshot) {
 			m.readProblem = m.Problem
 		}
 		if m.readProblem == "" {
-			m.readProblem = "Check workspace warnings."
+			m.readProblem = i18n.T("Check workspace warnings.")
 		}
-		m.readProblem = "Launch failed. " + m.readProblem
+		m.readProblem = i18n.T("Launch failed. %s", m.readProblem)
 	}
 	m.Problem = m.readProblem
 }
@@ -232,12 +239,12 @@ func (m *Workspace) Transition(action string, reviewed workspace.Workspace) {
 	w := m.Current
 	if m.home == "" || reviewed.Home != m.home || w.File != reviewed.File || w.Namespace != reviewed.Namespace ||
 		!reflect.DeepEqual(w.State, reviewed.State) {
-		m.Problem = "The workspace changed. Review the action again."
+		m.Problem = i18n.T("The workspace changed. Review the action again.")
 		m.changed()
 		return
 	}
 	if w.File == "" || !w.State.Allows(action) {
-		m.Problem = "This action is unavailable for the current workspace."
+		m.Problem = i18n.T("This action is unavailable for the current workspace.")
 		m.changed()
 		return
 	}

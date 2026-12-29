@@ -179,3 +179,47 @@ func TestWatchedReload(t *testing.T) {
 		t.Fatal("watched launch still pending after successful observation")
 	}
 }
+
+func TestStageDefaults(t *testing.T) {
+	m, w, q := testModel(t)
+	if err := os.WriteFile(
+		w.File,
+		[]byte("name: shop\nprojects: {api: {image: nginx}, web: {image: nginx, deploy: false}}\n"),
+		0600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SetServices([]string{"web"}, "enable"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SetServices([]string{"api"}, "disable"); err != nil {
+		t.Fatal(err)
+	}
+	m.Open(w)
+	q.next(t)()
+	m.Navigate(LibraryPage)
+	if err := m.StageDefaults(w.Owner, "web,missing"); err == nil || m.Selection.Changed() {
+		t.Fatal("partial reset")
+	}
+	if err := m.StageDefaults(w.Owner, "web"); err != nil {
+		t.Fatal(err)
+	}
+	if m.Page != WorkspacePage || m.Selection.HasEnabled() {
+		t.Fatal("did not stage last service")
+	}
+	m.Save()
+	if m.Problem == "" || m.Busy != "" || !m.Selection.Changed() {
+		t.Fatal("saved no enabled services")
+	}
+	m.Discard()
+	q.next(t)()
+	if err := m.StageDefaults(w.Owner, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Selection.HasEnabled() || !m.Selection.Changed() {
+		t.Fatal("did not stage defaults")
+	}
+	if got, err := w.ServiceOverrides(); err != nil || !maps.Equal(got, map[string]bool{"api": false, "web": true}) {
+		t.Fatal(got, err)
+	}
+}

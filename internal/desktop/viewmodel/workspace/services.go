@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
@@ -68,9 +69,47 @@ func (m *Workspace) edit(index int, reset bool) {
 	m.changed()
 }
 
+// StageDefaults routes the command palette through the same draft as row edits.
+func (m *Workspace) StageDefaults(owner, projects string) error {
+	if m.closed.Load() || m.Current.Owner != owner || m.Busy != "" || m.Selection == nil || m.Selection.Changed() {
+		return errors.New(i18n.T("The workspace changed. Review the action again."))
+	}
+	next := *m.Selection
+	next.Rows = slices.Clone(next.Rows)
+	requested := map[string]bool{}
+	if projects != "" {
+		for name := range strings.SplitSeq(projects, ",") {
+			requested[strings.TrimSpace(name)] = true
+		}
+	}
+	for i, row := range next.Rows {
+		if projects != "" && !requested[row.Name] {
+			continue
+		}
+		delete(requested, row.Name)
+		if row.Override != "default" {
+			if err := next.Reset(i); err != nil {
+				return err
+			}
+		}
+	}
+	if len(requested) != 0 {
+		return errors.New(i18n.T("Unknown project."))
+	}
+	m.Notice, m.Problem = "", ""
+	if next.Changed() {
+		m.saved, m.Selection = m.Selection, &next
+	} else {
+		m.Notice = "Already using defaults."
+	}
+	m.Page = WorkspacePage
+	m.changed()
+	return nil
+}
+
 // Save applies all staged changes atomically, preserving them on conflict.
 func (m *Workspace) Save() {
-	if m.closed.Load() || m.Busy != "" || m.Selection == nil || !m.Selection.Changed() {
+	if m.closed.Load() || m.Page == LibraryPage || m.Busy != "" || m.Selection == nil || !m.Selection.Changed() {
 		return
 	}
 	if !m.Selection.HasEnabled() {

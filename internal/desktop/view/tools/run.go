@@ -26,8 +26,15 @@ func (p *Panel) prepare(w workspace.Workspace, t app.Tool, values map[string]str
 	if err == nil && t.ID == app.Init {
 		preview, err = viewmodel.ProjectPreview(plan)
 	}
+	if err == nil && t.ID == "reset" {
+		err = p.Model.StageDefaults(w.Owner, plan.Value("services"))
+		if err == nil {
+			form.Hide()
+			return
+		}
+	}
 	if err != nil {
-		message := i18n.T(err.Error())
+		message := err.Error()
 		for _, field := range t.Fields {
 			if field.Required && strings.TrimSpace(values[field.Key]) == "" {
 				message = i18n.T("%s is required", i18n.T(field.Label))

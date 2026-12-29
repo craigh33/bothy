@@ -397,5 +397,21 @@
   "%s · Default": "%s · Standard",
   "%s Off → On": "%s Aus → Ein",
   "%s On → Off": "%s Ein → Aus",
-  "chart": "Helm-Chart"
+  "chart": "Helm-Chart",
+  "%d sample": "%d Messwert",
+  "%d samples": "%d Messwerte",
+  "Choose an existing directory.": "Wählen Sie ein vorhandenes Verzeichnis.",
+  "Clear recent": "Verlauf löschen",
+  "Inspect service": "Dienst anzeigen",
+  "Last known · %s": "Zuletzt bekannt · %s",
+  "Metrics unavailable": "Messwerte nicht verfügbar",
+  "No matching workspaces": "Keine passenden Arbeitsbereiche",
+  "Peak %.1f %s": "Spitze %.1f %s",
+  "Port must be between 1 and 65535.": "Der Port muss zwischen 1 und 65535 liegen.",
+  "Project file": "Projektdatei",
+  "Services (%d)": "Dienste (%d)",
+  "Updated %s": "Aktualisiert %s",
+  "Workspace metrics": "Messwerte des Arbeitsbereichs",
+  "Unknown project.": "Unbekanntes Projekt.",
+  "Already using defaults.": "Standardwerte sind bereits aktiv."
 }
