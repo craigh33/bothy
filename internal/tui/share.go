@@ -18,7 +18,7 @@ func (d *dashboardSession) addShareTool(catalog []app.Tool) []app.Tool {
 		return catalog
 	}
 	cfg, err := config.Read(d.w.File, false)
-	if err != nil {
+	if err != nil || len(cfg.Projects) == 0 {
 		return catalog
 	}
 	names := slices.Sorted(maps.Keys(cfg.Projects))

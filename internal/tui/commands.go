@@ -113,7 +113,7 @@ func (d *dashboardSession) finishTool(r toolResult) {
 		p.result = strings.Split(r.result.Output, "\n")
 	}
 	if r.err != nil {
-		p.failed = true
+		p.resultErr = r.err
 		p.result = append(p.result, r.err.Error())
 	}
 }

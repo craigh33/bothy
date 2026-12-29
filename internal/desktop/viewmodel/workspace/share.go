@@ -81,7 +81,9 @@ func (m *Workspace) ConfirmShare(ctx context.Context, r ShareReview, confirmed b
 			m.Busy = ""
 			switch {
 			case errors.Is(err, app.ErrSharePending):
-				m.Notice = i18n.T("Preview pending. Review the same attempt again.")
+				m.Notice = i18n.T("Preview pending. Review and confirm the same attempt again to activate it.")
+			case errors.Is(err, app.ErrShareUnknown):
+				m.Notice = i18n.T("Publication status unknown. Check with the platform before retrying.")
 			case err != nil:
 				m.Problem = i18n.T("Preview unavailable or permission denied.")
 			default:

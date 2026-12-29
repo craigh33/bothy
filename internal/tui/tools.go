@@ -13,20 +13,21 @@ import (
 )
 
 type toolsPanel struct {
-	intent                   *app.ShareIntent
-	preview                  *previewReview
-	workspace                workspace.Workspace
-	target, query            string
-	catalog, items           []app.Tool
-	index                    int
-	form                     *app.Tool
-	values                   map[string]string
-	field                    int
-	problem                  string
-	confirm, running, failed bool
-	plan                     app.Plan
-	result                   []string
-	scroll, page             int
+	intent           *app.ShareIntent
+	preview          *previewReview
+	workspace        workspace.Workspace
+	target, query    string
+	catalog, items   []app.Tool
+	index            int
+	form             *app.Tool
+	values           map[string]string
+	field            int
+	problem          string
+	confirm, running bool
+	resultErr        error
+	plan             app.Plan
+	result           []string
+	scroll, page     int
 }
 
 func (d *dashboardSession) openTools() {
@@ -77,7 +78,7 @@ func (d *dashboardSession) handleTools(ctx context.Context, e *tcell.EventKey) e
 		if e.Key() == tcell.KeyEscape {
 			p.form = nil
 			p.result = nil
-			p.failed = false
+			p.resultErr = nil
 			p.scroll = 0
 		}
 		p.scrollPage(e)

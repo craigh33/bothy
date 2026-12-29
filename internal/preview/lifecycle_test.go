@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/craigh33/bothy/internal/preview"
+	"github.com/craigh33/bothy/internal/store"
 	mocks "github.com/craigh33/bothy/tests/mocks/preview"
 )
 
@@ -56,6 +58,30 @@ func TestPublishReplacement(t *testing.T) {
 	}
 	if got, err := f.service.Authorize(t.Context(), host); err != nil || got != newRun {
 		t.Fatalf("lost replacement: %+v, %v", got, err)
+	}
+}
+
+func TestPublishLockDeadline(t *testing.T) {
+	f := setup(t)
+	lock, err := store.Lock(filepath.Join(f.service.Directory, "pr-42-shop.lock"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.service.Publish(ctx)
+		done <- err
+	}()
+	select {
+	case err = <-done:
+		if !errors.Is(err, context.DeadlineExceeded) || len(f.routes.PutCalls()) != 0 {
+			t.Fatalf("publish behind a locked route returned %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("publish ignored the deadline waiting for the writer")
 	}
 }
 

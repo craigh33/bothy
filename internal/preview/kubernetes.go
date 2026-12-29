@@ -69,7 +69,7 @@ func (k Kubernetes) request(ctx context.Context, method, namespace, name string,
 	}
 	resp, err := k.Transport.RoundTrip(req)
 	if err != nil {
-		return nil, ErrDenied
+		return nil, errors.Join(ErrDenied, ctx.Err())
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound && method == http.MethodGet {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -64,7 +65,7 @@ func TestSharePreview(t *testing.T) {
 	enabled = false
 	key(tcell.KeyRune, 'y')
 	d.finishTool(<-d.toolDone)
-	if !p.failed || published != 0 {
+	if p.resultErr == nil || published != 0 {
 		t.Fatal("revoked offer accepted")
 	}
 	enabled = true
@@ -74,7 +75,14 @@ func TestSharePreview(t *testing.T) {
 	d.finishTool(<-d.toolDone)
 	key(tcell.KeyRune, 'y')
 	d.finishTool(<-d.toolDone)
-	if published != 1 || p.failed || !slices.Contains(p.result, "Published "+offer.URL) {
+	if published != 1 || p.resultErr != nil || !slices.Contains(p.result, "Published "+offer.URL) {
 		t.Fatal(p)
+	}
+	if err := os.WriteFile(d.w.File, []byte("skaffold: {catalog: {file: skaffold.yaml}}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.openTools()
+	if slices.ContainsFunc(d.tools.items, func(tool app.Tool) bool { return tool.ID == shareTool }) {
+		t.Fatal("sharing offered for a standalone Skaffold configuration")
 	}
 }

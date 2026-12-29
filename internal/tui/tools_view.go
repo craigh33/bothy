@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -37,7 +38,12 @@ func (d *frame) drawTools() {
 		}
 	case p.result != nil:
 		badge, style = "Success", d.good
-		if p.failed {
+		switch {
+		case errors.Is(p.resultErr, app.ErrSharePending):
+			badge, style = "Pending", d.warn
+		case errors.Is(p.resultErr, app.ErrShareUnknown):
+			badge, style = "Unknown", d.warn
+		case p.resultErr != nil:
 			badge, style = "Failed", d.warn
 		}
 	case p.confirm:

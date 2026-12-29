@@ -22,6 +22,7 @@ func TestSend(t *testing.T) {
 		{"same", "publish", func(*Offer) {}, nil},
 		{"revoked", "denied", func(*Offer) {}, ErrDenied},
 		{"pending", "pending", func(*Offer) {}, ErrPending},
+		{"unknown", "unknown", func(*Offer) {}, ErrUnknown},
 		{"changed", "publish", func(o *Offer) { o.ID = "124" }, ErrDenied},
 		{"expiry", "publish", func(o *Offer) { o.ExpiresAt = time.Now().Add(-time.Minute).Format(time.RFC3339) }, ErrDenied},
 		{"url", "publish", func(o *Offer) { o.URL = "http://localhost" }, ErrDenied},
@@ -43,6 +44,24 @@ func TestSend(t *testing.T) {
 				t.Fatalf("got %+v %v", got, err)
 			}
 		})
+	}
+}
+
+func TestSendLostReply(t *testing.T) {
+	for _, tc := range []struct {
+		req  Request
+		want error
+	}{
+		{Request{Action: "review"}, ErrDenied},
+		{Request{Action: "publish", Reviewed: &Offer{}}, ErrUnknown},
+	} {
+		conn := struct {
+			io.Reader
+			io.Writer
+		}{bytes.NewReader(nil), io.Discard}
+		if got, err := tc.req.send(conn); !errors.Is(err, tc.want) || got != (Offer{}) {
+			t.Fatalf("%s lost reply returned %+v, %v", tc.req.Action, got, err)
+		}
 	}
 }
 

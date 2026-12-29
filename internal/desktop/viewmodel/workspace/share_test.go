@@ -69,4 +69,20 @@ func TestReviewShare(t *testing.T) {
 	if published != 1 || address != offer.URL {
 		t.Fatal(address)
 	}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{{app.ErrSharePending, "confirm"}, {app.ErrShareUnknown, "unknown"}} {
+		address = ""
+		m.broker.Publish = func(context.Context, string, string, previewbroker.Offer) (previewbroker.Offer, error) {
+			return previewbroker.Offer{}, tc.err
+		}
+		m.ReviewShare(t.Context(), display)
+		q.next(t)()
+		m.ConfirmShare(t.Context(), review, true, show)
+		q.next(t)()
+		if address != "" || m.Problem != "" || !strings.Contains(m.Notice, tc.want) {
+			t.Fatal(address, m.Problem, m.Notice)
+		}
+	}
 }

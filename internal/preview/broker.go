@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"path/filepath"
 	"time"
 
@@ -20,9 +21,17 @@ type Broker struct {
 	Select func(ctx context.Context, file, project string) (*Service, string, error)
 }
 
-// Serve handles one request on a platform-authenticated connection with a deadline.
-// The platform owns the listener, verifies the peer and closes the connection.
+// Serve handles one request on a platform-authenticated connection. Supply any
+// tighter deadline in ctx. The platform verifies the peer and closes the connection.
 func (b Broker) Serve(ctx context.Context, conn io.ReadWriter) error {
+	ctx, cancel := context.WithTimeout(ctx, previewbroker.WorkTimeout)
+	defer cancel()
+	if socket, ok := conn.(net.Conn); ok {
+		deadline, _ := ctx.Deadline()
+		if err := socket.SetDeadline(deadline); err != nil {
+			return err
+		}
+	}
 	var req previewbroker.Request
 	dec := json.NewDecoder(io.LimitReader(conn, previewbroker.MaxMessage))
 	dec.DisallowUnknownFields()
@@ -33,6 +42,8 @@ func (b Broker) Serve(ctx context.Context, conn io.ReadWriter) error {
 	switch {
 	case errors.Is(err, ErrPending):
 		result = previewbroker.Response{Outcome: "pending"}
+	case req.Action == "publish" && (errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil):
+		result = previewbroker.Response{Outcome: "unknown"}
 	case err != nil:
 		result = previewbroker.Response{Outcome: "denied"}
 	}

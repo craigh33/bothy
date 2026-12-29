@@ -102,6 +102,7 @@ func TestShareDenied(t *testing.T) {
 		{"replacement", nil, ErrShareDenied},
 		{"revoked", previewbroker.ErrDenied, ErrShareDenied},
 		{"pending", previewbroker.ErrPending, ErrSharePending},
+		{"unknown", previewbroker.ErrUnknown, ErrShareUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			broker := PreviewBroker{

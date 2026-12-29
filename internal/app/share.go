@@ -13,6 +13,7 @@ import (
 var (
 	ErrShareDenied    = previewbroker.ErrDenied
 	ErrSharePending   = previewbroker.ErrPending
+	ErrShareUnknown   = previewbroker.ErrUnknown
 	ErrShareCancelled = errors.New("preview sharing cancelled")
 )
 
@@ -120,6 +121,9 @@ func (r *ShareIntent) Confirm(ctx context.Context, confirmed bool) (string, erro
 	published, err := r.broker.Publish(ctx, r.file, r.project, r.offer)
 	if errors.Is(err, previewbroker.ErrPending) {
 		return "", ErrSharePending
+	}
+	if errors.Is(err, previewbroker.ErrUnknown) {
+		return "", ErrShareUnknown
 	}
 	if err != nil || published != r.offer {
 		return "", ErrShareDenied

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
+	"time"
 
 	"github.com/craigh33/bothy/internal/store"
 )
@@ -66,8 +68,18 @@ func (s *Service) save(rec record) error {
 
 // lock serialises platform writers across processes. The authorisation path
 // reads atomic snapshots so it never waits behind a blocked Kubernetes write.
-func (s *Service) lock(name string) (*os.File, record, error) {
-	lock, err := store.Lock(filepath.Join(s.Directory, name+".lock"), false)
+func (s *Service) lock(ctx context.Context, name string) (*os.File, record, error) {
+	const retry = 25 * time.Millisecond
+	path := filepath.Join(s.Directory, name+".lock")
+	lock, err := store.Lock(path, true)
+	for errors.Is(err, syscall.EWOULDBLOCK) {
+		select {
+		case <-ctx.Done():
+			return nil, record{}, ctx.Err()
+		case <-time.After(retry):
+			lock, err = store.Lock(path, true)
+		}
+	}
 	if err != nil {
 		return nil, record{}, err
 	}

@@ -19,7 +19,7 @@ func (s *Service) Publish(ctx context.Context) (string, error) {
 }
 
 func (s *Service) publish(ctx context.Context, run Run) (string, error) {
-	lock, current, err := s.lock(run.name())
+	lock, current, err := s.lock(ctx, run.name())
 	if err != nil {
 		return "", err
 	}
@@ -98,7 +98,7 @@ func (s *Service) Cancel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	lock, current, err := s.lock(run.name())
+	lock, current, err := s.lock(ctx, run.name())
 	if err != nil {
 		return err
 	}
@@ -136,7 +136,7 @@ func (s *Service) Reconcile(ctx context.Context) error {
 }
 
 func (s *Service) reconcile(ctx context.Context, name string) error {
-	lock, current, err := s.lock(name)
+	lock, current, err := s.lock(ctx, name)
 	if err != nil {
 		return err
 	}

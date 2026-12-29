@@ -105,7 +105,12 @@ To publish, request a fresh review in one client and verify every field.
 | TUI | Press `:`, choose **Share preview**, select the project and press Enter. | Press `y` to publish or Esc to cancel. |
 | Desktop | Select the project, then **Actions → Share preview**. | Choose **Publish** or **Cancel**. |
 
-The platform checks the same attempt again when you confirm. A changed or expired proposal needs a fresh review. A pending route still needs readiness checks. Review the same attempt again to check its status. The platform enforces expiry independently of this client.
+The platform checks the attempt again when you confirm. It enforces expiry even after you close Bothy.
+
+- **Published** gives you the active URL.
+- **Pending** means the gateway is still preparing the route. Wait a moment, then choose **Share** again. Review and confirm the same attempt to activate it. JSON review alone cannot activate a route.
+- **Unknown** means the reply was lost or timed out. The route may be live. Check with your platform team before retrying.
+- **Denied** includes a changed or expired proposal. Request a fresh review before continuing.
 
 ## Start and check
 

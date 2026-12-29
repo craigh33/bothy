@@ -22,8 +22,9 @@
 For opt-in sharing, the platform installs a broker on the developer's machine. Bothy never installs a daemon or asks for administrator rights. Without this integration, keep using an [existing team link](projects.md).
 
 - Provide a Unix socket at `/var/run/bothy/preview.sock` in a root-owned directory without group or world write permission. Restrict socket access to intended users. Authenticate the local peer and enforce the team's existing sign-in policy on each request.
-- Pass the authenticated context and a connection with a deadline to `preview.Broker.Serve`. Its `Select` callback must map the peer, registered checkout and selected managed service to an authorised CI attempt. Treat the file path and service name as lookup keys only. Reject unregistered or linked services, expired sessions, revoked membership and missing publish permission. Supply the inherited audience from policy.
-- A review returns the exact URL, target, owner, revision, audience and deadline. Publication checks the reviewed attempt again. The comparison ID grants no access. A pending route requires another review of the same job. Keep cancellation and expiry on the platform, independent of the desktop session.
+- Pass the authenticated context and socket connection to `preview.Broker.Serve`. Its `Select` callback must map the peer, registered checkout and selected managed service to an authorised CI attempt. Treat the file path and service name as lookup keys only. Reject unregistered or linked services, expired sessions, revoked membership and missing publish permission. Supply the inherited audience from policy.
+- A review returns the exact URL, target, owner, revision, audience and deadline. Publication checks the reviewed attempt again. The comparison ID grants no access. For a pending route, repeat **Share** and confirm the same attempt once the gateway is ready. Review alone leaves the route pending.
+- Honour the request context in platform callbacks. The broker allows 20 seconds for a request, including lock waits. Pass a shorter deadline in the context if needed. The client allows 25 seconds including connection time. A lost publish reply leaves the outcome unknown. Verify the attempt and route before retrying. Keep cancellation and expiry independent of the desktop session.
 
 ## Exercise the contract
 
@@ -32,6 +33,7 @@ From the repository root, run the isolated fixtures. They use simulated CI, poli
 ```sh
 make generate-mocks
 go test -race ./internal/preview...
+go test -race -tags integration ./tests/integration -run '^TestPreviewBroker$'
 ```
 
 The tests cover handover, cancellation, revocation, lost write responses and expiry after runner exit. Validate authentication, TLS, admission restrictions and cleanup on an isolated platform before enabling sharing.

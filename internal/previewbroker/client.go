@@ -18,11 +18,15 @@ import (
 const (
 	socket     = "/var/run/bothy/preview.sock"
 	MaxMessage = 16 << 10
+	// WorkTimeout leaves room for three Gateway API calls and policy checks.
+	WorkTimeout   = 20 * time.Second
+	responseGrace = 5 * time.Second
 )
 
 var (
 	ErrDenied  = errors.New("preview unavailable or permission denied")
-	ErrPending = errors.New("route pending, review the same attempt again to check its status")
+	ErrPending = errors.New("preview pending, review and confirm the same attempt again to activate it")
+	ErrUnknown = errors.New("publication status unknown, check with the platform before retrying")
 	address    = regexp.MustCompile(`^https://[a-z0-9][-.a-z0-9]{0,251}[a-z0-9]$`)
 	display    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 /._:@+-]{0,199}$`)
 )
@@ -100,7 +104,7 @@ func exchange(ctx context.Context, r Request) (Offer, error) {
 	if err != nil {
 		return Offer{}, ErrDenied
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, WorkTimeout+responseGrace)
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	if err != nil {
@@ -114,8 +118,15 @@ func exchange(ctx context.Context, r Request) (Offer, error) {
 
 func (r Request) send(conn io.ReadWriter) (Offer, error) {
 	var result Response
-	if json.NewEncoder(conn).Encode(r) != nil ||
-		json.NewDecoder(io.LimitReader(conn, MaxMessage)).Decode(&result) != nil {
+	if json.NewEncoder(conn).Encode(r) != nil {
+		return Offer{}, ErrDenied
+	}
+	err := json.NewDecoder(io.LimitReader(conn, MaxMessage)).Decode(&result)
+	// A lost reply after submission cannot tell us whether the route is live.
+	if r.Reviewed != nil && (err != nil || result.Outcome == "unknown") {
+		return Offer{}, ErrUnknown
+	}
+	if err != nil {
 		return Offer{}, ErrDenied
 	}
 	if result.Outcome == "pending" && r.Reviewed != nil {

@@ -32,7 +32,7 @@ type previewReport struct {
 func (cmd *invocation) preview(project string, out io.Writer) error {
 	if cmd.sharePreview {
 		broker := app.PlatformPreviews()
-		if !cmd.asJSON && broker.Enabled() &&
+		if !cmd.asJSON &&
 			(!term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd()))) {
 			return errors.New("sharing requires an interactive terminal, use --share --json for review only")
 		}

@@ -27,6 +27,11 @@ func TestBrokerServe(t *testing.T) {
 		{"absent", func(_ *fixture, r *previewbroker.Request) { r.Reviewed = nil }, "denied"},
 		{"checkout", func(_ *fixture, r *previewbroker.Request) { r.File = "/other/bothy.yaml" }, "denied"},
 		{"unprotected", func(f *fixture, _ *previewbroker.Request) { f.proof.IndependentExpiry = false }, "denied"},
+		{"timeout", func(f *fixture, _ *previewbroker.Request) {
+			f.routes.PutFunc = func(context.Context, preview.Route, preview.Version) error {
+				return context.DeadlineExceeded
+			}
+		}, "unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setup(t)
@@ -45,8 +50,8 @@ func TestBrokerServe(t *testing.T) {
 			if result.Outcome != tc.want || f.live.Ready != (tc.want == "publish") {
 				t.Fatalf("unexpected publish %+v", result)
 			}
-			if tc.want == "denied" && result.Offer != (previewbroker.Offer{}) {
-				t.Fatal("denial leaked a review")
+			if tc.want != "publish" && result.Offer != (previewbroker.Offer{}) {
+				t.Fatal("unsuccessful response leaked a review")
 			}
 		})
 	}
