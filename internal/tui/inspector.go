@@ -86,19 +86,21 @@ func overviewLines(state workspace.State, owner string, row status.Service) []st
 	if next := state.Sources[row.Name]; next != "" {
 		lines = append(lines, "Next launch: "+next)
 	}
-	for _, key := range slices.Sorted(maps.Keys(state.Ports)) {
-		if !strings.HasPrefix(key, row.Name+":") {
-			continue
-		}
-		b := state.Ports[key]
-		address := fmt.Sprintf("127.0.0.1:%d", b.Local)
-		if key == fmt.Sprintf("%s:%d", row.Name, state.HTTP[row.Name]) {
-			address = "http://" + address
-		}
-		lines = append(lines, key+"  →  "+address)
+	if row.Context != "" {
+		lines = append(lines, row.Context+"  ·  "+row.Namespace)
+	}
+	for _, key := range slices.Sorted(maps.Keys(row.Endpoints)) {
+		lines = append(lines, key+"  →  "+row.Endpoints[key])
+	}
+	if row.ProxyHost != "" {
+		lines = append(lines, "Proxy host  "+row.ProxyHost)
 	}
 	if row.Status == "PortOffline" {
-		lines = append(lines, "Repair with bothy ports --repair -w "+owner)
+		if state.Phase == watchingPhase {
+			lines = append(lines, "Waiting for dev to reconnect.")
+		} else {
+			lines = append(lines, "Repair with bothy ports --repair -w "+owner)
+		}
 	}
 	if row.Status != readyStatus && row.Status != "PortOffline" {
 		lines = append(lines, "Press e for scheduling and startup events, v for previous logs.")

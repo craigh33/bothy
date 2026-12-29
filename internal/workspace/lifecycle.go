@@ -13,6 +13,7 @@ import (
 
 // Transition identifies the workspace and launch the user confirmed.
 type Transition struct {
+	ReviewID  string         `json:"reviewID,omitempty"`
 	File      string         `json:"file"`
 	Namespace string         `json:"namespace"`
 	State     State          `json:"state"`
@@ -114,6 +115,9 @@ func (w *Workspace) openTransition(change Transition) error {
 		return err
 	}
 	state := w.State
+	if change.ReviewID != "" && change.ReviewID != w.ReviewID() {
+		return errors.New("configuration or service selection changed, review the action again")
+	}
 	if !state.sameLaunch(change.State) || state.Phase != change.State.Phase ||
 		change.Launch == nil && !state.Allows(change.Action) {
 		return errors.New("workspace changed, reopen workspace actions")
@@ -125,17 +129,18 @@ func (w *Workspace) openTransition(change Transition) error {
 		}
 		target = change.Launch.Target
 	}
-	if change.Action != Stop {
-		file, err := filepath.EvalSymlinks(w.File)
-		if err != nil {
-			return err
-		}
-		if file != w.File {
-			return errors.New("workspace path changed, reopen the project")
-		}
-		if err := w.CheckCheckout(); err != nil {
-			return err
-		}
+	if change.Action == Stop {
+		return w.SelectRuntime(target)
+	}
+	file, err := filepath.EvalSymlinks(w.File)
+	if err != nil {
+		return err
+	}
+	if file != w.File {
+		return errors.New("workspace path changed, reopen the project")
+	}
+	if err := w.CheckCheckout(); err != nil {
+		return err
 	}
 	return w.SelectRuntime(target)
 }

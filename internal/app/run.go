@@ -87,8 +87,12 @@ func (p *Plan) recheck() error {
 		}
 	}
 	before, now := p.target.State, w.State
+	if p.tool.Confirm != "" && before.ReviewID != "" && before.ReviewID != now.ReviewID {
+		return errors.New("workspace changed, reopen the command palette")
+	}
 	if before.Namespace != now.Namespace || before.Runtime != now.Runtime || before.Cluster != now.Cluster ||
-		before.ClusterID != now.ClusterID || before.Kubeconfig != now.Kubeconfig || before.WatchID != now.WatchID {
+		before.ClusterID != now.ClusterID || before.Kubeconfig != now.Kubeconfig ||
+		before.WatchID != now.WatchID {
 		return errors.New("workspace changed, reopen the command palette")
 	}
 	return nil

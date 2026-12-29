@@ -303,3 +303,42 @@ func TestApplyStale(t *testing.T) {
 		t.Fatal(r.deleted)
 	}
 }
+
+func TestApplyReviewID(t *testing.T) {
+	for _, which := range []string{"override", "switch", "source"} {
+		t.Run(which, func(t *testing.T) {
+			w, r := lifecycleWorkspace(t)
+			change := Transition{
+				File:      w.File,
+				Namespace: w.Namespace,
+				State:     w.State,
+				Action:    Restart,
+				ReviewID:  w.ReviewID(),
+			}
+			if change.ReviewID == "" {
+				t.Fatal("missing review ID")
+			}
+			var saveErr error
+			switch which {
+			case "override":
+				saveErr = os.WriteFile(
+					filepath.Join(filepath.Dir(w.File), "bothy.local.yaml"),
+					[]byte("name: changed"),
+					0600,
+				)
+			case "switch":
+				saveErr = os.WriteFile(filepath.Join(w.DataDir, ServicesFile), []byte("web: false"), 0600)
+			case "source":
+				w.State.Sources = map[string]string{"web": "published"}
+				saveErr = store.Save(w.StatePath, w.State)
+			}
+			if saveErr != nil {
+				t.Fatal(saveErr)
+			}
+			err := w.Apply(t.Context(), change)
+			if err == nil || !strings.Contains(err.Error(), "review the action again") || len(r.deleted) > 0 {
+				t.Fatal(err, r.deleted)
+			}
+		})
+	}
+}

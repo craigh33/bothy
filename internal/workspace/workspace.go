@@ -29,7 +29,10 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
-	ApprovalID     string `json:"approvalID,omitempty"`
+	ApprovalID string `json:"approvalID,omitempty"`
+	// ReviewID is transient. A client captures it when displaying a confirmation.
+	ReviewID string `json:"-"`
+
 	CheckoutID     string `json:"checkoutID,omitempty"`
 	CleanupPending bool   `json:"cleanupPending,omitempty"`
 	Kubeconfig     string `json:"kubeconfig,omitempty"`

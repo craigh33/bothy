@@ -58,6 +58,7 @@ func Open(w workspace.Workspace) (workspace.Workspace, error) {
 	if _, err := w.Open(before.Environment, namespace, false); err != nil {
 		return w, err
 	}
+	w.State.ReviewID = w.ReviewID()
 	s := w.State
 	if s.Namespace == "" && before.Namespace == "" && s.Phase == "" {
 		w.State.Name = before.Name

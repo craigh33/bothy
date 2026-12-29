@@ -3,6 +3,8 @@ package workspace
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -26,6 +28,21 @@ type configWatch struct {
 	current       config.Config
 	next          *config.Config
 	stages        []string
+}
+
+// ReviewID binds a confirmation to the observed state, configuration and service switches.
+func (w *Workspace) ReviewID() string {
+	inputs := w.watchFiles(config.Options{})
+	state := w.State
+	if state.Namespace == "" {
+		state.Name = ""
+	}
+	sum := sha256.New()
+	sum.Write(inputs.seen[:])
+	if err := json.NewEncoder(sum).Encode(state); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(sum.Sum(nil))
 }
 
 func (w *Workspace) watchFiles(opt config.Options) *configWatch {

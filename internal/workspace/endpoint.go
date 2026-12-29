@@ -13,6 +13,14 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 )
 
+// ProxyHost gives each checkout a stable name independent of its current loopback port.
+func (s State) ProxyHost(service string) string {
+	if s.HTTP[service] == 0 || s.Name == "" || s.Namespace == "" {
+		return ""
+	}
+	return service + "." + s.Name + "." + strings.TrimPrefix(s.Namespace, "bothy-") + ".localhost"
+}
+
 // Reachable checks the saved listener without following redirects or consulting an HTTP proxy.
 func (w *Workspace) Reachable(ctx context.Context, key string) bool {
 	b := w.State.Ports[key]
