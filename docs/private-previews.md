@@ -1,6 +1,6 @@
 # Private previews for platform teams
 
-[The Go service](../internal/preview) is an internal integration point. A trusted platform must supply identity, policy and expiry enforcement. The CLI cannot create routes or grant access. Opening an existing team URL is independent of this service.
+[The Go service](../internal/preview) is an internal integration point. A trusted platform must supply identity, policy and expiry enforcement. Bothy can request a route from a trusted broker. Only the platform can publish it. Opening an existing team URL is independent of this service.
 
 ## Required platform controls
 
@@ -17,13 +17,21 @@
 5. For every proxy request call `Service.Authorize` with the canonical host. Implement `Platform.Membership` using the visitor's verified identity and live project membership. Forward only to the returned target with its pinned identities. Deny on error. Never cache a grant.
 6. Call `Service.Cancel` for a stopped job. Schedule `Service.Reconcile` on the platform independently of the runner and retry failed cleanups. Admission stops at the deadline even if the route still exists.
 
+## Connect local clients
+
+For opt-in sharing, the platform installs a broker on the developer's machine. Bothy never installs a daemon or asks for administrator rights. Without this integration, keep using an [existing team link](projects.md).
+
+- Provide a Unix socket at `/var/run/bothy/preview.sock` in a root-owned directory without group or world write permission. Restrict socket access to intended users. Authenticate the local peer and enforce the team's existing sign-in policy on each request.
+- Pass the authenticated context and a connection with a deadline to `preview.Broker.Serve`. Its `Select` callback must map the peer, registered checkout and selected managed service to an authorised CI attempt. Treat the file path and service name as lookup keys only. Reject unregistered or linked services, expired sessions, revoked membership and missing publish permission. Supply the inherited audience from policy.
+- A review returns the exact URL, target, owner, revision, audience and deadline. Publication checks the reviewed attempt again. The comparison ID grants no access. A pending route requires another review of the same job. Keep cancellation and expiry on the platform, independent of the desktop session.
+
 ## Exercise the contract
 
 From the repository root, run the isolated fixtures. They use simulated CI, policy and Gateway API responses. No cluster or credentials are required.
 
 ```sh
 make generate-mocks
-go test -race ./internal/preview
+go test -race ./internal/preview...
 ```
 
 The tests cover handover, cancellation, revocation, lost write responses and expiry after runner exit. Validate authentication, TLS, admission restrictions and cleanup on an isolated platform before enabling sharing.

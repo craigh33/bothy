@@ -15,6 +15,10 @@ func (s *Service) Publish(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return s.publish(ctx, run)
+}
+
+func (s *Service) publish(ctx context.Context, run Run) (string, error) {
 	lock, current, err := s.lock(run.name())
 	if err != nil {
 		return "", err
