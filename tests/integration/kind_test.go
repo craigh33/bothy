@@ -46,6 +46,7 @@ func TestKind(t *testing.T) {
 	t.Run("workspaces", k.workspaces)
 	t.Run("existing", k.existing)
 	t.Run("linked", k.linked)
+	t.Run("payments-endpoint", k.paymentsEndpoint)
 	t.Run("profiles", k.profiles)
 	t.Run("watch-config", k.watchConfig)
 	t.Run("dashboard-lifecycle", k.dashboardLifecycle)
