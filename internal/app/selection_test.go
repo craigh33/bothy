@@ -25,6 +25,26 @@ func serviceWorkspace(t *testing.T) workspace.Workspace {
 	return w
 }
 
+func TestSelectionWatching(t *testing.T) {
+	for _, tc := range []struct {
+		phase       string
+		watch, want bool
+	}{
+		{"starting", true, true},
+		{"starting", false, false},
+		{"watching", true, true},
+		{"watching", false, false},
+		{"watch ended", true, false},
+		{"failed", true, false},
+	} {
+		var s Selection
+		s.w.State.Phase, s.w.State.WatchConfig = tc.phase, tc.watch
+		if got := s.Watching(); got != tc.want {
+			t.Errorf("Watching() for %s, watchConfig=%t: got %t, want %t", tc.phase, tc.watch, got, tc.want)
+		}
+	}
+}
+
 func TestSelectionToggle(t *testing.T) {
 	w := serviceWorkspace(t)
 	if err := w.SetServices([]string{"api"}, "disable"); err != nil {
