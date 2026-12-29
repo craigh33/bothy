@@ -39,10 +39,12 @@ func (w *Workspace) Launch(action string, opt config.Options, watch bool) error 
 	opt.File, opt.Sources = w.File, w.State.Sources
 	ctx := context.Background()
 	var changes *configWatch
-	if watch {
+	if action == actionDev {
 		var stop context.CancelFunc
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
+	}
+	if watch {
 		changes = w.watchFiles(opt)
 	}
 	cfg, err := w.resolve(opt)
@@ -290,22 +292,7 @@ func (w *Workspace) deploy(ctx context.Context, action string, changes *configWa
 		return err
 	}
 	if action == actionDev {
-		w.State.Phase = phaseWatching
-		if err := store.Save(w.StatePath, w.State); err != nil {
-			return err
-		}
-		if changes != nil {
-			return changes.run(ctx, w)
-		}
-		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		err := w.Dev(ctx, w.notifyWatchReady)
-		if err != nil && (ctx.Err() == nil || !errors.Is(err, context.Canceled)) {
-			return err
-		}
-		w.State.Phase = phaseWatchEnded
-		w.State.Ports = nil
-		return store.Save(w.StatePath, w.State)
+		return w.runDev(ctx, changes)
 	}
 	if err := w.Skaffold("run"); err != nil {
 		return err

@@ -98,63 +98,85 @@ func (c *configWatch) prepare(w *Workspace) (err error) {
 	return nil
 }
 
-func (w *Workspace) notifyWatchReady() {
-	if ready := w.WatchReady; ready != nil {
-		w.WatchReady = nil
-		ready()
-	}
-}
-
-func (c *configWatch) run(ctx context.Context, w *Workspace) error {
+func (w *Workspace) runDev(ctx context.Context, changes *configWatch) error {
 	session, cancel := context.WithCancel(ctx)
 	defer cancel()
 	active := w.Stack
-	active.Plan.Stages = slices.DeleteFunc(
-		slices.Clone(w.Plan.Stages),
-		func(stage string) bool { return slices.Contains(c.stages, stage) },
-	)
-	ready := make(chan struct{})
+	started := make(chan struct{})
 	done := make(chan error, 1)
-	go func() { done <- active.Watch(session, ready) }()
+	if changes == nil {
+		go func() { done <- active.Dev(session, func() { close(started) }) }()
+	} else {
+		active.Plan.Stages = slices.DeleteFunc(
+			slices.Clone(w.Plan.Stages),
+			func(stage string) bool { return slices.Contains(changes.stages, stage) },
+		)
+		go func() { done <- active.Watch(session, started) }()
+	}
+	var err error
+	select {
+	case err = <-done:
+	case <-started:
+		w.State.Phase = phaseWatching
+		if err = store.Save(w.StatePath, w.State); err != nil {
+			cancel()
+			return errors.Join(err, <-done)
+		}
+		if ready := w.WatchReady; ready != nil {
+			w.WatchReady = nil
+			ready()
+		}
+		if changes != nil {
+			changes.stages = w.Plan.Stages
+			fmt.Fprintln(os.Stderr, "Watching configuration and workspace service switches.")
+		}
+		err = w.monitorDev(session, cancel, changes, done)
+	}
+	if err != nil && (session.Err() == nil || !errors.Is(err, context.Canceled)) {
+		return err
+	}
+	if changes == nil {
+		w.State.Phase = phaseWatchEnded
+		w.State.Ports = nil
+		return store.Save(w.StatePath, w.State)
+	}
+	if ctx.Err() == nil && changes.next != nil {
+		return nil
+	}
+	changes.next = nil
+	return w.endWatch()
+}
+
+func (w *Workspace) monitorDev(
+	session context.Context,
+	cancel context.CancelFunc,
+	changes *configWatch,
+	done <-chan error,
+) error {
+	if changes == nil {
+		return <-done
+	}
 	const interval = 350 * time.Millisecond
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
-	var samples <-chan time.Time
-	var err error
-watching:
 	for {
 		select {
-		case err = <-done:
-			break watching
-		case <-ready:
-			ready = nil
-			w.notifyWatchReady()
-			c.stages = w.Plan.Stages
-			samples = tick.C
-			fmt.Fprintln(os.Stderr, "Watching configuration and workspace service switches.")
-		case <-samples:
-			if session.Err() != nil || !c.changed() {
+		case err := <-done:
+			return err
+		case <-tick.C:
+			if session.Err() != nil || !changes.changed() {
 				continue
 			}
-			if err := c.prepare(w); err != nil {
+			if err := changes.prepare(w); err != nil {
 				fmt.Fprintln(os.Stderr, "Config reload skipped:", err)
 				continue
 			}
-			if c.next != nil {
+			if changes.next != nil {
 				fmt.Fprintln(os.Stderr, "Reloading workspace…")
 				cancel()
 			}
 		}
 	}
-
-	if err != nil && (session.Err() == nil || !errors.Is(err, context.Canceled)) {
-		return err
-	}
-	if ctx.Err() == nil && c.next != nil {
-		return nil
-	}
-	c.next = nil
-	return w.endWatch()
 }
 
 func (w *Workspace) endWatch() error {

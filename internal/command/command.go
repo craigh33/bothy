@@ -21,13 +21,24 @@ func Run(cmd *exec.Cmd) error {
 
 // Run streams a command’s output, respecting any writers set by the caller.
 func (e Executor) Run(cmd *exec.Cmd) error {
+	return e.RunStarted(cmd, nil)
+}
+
+// RunStarted signals a successful process start before waiting for its exit.
+func (e Executor) RunStarted(cmd *exec.Cmd, started func()) error {
 	if cmd.Stdout == nil {
 		cmd.Stdout = e.Stdout
 	}
 	if cmd.Stderr == nil {
 		cmd.Stderr = e.Stderr
 	}
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("%s: %w", cmd.Args[0], err)
+	}
+	if started != nil {
+		started()
+	}
+	if err := cmd.Wait(); err != nil {
 		return fmt.Errorf("%s: %w", cmd.Args[0], err)
 	}
 	return nil

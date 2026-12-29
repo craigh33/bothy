@@ -29,10 +29,15 @@ func (w *Workspace) forwardCommand(key string, b Binding) *exec.Cmd {
 
 // Owns verifies that a saved PID still runs the expected forward command.
 func (w *Workspace) Owns(key string, b Binding) bool {
+	return w.OwnsContext(context.Background(), key, b)
+}
+
+// OwnsContext bounds process verification by the caller's remaining time.
+func (w *Workspace) OwnsContext(ctx context.Context, key string, b Binding) bool {
 	if b.PID <= 0 {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	ps := exec.CommandContext(ctx, "ps", "-ww", "-p")
 	ps.Args = append(ps.Args, strconv.Itoa(b.PID), "-o", "command=")

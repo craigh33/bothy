@@ -157,8 +157,10 @@ func TestLaunchWatchReady(t *testing.T) {
 		w.WatchReady = func() { close(ready) }
 		w.Commands = &mocks.MockRunner{
 			OutputFunc: w.Commands.Output,
-			RunFunc: func(cmd *exec.Cmd) error {
+			RunFunc:    w.Commands.Run,
+			RunStartedFunc: func(cmd *exec.Cmd, started func()) error {
 				if cmd.Args[0] == "skaffold" && cmd.Args[1] == actionDev {
+					started()
 					select {
 					case <-ready:
 					case <-time.After(time.Second):
@@ -247,6 +249,13 @@ func (r *launchRunner) install(t *testing.T, w *Workspace) {
 			}
 			t.Fatalf("unexpected query %v", cmd.Args)
 			return "", nil
+		},
+		RunStartedFunc: func(cmd *exec.Cmd, started func()) error {
+			if cmd.Args[0] == r.failAt {
+				return r.failed
+			}
+			started()
+			return nil
 		},
 		RunFunc: func(cmd *exec.Cmd) error {
 			if slices.Contains(cmd.Args, "delete") {

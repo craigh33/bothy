@@ -40,6 +40,7 @@ type resource struct {
 	Kind     string `json:"kind"`
 	Metadata struct {
 		Name              string            `json:"name"`
+		Generation        int64             `json:"generation"`
 		UID               string            `json:"uid"`
 		Labels            map[string]string `json:"labels"`
 		DeletionTimestamp string            `json:"deletionTimestamp"`
@@ -53,6 +54,8 @@ type resource struct {
 	} `json:"spec"`
 	Status struct {
 		Phase                 string            `json:"phase"`
+		ObservedGeneration    int64             `json:"observedGeneration"`
+		UpdatedReplicas       int               `json:"updatedReplicas"`
 		ReadyReplicas         int               `json:"readyReplicas"`
 		ContainerStatuses     []containerStatus `json:"containerStatuses"`
 		InitContainerStatuses []containerStatus `json:"initContainerStatuses"`
@@ -122,10 +125,10 @@ func Services(ctx context.Context, w *workspace.Workspace) ([]Service, error) {
 	if err = json.Unmarshal(data, &result); err != nil {
 		return nil, err
 	}
-	return serviceStatus(w, result.Items), nil
+	return serviceStatus(ctx, w, result.Items), nil
 }
 
-func serviceStatus(w *workspace.Workspace, items []resource) []Service {
+func serviceStatus(ctx context.Context, w *workspace.Workspace, items []resource) []Service {
 	rows := []Service{}
 	for _, d := range items {
 		if d.Kind != "Deployment" || d.Metadata.Labels["bothy.dev/workspace"] != w.Owner {
@@ -137,7 +140,7 @@ func serviceStatus(w *workspace.Workspace, items []resource) []Service {
 				addPod(&row, instance)
 			}
 		}
-		addPorts(&row, w)
+		addPorts(ctx, &row, w)
 		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(a, b Service) int { return strings.Compare(a.Name, b.Name) })
@@ -168,6 +171,9 @@ func deploymentService(w *workspace.Workspace, d resource) Service {
 	switch {
 	case row.Desired == 0:
 		row.Status = "ScaledDown"
+	case d.Metadata.Generation > 0 && (d.Status.ObservedGeneration < d.Metadata.Generation ||
+		d.Status.UpdatedReplicas < row.Desired):
+		row.Status = "Updating"
 	case row.Ready >= row.Desired:
 		row.Status = "Ready"
 	}
@@ -212,12 +218,12 @@ func addPod(row *Service, instance resource) {
 	}
 }
 
-func addPorts(row *Service, w *workspace.Workspace) {
+func addPorts(ctx context.Context, row *Service, w *workspace.Workspace) {
 	for _, key := range slices.Sorted(maps.Keys(w.State.Ports)) {
 		if strings.HasPrefix(key, row.Name+":") {
 			b := w.State.Ports[key]
 			row.Ports = append(row.Ports, strconv.Itoa(b.Local))
-			if row.Status == "Ready" && w.State.Phase == running && !w.Owns(key, b) {
+			if row.Status == "Ready" && w.State.Phase == running && !w.OwnsContext(ctx, key, b) {
 				row.Status = "PortOffline"
 			}
 		}
