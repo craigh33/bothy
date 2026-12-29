@@ -51,6 +51,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 			actionStatus,
 			actionServices,
 			actionPlan,
+			actionTrust,
 		},
 		action,
 	) {
@@ -121,7 +122,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.image, "image", "", "published image")
 		cmd.flags.StringVar(&cmd.composeFile, "compose", "", "import a Compose file")
 		cmd.flags.IntVar(&cmd.port, "port", 0, "container TCP port")
-	case actionUp, actionDev, actionRender, actionDoctor, actionPlan:
+	case actionUp, actionDev, actionRender, actionDoctor, actionPlan, actionTrust:
 		cmd.launchFlags()
 	case actionDB:
 		cmd.flags.StringVar(&cmd.db.service, "service", postgresService, "postgres, postgis or mysql (connect only)")
@@ -172,6 +173,8 @@ func (cmd *invocation) launchFlags() {
 
 func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
+	case actionTrust:
+		return cmd.trustArgs(args)
 	case actionEnable, actionDisable, actionServices, actionUse:
 		return cmd.selectionArgs(action, args)
 	case actionLogs, actionShell, actionRestart:

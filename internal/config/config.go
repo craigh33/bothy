@@ -95,6 +95,7 @@ type Config struct {
 // Options selects projects, profiles and image sources for a command.
 type Options struct {
 	File, Profile       string
+	ReviewRoot          string // Restrict local inputs to an approved checkout when set.
 	Services            []string
 	Published, Checkout bool
 	Sources             map[string]string
@@ -261,12 +262,6 @@ func (c *Config) Resolve(o Options) error {
 	if err := c.validateSelection(o); err != nil {
 		return err
 	}
-	for _, secrets := range []map[string]string{c.Secrets, c.AWS.Secrets} {
-		for n, path := range secrets {
-			secrets[n] = ResolvePath(base, path)
-		}
-	}
-
 	addons := addonResolver{cfg: c, checkout: o.Checkout, services: Services(), connected: map[string]bool{}}
 	for _, n := range append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...) {
 		p, job := c.Jobs[n]
@@ -291,6 +286,9 @@ func (c *Config) Resolve(o Options) error {
 				return err
 			}
 		}
+	}
+	if err := c.resolveInputs(o.ReviewRoot, base); err != nil {
+		return err
 	}
 	return addons.resolve(base)
 }

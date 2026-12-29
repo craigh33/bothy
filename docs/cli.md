@@ -18,6 +18,22 @@ JSON schema version 1 reports `actions`, `permissions`, `unknowns`, `missingTool
 
 Both commands finish without running tools, fetching charts, creating state or contacting clusters. Offline inventory shows saved phases and config paths. Readiness stays unknown. Run `bothy doctor` when ready for connected checks.
 
+## Review a project for agent use
+
+```sh
+bothy trust status --runtime kind --json
+bothy trust grant --runtime kind
+bothy trust revoke
+```
+
+Review the project code and the proposed actions first. A developer grants approval by typing the displayed code in the controlling terminal. Use the same environment, runtime, cluster, profile and image flags as the intended launch. Only managed Kind and Apple Container targets are eligible.
+
+Approval covers this Git repository, config, revision, file contents and launch scope. A linked worktree can reuse it with its own namespace when those inputs match. Changes to code, ignored files, local overrides, switches or permissions may require another review. Run `trust status` to compare requests. Revocation covers every matching worktree.
+
+Review uses system Git and reads regular files across the checkout, including untracked and ignored files. Keep local build contexts, values and other directly referenced inputs inside the checkout. Symlinks are unsupported. Bothy stores approvals privately under the OS account’s `.bothy-approvals` directory, independently of `BOTHY_HOME`. Changing the state directory requires review.
+
+Ordinary CLI commands remain interactive workflows outside this approval mechanism. Builds, hooks and external tools can run arbitrary code. Restrict the agent’s shell and filesystem privileges separately.
+
 ## Start and check
 
 ```sh
