@@ -65,8 +65,8 @@ func (r Route) Manifest() map[string]any {
 
 // Version holds Kubernetes preconditions for a single write.
 type Version struct {
-	UID             string
-	ResourceVersion string
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
 }
 
 // Observation reports the actual binding and ownership in the platform namespace.

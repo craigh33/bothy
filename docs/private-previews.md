@@ -1,6 +1,6 @@
 # Private previews for platform teams
 
-[The Go service](../internal/preview) is an internal integration point. Bothy ships without a platform adapter. The CLI cannot create routes or grant access. Opening an existing team URL is independent of this service.
+[The Go service](../internal/preview) is an internal integration point. A trusted platform must supply identity, policy and expiry enforcement. The CLI cannot create routes or grant access. Opening an existing team URL is independent of this service.
 
 ## Required platform controls
 
@@ -12,7 +12,7 @@
 
 1. Implement `Platform.Resolve` using the authenticated job and trusted CI records. Bind the stable project ID and PR number to a monotonically increasing generation, revision, owner, runner claim, cluster, namespace UID, Service UID and port. Pin the existing project policy and an absolute deadline. A cancellation must resolve the original job.
 2. Implement `Platform.Verify` against live platform state. Confirm the latest attempt, matching deployment identities, protected listener, proxy UIDs, policy and independent deadline enforcement. Return an error for any unknown value. Never infer permissions from project files or Kubernetes labels.
-3. Implement `Routes` using [Gateway API v1 HTTPRoute](https://gateway-api.sigs.k8s.io/reference/api-types/httproute/). Compare the live route with `Route.Manifest()`, including the single proxy backend and exact listener. Reject extra filters, references or changes to ownership. Wait for [current status](https://gateway-api.sigs.k8s.io/docs/concepts/troubleshooting/) on the approved parent and controller. Use create-only writes for new routes and conditional updates and [deletes](https://kubernetes.io/docs/reference/kubernetes-api/definitions/delete-options-v1-meta/) with both UID and resource version.
+3. Configure `Kubernetes` with the HTTPS API server, expected Gateway controller name and the platform's authenticated transport. Limit its access to [HTTPRoutes](https://gateway-api.sigs.k8s.io/reference/api-types/httproute/) in the platform namespace. The adapter checks the route's single listener, hostname, proxy backend and current `Accepted` and `ResolvedRefs` conditions. Updates and [deletes](https://kubernetes.io/docs/reference/kubernetes-api/definitions/preconditions-v1-meta/) require the observed UID and resource version.
 4. Call `Service.Publish` from the trusted controller. Retry `ErrPending` with the same job. A replacement keeps the address, for example `https://pr-42-shop.preview.example`, and advances the route version. A lost create response needs a verified publish retry to pin the observed UID before automatic removal.
 5. For every proxy request call `Service.Authorize` with the canonical host. Implement `Platform.Membership` using the visitor's verified identity and live project membership. Forward only to the returned target with its pinned identities. Deny on error. Never cache a grant.
 6. Call `Service.Cancel` for a stopped job. Schedule `Service.Reconcile` on the platform independently of the runner and retry failed cleanups. Admission stops at the deadline even if the route still exists.
