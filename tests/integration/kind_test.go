@@ -54,6 +54,7 @@ func TestKind(t *testing.T) {
 	t.Run("welcome", k.welcome)
 	t.Run("artifacts", k.artifacts)
 	t.Run("shop", k.shop)
+	t.Run("team", k.team)
 	t.Run("helm", k.helm)
 	t.Run("postgis", k.postgis)
 	k.checkout(t)

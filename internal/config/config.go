@@ -90,6 +90,7 @@ type Addon struct {
 type Config struct {
 	Name        string
 	Projects    map[string]*Project
+	Skaffold    map[string]Skaffold
 	External    ExternalWorkloads
 	Profiles    map[string][]string
 	Jobs        map[string]*Project
@@ -227,7 +228,7 @@ func (c *Config) validateProjects(checkout bool) error {
 	if !Slug.MatchString(c.Name) {
 		return errors.New("name must be a lowercase DNS label of up to 40 characters")
 	}
-	if len(c.Projects) == 0 {
+	if len(c.Projects) == 0 && (checkout || len(c.Skaffold) == 0) {
 		return errors.New("add at least one service under projects")
 	}
 	if err := c.validateExternal(checkout); err != nil {
@@ -268,6 +269,9 @@ func ResolvePath(base, path string) string {
 
 // Resolve validates the configuration and applies source, path and service defaults in place.
 func (c *Config) Resolve(o Options) error {
+	if len(c.Projects) == 0 && len(c.Skaffold) > 0 {
+		return errors.New("use bothy skaffold plan NAME for a standalone Skaffold configuration")
+	}
 	base := filepath.Dir(o.File)
 	if o.Checkout {
 		base = "."

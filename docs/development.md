@@ -35,6 +35,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Workspace identity and port forwards | [workspace](../internal/workspace), [store](../internal/store), [proxy](../internal/proxy) |
 | Skaffold plans and Kubernetes resources | [stack](../internal/stack), [manifest](../internal/manifest), [helm](../internal/helm) |
 | Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |
+| Standalone team pipelines | [skaffold](../internal/skaffold) |
 | Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
 | Service health and metrics | [status](../internal/status) |
 | Explicit read-only attachments to team deployments | [linked](../internal/linked) |

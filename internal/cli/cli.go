@@ -33,6 +33,7 @@ const (
 	actionProviders = "providers"
 	actionDiscover  = "discover"
 	actionTrust     = "trust"
+	actionSkaffold  = "skaffold"
 	actionPlan      = "plan"
 	actionCheck     = "check"
 	actionAttach    = "attach"
@@ -69,6 +70,7 @@ const usage = `Usage: bothy COMMAND [options]
   addons               List local services, providers and ports
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
   trust                Review, grant or revoke local agent approval
+  skaffold ACTION NAME Preview or operate an independent team pipeline
   plan                 Preview the next up offline, without running tools
   doctor | render      Check dependencies or print manifests
   up                   Start a workspace
@@ -152,7 +154,7 @@ func (cmd *invocation) run(action string, args []string) error {
 		return project.Init(cmd.image, cmd.composeFile, cmd.port, cmd.addons, cmd.connect)
 	}
 	homePath := workspace.Home
-	if action == actionPlan || action == actionTrust || cmd.offline || cmd.agent {
+	if action == actionPlan || action == actionTrust || action == actionSkaffold || cmd.offline || cmd.agent {
 		homePath = workspace.HomePath
 	}
 	home, err := homePath()
@@ -243,10 +245,12 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 			return err
 		}
 	}
-	if action == actionTrust {
+	switch action {
+	case actionTrust:
 		return cmd.trust(home, namespace, args[0])
-	}
-	if action == actionPlan {
+	case actionSkaffold:
+		return cmd.skaffold(home, args[0], args[1])
+	case actionPlan:
 		return cmd.plan(home, namespace, os.Stdout)
 	}
 	w := workspace.Workspace{Home: home, File: cmd.opt.File}

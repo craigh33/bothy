@@ -26,13 +26,14 @@ If the shared project uses `ports`, repeat the full list in your override to cha
 
 ## Top-level keys
 
-`projects` is required. Give each project or job a unique lowercase name starting with a letter, using letters, digits and internal hyphens, up to 63 characters. Generated workloads and Services use the project name. Helm charts can use [different resource names](#helm-settings).
+Managed workspaces require `projects`. Give each project or job a unique lowercase name starting with a letter, using letters, digits and internal hyphens, up to 63 characters. Generated workloads and Services use the project name. Helm charts can use [different resource names](#helm-settings).
 
 | Key | Value and default |
 | --- | --- |
 | `name` | Workspace name for `bothy list` and `-w`. Defaults to `bothy`. Same naming rules, up to 40 characters. The config path and optional environment determine isolation. |
 | `projects` | Map of service names to the [project settings below](#project-fields). At least one project must be enabled. |
 | `external` | Optional map of [services operated by another team or tool](#service-ownership). Defaults to empty. |
+| `skaffold` | Map of [standalone team pipelines](skaffold.md). Each entry needs `file`, `modules`, `context` and `namespace`. Optional `profile` selects a Skaffold profile. |
 | `profiles` | Map of names to project lists. Use `profiles: {frontend: [web, api], full: ["*"]}` and `bothy up --profile frontend`. |
 | `connections` | Named [existing Secret references](#existing-connections) for projects and jobs. |
 | `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets, including [local cloud services](cloud-services.md). Explicit entries start in every profile. |

@@ -44,6 +44,6 @@ Use a fresh checkout path each time. A workspace is identified by the config pat
 
 The migration runs before the API and worker. Kubernetes retries one failed migration pod. If the job still fails, inspect the logs for `job/migrate` in the namespace printed by `plan`, correct the problem and rerun `up`. The schema changes are transactional and safe to repeat.
 
-The [Kind integration test](../tests/integration/shop_test.go) interrupts a second workspace after a deliberate migration retry. It checks that cleanup removed its workloads, the first order is still available and the original kubeconfig is unchanged.
+The [Kind integration test](../tests/integration/shop_test.go) retries a failed migration, verifies one worker and resubmits the order. The duplicate returns HTTP 409 and the API still lists one processed order. Cancelling the second workspace removes its workloads and leaves the first order and developer kubeconfig intact.
 
 `bothy down` retains database volumes and Secrets. Delete the disposable cluster in the runner’s final cleanup step after both jobs finish, even on failure. For the local example, run `kind delete cluster --name shop --kubeconfig "$KUBECONFIG"`.

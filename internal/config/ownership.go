@@ -30,6 +30,15 @@ type ExternalWorkload struct {
 // ExternalWorkloads reserves names outside the set of Bothy projects.
 type ExternalWorkloads map[string]ExternalWorkload
 
+// Skaffold selects an independent team pipeline and its dedicated target.
+type Skaffold struct {
+	File      string   `json:"file"`
+	Modules   []string `json:"modules"`
+	Profile   string   `json:"profile,omitempty"`
+	Context   string   `json:"context"`
+	Namespace string   `json:"namespace"`
+}
+
 // RequireManaged rejects a batch if it includes an externally operated service.
 func (external ExternalWorkloads) RequireManaged(names ...string) error {
 	for _, name := range names {

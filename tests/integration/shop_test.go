@@ -90,7 +90,7 @@ func (k kindSuite) shop(t *testing.T) {
 	t.Run("cancel", func(t *testing.T) {
 		t.Setenv("BOTHY_HOME", t.TempDir())
 		t.Cleanup(func() { runKind(t, second, k.binary, "down") })
-		log, done := k.startWatch(t, second, append(flags, "--watch-config")...)
+		log, done := k.startWatch(t, second, append([]string{"dev", "--watch-config"}, flags...)...)
 		waitForWatch(t, log, done, "Watching for changes", 0)
 		if got := shopImages(t, second, right); got != images {
 			t.Fatalf("images differed between jobs: %s, %s", images, got)
@@ -149,6 +149,11 @@ func shopImages(t *testing.T, dir, namespace string) string {
 	if strings.Count(got, "@sha256:") != 4 {
 		t.Fatal("expected every workload to be pinned", got)
 	}
+	count := runKind(t, dir, "kubectl", "--context", shopContext, "-n", namespace, "get", "deployment/worker",
+		"-o", "jsonpath={.spec.replicas}")
+	if count != "1" {
+		t.Fatal("expected a single queue consumer", count)
+	}
 	return got
 }
 
@@ -160,14 +165,16 @@ func (k kindSuite) order(t *testing.T, dir, item string) string {
 		t.Fatal(err)
 	}
 	url := "http://" + ports["api:3000"] + "/orders"
-	payload := strings.NewReader(`{"id":"1","item":"` + item + `"}`)
-	response, err := k.client.Post(url, "application/json", payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusCreated {
-		t.Fatal("order failed", response.Status)
+	for _, want := range []int{http.StatusCreated, http.StatusConflict} {
+		payload := strings.NewReader(`{"id":"1","item":"` + item + `"}`)
+		response, err := k.client.Post(url, "application/json", payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != want {
+			t.Fatalf("order response %d, want %d", response.StatusCode, want)
+		}
 	}
 	k.checkOrder(t, url, item)
 	return url

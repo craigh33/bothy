@@ -120,7 +120,7 @@ projects:
 		}
 	}
 	verify()
-	log, done := k.startWatch(t, dir, "--runtime", "kind", "--watch-config", "--published")
+	log, done := k.startWatch(t, dir, "dev", "--runtime", "kind", "--watch-config", "--published")
 	waitForWatch(t, log, done, "Watching for changes", 0)
 	k.switchAPI(t, dir, namespace, log, done)
 	verify()
@@ -137,7 +137,7 @@ func (k kindSuite) startWatch(t *testing.T, dir string, args ...string) (string,
 			t.Error(err)
 		}
 	})
-	watch := exec.Command(k.binary, append([]string{"dev"}, args...)...)
+	watch := exec.Command(k.binary, args...)
 	watch.Dir, watch.Stdout, watch.Stderr = dir, log, log
 	watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := watch.Start(); err != nil {
