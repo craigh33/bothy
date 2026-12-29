@@ -67,6 +67,51 @@ Agent mode excludes `dev`, watchers, port repair, external clusters and environm
 
 Only commands carrying `--agent` enforce approvals. Builds, hooks and external tools can run arbitrary code. Restrict the agent’s shell and filesystem privileges separately.
 
+## View a team preview
+
+From the checkout with a [configured team preview](projects.md#team-preview-links), run the following commands.
+
+```sh
+bothy preview api
+bothy preview api --json
+bothy preview api --open
+```
+
+The default and JSON views work offline. Missing details appear as unknown. The HTTPS link points to a team deployment separate from the service running in your workspace.
+
+**Open** asks you to confirm the address in an interactive terminal. You can also press `o` for the selected service in the TUI or choose **Actions → Open team preview** in Desktop. Check the URL, owner, revision, audience and expiry before continuing. Bothy rejects expired or changed links. Your browser handles sign-in.
+
+For automation, `actions.open` means the link can be reviewed. Supplied metadata has `source: configuration`, `verified: false` and `expired: null` when no expiry was supplied. A removed link returns `unavailable`.
+
+To detach, remove the entry or set `preview: null`. Viewing, detaching and running `bothy down` leave the team’s route untouched.
+
+## Share a temporary preview
+
+**Share** needs a platform-managed broker at `/var/run/bothy/preview.sock` and an eligible deployment of a Bothy-managed project. You can request a preview without a configured team URL. The project cannot select a broker, widen access or set the deadline.
+
+From the registered checkout, request the platform’s proposal for `api`.
+
+```sh
+bothy preview api --share --json
+```
+
+This explicit request contacts the broker. JSON mode only reviews. `outcome: review` includes the proposed URL, deployment target, owner, inherited audience, revision and expiry. `published: false` means the command made no route changes. A missing broker or denied request returns `denied` and exits unsuccessfully. `actions.share` in an offline report indicates local availability only.
+
+To publish, request a fresh review in one client and verify every field.
+
+| Client | Request | Confirm or cancel |
+| --- | --- | --- |
+| Terminal | `bothy preview api --share` | Type `share api` or press Enter to cancel. |
+| TUI | Press `:`, choose **Share preview**, select the project and press Enter. | Press `y` to publish or Esc to cancel. |
+| Desktop | Select the project, then **Actions → Share preview**. | Choose **Publish** or **Cancel**. |
+
+The platform checks the attempt again when you confirm. It enforces expiry even after you close Bothy.
+
+- **Published** gives you the active URL.
+- **Pending** means the gateway is still preparing the route. Wait a moment, then choose **Share** again. Review and confirm the same attempt to activate it. JSON review alone cannot activate a route.
+- **Unknown** means the reply was lost or timed out. The route may be live. Check with your platform team before retrying.
+- **Denied** includes a changed or expired proposal. Request a fresh review before continuing.
+
 ## Start and check
 
 ```sh

@@ -14,6 +14,7 @@ import (
 
 // ServiceSelection describes one project in a workspace launch preview.
 type ServiceSelection struct {
+	Preview  config.Preview      `json:"-"`
 	Name     string              `json:"name"`
 	Owner    config.ServiceOwner `json:"owner"`
 	Enabled  bool                `json:"enabled"`
@@ -105,6 +106,9 @@ func (w *Workspace) resolveServices(cfg *config.Config, opt config.Options) ([]S
 	for i := range rows {
 		row := &rows[i]
 		p := cfg.Projects[row.Name]
+		if p.Preview != nil {
+			row.Preview = *p.Preview
+		}
 		row.Enabled = *p.Deploy
 		switch {
 		case !row.Enabled:

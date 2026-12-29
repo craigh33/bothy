@@ -36,6 +36,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Skaffold plans and Kubernetes resources | [stack](../internal/stack), [manifest](../internal/manifest), [helm](../internal/helm) |
 | Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |
 | Standalone team pipelines | [skaffold](../internal/skaffold) |
+| Private preview lifecycle | [Platform integration](private-previews.md), [preview](../internal/preview) |
 | Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
 | MongoDB credentials and storage | [mongodb](../internal/mongodb), [replica set configuration](../internal/config/mongodb.go) |
 | Service health and metrics | [status](../internal/status) |

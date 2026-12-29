@@ -58,6 +58,7 @@ type DevPatch struct {
 // Project describes an application or prerequisite job. Nil switches inherit defaults.
 type Project struct {
 	DevPatch                                           *DevPatch `yaml:"devPatch"`
+	Preview                                            *Preview
 	Deploy, Build                                      *bool
 	Repo, Ref                                          string
 	HTTPPort                                           int `yaml:"httpPort"`
@@ -115,7 +116,7 @@ type Options struct {
 
 // Retain declaration order for prerequisite jobs. Local overrides replace lists
 // and scalars, and merge only mappings.
-func merge(base, patch *yaml.Node) {
+func merge(base, patch *yaml.Node, parents ...string) {
 	if base.Kind != yaml.MappingNode || patch.Kind != yaml.MappingNode {
 		*base = *patch
 		return
@@ -125,7 +126,12 @@ func merge(base, patch *yaml.Node) {
 		j := 0
 		for ; j < len(base.Content); j += 2 {
 			if base.Content[j].Value == key.Value {
-				merge(base.Content[j+1], val)
+				// A new preview link must not inherit another deployment's revision or audience.
+				if len(parents) == 2 && parents[0] == "projects" && key.Value == "preview" {
+					base.Content[j+1] = val
+				} else {
+					merge(base.Content[j+1], val, append(parents, key.Value)...)
+				}
 				break
 			}
 		}
@@ -247,6 +253,9 @@ func (c *Config) validateSources(projects map[string]*Project, checkout bool) er
 		}
 		if p.Repo != "" && (checkout || c.Jobs[n] != nil) {
 			return fmt.Errorf("%s: repo is only supported for CLI projects", n)
+		}
+		if err := p.Preview.validate(checkout || c.Jobs[n] != nil); err != nil {
+			return fmt.Errorf("%s: %w", n, err)
 		}
 		if p.Ref != "" && p.Repo == "" {
 			return fmt.Errorf("%s: ref requires repo", n)

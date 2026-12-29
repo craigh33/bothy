@@ -13,6 +13,7 @@ import (
 )
 
 type toolResult struct {
+	intent *app.ShareIntent
 	result app.Result
 	err    error
 	proxy  *proxy.Info
@@ -20,6 +21,10 @@ type toolResult struct {
 
 func (d *dashboardSession) submitTool(ctx context.Context) error {
 	p := d.tools
+	if p.form.ID == shareTool {
+		d.sharePreview(ctx, false)
+		return nil
+	}
 	plan, err := app.Prepare(p.workspace, p.form.ID, p.values)
 	if err != nil {
 		return err
@@ -35,6 +40,10 @@ func (d *dashboardSession) submitTool(ctx context.Context) error {
 
 func (d *dashboardSession) executeTool(ctx context.Context) error {
 	p := d.tools
+	if p.form.ID == shareTool {
+		d.sharePreview(ctx, true)
+		return nil
+	}
 	if p.form.Interactive {
 		d.tools = nil
 		return d.foreground(ctx, p.plan, p.form.Title)
@@ -68,6 +77,11 @@ func (d *dashboardSession) finishTool(r toolResult) {
 	d.toolDone = nil
 	p.running = false
 	p.scroll = 0
+	if r.intent != nil {
+		p.showShare(r.intent)
+		return
+	}
+	p.intent = nil
 	if p.catalog == nil {
 		d.tools = nil
 		d.refresh = true
@@ -99,7 +113,7 @@ func (d *dashboardSession) finishTool(r toolResult) {
 		p.result = strings.Split(r.result.Output, "\n")
 	}
 	if r.err != nil {
-		p.failed = true
+		p.resultErr = r.err
 		p.result = append(p.result, r.err.Error())
 	}
 }

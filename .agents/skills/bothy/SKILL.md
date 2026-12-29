@@ -39,6 +39,8 @@ Check [fields and defaults](https://github.com/craigh33/bothy/blob/main/docs/pro
 
 On `main`, use `bothy plan --json` to [preview the next launch offline](https://github.com/craigh33/bothy/blob/main/docs/cli.md#preview-a-launch-offline). Match the planned target, profile and published mode. Review actions, permissions, unknowns and missing tools. Resolve blockers even when the command succeeds. If offline inspection is unavailable, limit offline checks to files and installed help.
 
+Use `bothy preview NAME --json` to inspect a configured team link offline. Treat the address, owner, revision, audience and expiry as unverified. Only when explicitly asked to review sharing, use `bothy preview NAME --share --json` to contact the platform broker. Report its proposed target, revision, audience, owner and expiry. Leave browser opening and publication to the user. A review grants no access.
+
 Review build commands, hooks and chart sources before running them. Use `bothy render` and `bothy doctor` only within the authorised scope. Both can download remote charts. Treat rendered manifests as sensitive.
 
 For unattended local runs, follow [project approval](https://github.com/craigh33/bothy/blob/main/docs/agents.md#approve-an-unattended-local-run). Check `bothy trust status --runtime kind --json` with the intended launch flags. Only proceed when `approved` is true. Leave grants and revocation to the developer. Stop on changed scope or denial and report the reason. Never retry without `--agent` to bypass a refusal.

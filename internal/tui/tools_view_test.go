@@ -182,11 +182,15 @@ func TestDrawToolPage(t *testing.T) {
 	if strings.Contains(text, "first") || p.scroll != 3 {
 		t.Fatalf("wrapped lines did not scroll to the end, offset %d\n%s", p.scroll, text)
 	}
-	p.failed = true
+	p.resultErr = app.ErrShareDenied
 	toolsScreen(t, &p, 120, 30, "Failed", "first", "last")
 	if p.scroll != 0 {
 		t.Fatalf("stale offset after resizing: %d", p.scroll)
 	}
+	p.resultErr = app.ErrSharePending
+	toolsScreen(t, &p, 120, 30, "Pending")
+	p.resultErr = app.ErrShareUnknown
+	toolsScreen(t, &p, 120, 30, "Unknown")
 }
 
 func TestDrawToolProgress(t *testing.T) {

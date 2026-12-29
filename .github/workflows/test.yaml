@@ -138,6 +138,9 @@ jobs:
         with:
           version: v2.16.0
           install-only: true
+      - name: Generate integration test mocks
+        if: matrix.suite == 'mongodb'
+        run: make generate-mocks
       - name: Lint Bothy and its integration tests
         if: matrix.suite == 'workspace'
         run: make lint

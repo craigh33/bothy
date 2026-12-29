@@ -158,6 +158,7 @@ func (d *frame) drawHelp() {
 		"l  Logs    v  Previous     L  Follow logs",
 		"e  Events  E  Warnings     w  Workspaces",
 		"m  Metrics   g Grafana     a  Actions",
+		"o  Open team preview in browser",
 		"/  Filter panel    Esc  Clear / overview",
 		"PgUp PgDn  Scroll    Home End  First / last",
 		"Space  Pause     :  Tools   q  Quit",

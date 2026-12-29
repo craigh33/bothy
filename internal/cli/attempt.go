@@ -8,6 +8,9 @@ import (
 )
 
 func (cmd *invocation) attemptFlags(action string) error {
+	if !cmd.flags.Changed("attempt") {
+		return nil
+	}
 	if cmd.flags.Changed("environment") || cmd.flags.Changed("workspace") || cmd.agent || cmd.repair {
 		return errors.New("--attempt cannot be combined with --environment, --workspace, --agent or --repair")
 	}

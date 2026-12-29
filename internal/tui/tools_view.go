@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -37,7 +38,12 @@ func (d *frame) drawTools() {
 		}
 	case p.result != nil:
 		badge, style = "Success", d.good
-		if p.failed {
+		switch {
+		case errors.Is(p.resultErr, app.ErrSharePending):
+			badge, style = "Pending", d.warn
+		case errors.Is(p.resultErr, app.ErrShareUnknown):
+			badge, style = "Unknown", d.warn
+		case p.resultErr != nil:
 			badge, style = "Failed", d.warn
 		}
 	case p.confirm:
@@ -204,8 +210,14 @@ func (d *frame) drawToolPage() {
 		if len(text) == 0 {
 			text = []string{p.form.Description}
 		}
+	case p.confirm && p.intent != nil:
+		keys = "↑↓ scroll   y publish   Esc cancel"
+		text = strings.Split(p.form.Confirm, "\n")
 	case p.confirm && p.result == nil:
 		keys = "↑↓ scroll   y confirm   Esc edit"
+		if p.preview != nil {
+			keys = "↑↓ scroll   y open   Esc cancel"
+		}
 		// Keep the warning visible while reviewing a long path or list of options.
 		warning := strings.Split(runewidth.Wrap(p.form.Confirm, d.width-2), "\n")
 		shown := min(len(warning), d.height-top-toolFooterRows)

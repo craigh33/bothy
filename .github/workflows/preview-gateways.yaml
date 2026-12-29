@@ -1,0 +1,137 @@
+name: Qualify private previews
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/preview-gateways.yaml
+      - internal/preview/**
+      - tests/integration/gateway/**
+      - examples/shop/**
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        gateway: [istio, nginx]
+    env:
+      CLASS: ${{ matrix.gateway }}
+      CLUSTER: bothy-qualification
+      ISTIO: 1.32.2
+      NGF: 2.7.2
+      GATEWAY_API: v1.6.1
+      KIND: v0.33.0
+      NODE: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Build the CLI and isolated platform test
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/bin" "$RUNNER_TEMP/fixture"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "KUBECONFIG=$RUNNER_TEMP/kind.yaml" >> "$GITHUB_ENV"
+          echo "BOTHY_HOME=$RUNNER_TEMP/bothy" >> "$GITHUB_ENV"
+          go build -o "$RUNNER_TEMP/bin/bothy" ./cmd
+          CGO_ENABLED=0 go test -tags integration -c -o "$RUNNER_TEMP/fixture/qualify" ./tests/integration/gateway
+          docker build -t bothy-qualification:local -f tests/integration/gateway/Dockerfile "$RUNNER_TEMP/fixture"
+      - name: Install pinned tools on the hosted runner
+        working-directory: ${{ runner.temp }}/bin
+        run: |
+          set -euo pipefail
+          curl -fsSLo kind "https://kind.sigs.k8s.io/dl/$KIND/kind-linux-amd64"
+          echo 'aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  kind' | sha256sum -c -
+          curl -fsSLo kubectl https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl
+          curl -fsSLo kubectl.sha256 https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl.sha256
+          echo "$(cat kubectl.sha256)  kubectl" | sha256sum -c -
+          curl -fsSLo skaffold https://github.com/GoogleContainerTools/skaffold/releases/download/v2.25.0/skaffold-linux-amd64
+          echo '42b9e2e3246c19b78fcc53dd60cc7ded1da8704293886b909a2a02b9bef34d20  skaffold' | sha256sum -c -
+          curl -fsSLo helm.tar.gz https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz
+          echo 'a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496  helm.tar.gz' | sha256sum -c -
+          tar -xzf helm.tar.gz --strip-components=1 linux-amd64/helm
+          chmod +x kind kubectl skaffold helm
+      - name: Create a private Kind cluster
+        id: cluster
+        run: |
+          set -euo pipefail
+          kind create cluster --name "$CLUSTER" --image "$NODE" --kubeconfig "$KUBECONFIG" --wait 2m
+          test "$(kubectl config current-context)" = "kind-$CLUSTER"
+          kind load docker-image bothy-qualification:local --name "$CLUSTER"
+          kubectl create namespace preview
+          kubectl -n preview create quota private --hard=services.loadbalancers=0,services.nodeports=0
+          kubectl apply --server-side -f "https://github.com/kubernetes-sigs/gateway-api/releases/download/$GATEWAY_API/standard-install.yaml"
+      - name: Install the selected Gateway controller
+        run: |
+          set -euo pipefail
+          if [ "$CLASS" = istio ]; then
+            helm repo add istio https://blob.istio.io/istio-release/charts
+            helm install istio-base istio/base --version "$ISTIO" -n istio-system --create-namespace --wait
+            helm install istiod istio/istiod --version "$ISTIO" -n istio-system --wait
+          else
+            helm install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric --version "$NGF" \
+              --set nginx.service.type=ClusterIP --set nginxGateway.productTelemetry.enable=false \
+              -n nginx-gateway --create-namespace --wait
+          fi
+          kubectl wait --for=create "gatewayclass/$CLASS" --timeout=90s
+          kubectl wait --for=condition=Accepted "gatewayclass/$CLASS" --timeout=90s
+      - name: Provision the internal HTTPS listener
+        run: |
+          set -euo pipefail
+          umask 077
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=pr-42-shop.preview.test \
+            -addext subjectAltName=DNS:pr-42-shop.preview.test -keyout "$RUNNER_TEMP/key" -out "$RUNNER_TEMP/tls.crt"
+          kubectl -n preview create secret tls listener --key="$RUNNER_TEMP/key" --cert="$RUNNER_TEMP/tls.crt"
+          kubectl -n preview create configmap trust --from-file="$RUNNER_TEMP/tls.crt"
+          sed "s/GATEWAY_CLASS/$CLASS/" tests/integration/gateway/platform.yaml | kubectl -n preview create -f -
+          kubectl -n preview wait --for=condition=Programmed gateway.gateway.networking.k8s.io/shop --timeout=180s
+      - name: Launch two independent shop attempts
+        working-directory: examples/shop
+        run: |
+          set -euo pipefail
+          for attempt in a b; do
+            bothy up --attempt "$attempt" --context "kind-$CLUSTER" --kubeconfig "$KUBECONFIG" --published
+            bothy wait --attempt "$attempt" --timeout 90s
+            namespace="$(kubectl get namespaces -l "bothy.dev/attempt=$attempt" -o json | jq -er '.items | select(length == 1) | .[0].metadata.name')"
+            kubectl get namespace "$namespace" -o json | jq -e '{namespace:.metadata.name,namespaceUID:.metadata.uid,claim:.metadata.labels["bothy.dev/run"]}' > "$RUNNER_TEMP/$attempt.json"
+            kubectl -n "$namespace" get service api -o json | jq -e '{service:.metadata.name,serviceUID:.metadata.uid,port:.spec.ports[0].port}' > "$RUNNER_TEMP/$attempt-api.json"
+          done
+      - name: Run TLS, policy, handover and expiry checks
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gw="$(kubectl -n preview get services -o json | jq -er '[.items[] | select(any(.spec.ports[]; .port == 443))] | select(length == 1 and .[0].spec.type == "ClusterIP") | .[0].spec.clusterIP')"
+          jq -s 'add' a.json a-api.json > first.json
+          jq -s 'add' b.json b-api.json > second.json
+          kubectl -n preview create configmap targets --from-file=first.json --from-file=second.json \
+            --from-literal=class="$CLASS" --from-literal=address="$gw" \
+            --from-literal=cluster="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')" \
+            --from-literal=gateway="$(kubectl -n preview get gateway.gateway.networking.k8s.io shop -o jsonpath='{.metadata.uid}')" \
+            --from-literal=proxy="$(kubectl -n preview get service authorise -o jsonpath='{.metadata.uid}')"
+          kubectl -n preview create -f "$GITHUB_WORKSPACE/tests/integration/gateway/pod.yaml"
+          kubectl -n preview wait --for=jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}' pod/qualify --timeout=6m
+          kubectl -n preview logs qualify | tee "$RUNNER_TEMP/qualification.log"
+          test "$(kubectl -n preview get pod qualify -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}')" = 0
+          grep -q '^--- PASS: TestGateway ' "$RUNNER_TEMP/qualification.log"
+          test -z "$(kubectl -n preview get httproutes -o name)"
+          version="$ISTIO"
+          if [ "$CLASS" = nginx ]; then version="$NGF"; fi
+          echo "Passed $CLASS $version, Gateway API $GATEWAY_API, Kind $KIND, $NODE" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure() && steps.cluster.outcome == 'success'
+        name: Report disposable fixture diagnostics
+        run: |
+          kubectl -n preview get pods,services,gateway.gateway.networking.k8s.io,httproute -o wide || true
+          kubectl -n preview logs qualify || true
+      - if: always() && steps.cluster.outcome != 'skipped'
+        name: Delete the disposable cluster
+        run: kind delete cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG"

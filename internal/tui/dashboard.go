@@ -68,6 +68,7 @@ func Run(w workspace.Workspace) error {
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
 	session := dashboardSession{
+		broker: app.PlatformPreviews(),
 		client: app.Client{Binary: exe, Home: w.Home},
 		dashboard: dashboard{
 			snapshot: snapshot{state: w.State},
@@ -88,6 +89,7 @@ func Run(w workspace.Workspace) error {
 type dashboardSession struct {
 	dashboard
 
+	broker                 app.PreviewBroker
 	client                 app.Client
 	toolDone               <-chan toolResult
 	stopTool               context.CancelFunc
@@ -336,6 +338,8 @@ func (d *dashboardSession) handleKey(ctx context.Context, e *tcell.EventKey, key
 		return nil
 	}
 	switch key {
+	case 'o':
+		d.reviewPreview(selected)
 	case 'a':
 		d.openActions()
 	case 't':

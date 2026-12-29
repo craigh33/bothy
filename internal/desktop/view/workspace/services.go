@@ -4,6 +4,7 @@ package workspace
 
 import (
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -184,6 +185,33 @@ func (d *dashboard) serviceMenu() {
 		return
 	}
 	menu := fyne.NewMenu(m.Selected)
+	preview := m.Snapshot.Preview(m.Selected)
+	if app.PreviewActionsFor(preview, time.Now()).Open {
+		project, file := m.Selected, m.Current.File
+		open := func() {
+			prompt := strings.Join(app.PreviewLines(preview, time.Now(), i18n.T), "\n")
+			dialog.ShowConfirm(i18n.T("Open team preview"), prompt, func(ok bool) {
+				if !ok {
+					return
+				}
+				if !m.CanOpenPreview(project, file, preview, time.Now()) {
+					dialog.ShowInformation(
+						i18n.T("Preview unavailable"),
+						i18n.T("The link changed or expired. Review the preview again."),
+						d.window,
+					)
+					return
+				}
+				d.browse(preview.URL)
+			}, d.window)
+		}
+		menu.Items = append(menu.Items, fyne.NewMenuItem(i18n.T("Open team preview"), open))
+	}
+	if m.Managed() {
+		share := fyne.NewMenuItem(i18n.T("Share preview"), d.sharePreview)
+		share.Disabled = !m.CanShare()
+		menu.Items = append(menu.Items, share)
+	}
 	for _, t := range m.ServiceActions() {
 		menu.Items = append(menu.Items, fyne.NewMenuItem(i18n.T(t.Title), func() { d.tools.Show(t.ID) }))
 	}

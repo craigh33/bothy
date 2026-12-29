@@ -2,9 +2,12 @@ package workspace
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
@@ -119,5 +122,35 @@ func TestDetailsLanguage(t *testing.T) {
 	); len(got) != 1 ||
 		got[0] != "Ready    Bereit    1/1 bereit    1 Neustart" {
 		t.Fatal(got)
+	}
+}
+
+func TestCanOpenPreview(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	data := "projects: {api: {image: nginx, preview: {url: https://team.invalid/api, audience: team, expiresAt: '2028-01-01T00:00:00Z'}}}"
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := time.Date(2027, 12, 31, 23, 59, 59, 0, time.UTC)
+	p, err := app.ReadPreview(file, "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := Workspace{Current: workspace.Workspace{File: file}, Selected: "api"}
+	m.Snapshot = app.Snapshot{Updated: before, Selections: []workspace.ServiceSelection{{Name: "api", Preview: p}}}
+	lines := Details(m.Snapshot, "api", app.Overview, "")
+	if !slices.Contains(lines, p.URL) || !m.CanOpenPreview("api", file, p, before) {
+		t.Fatal(lines)
+	}
+	if m.CanOpenPreview("api", file, p, before.Add(time.Second)) || m.CanOpenPreview("other", file, p, before) {
+		t.Fatal("stale link accepted")
+	}
+	for _, value := range []string{strings.Replace(data, "audience: team", "audience: everyone", 1), "projects: {api: {image: nginx}}"} {
+		if err := os.WriteFile(file, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if m.CanOpenPreview("api", file, p, before) {
+			t.Fatal("changed link accepted")
+		}
 	}
 }

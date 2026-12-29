@@ -24,6 +24,7 @@ type invocation struct {
 	db                                        databaseCommand
 	port, tail                                int
 	previous, follow, warnings, pods, metrics bool
+	openPreview, sharePreview                 bool
 	clone, asJSON, repair, offline, agent     bool
 	selector, environment                     string
 	provider                                  string
@@ -54,6 +55,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 			actionProviders,
 			actionStatus,
 			actionServices,
+			actionPreview,
 			actionPlan,
 			actionTrust,
 			actionSkaffold,
@@ -95,10 +97,11 @@ func (cmd *invocation) parse(action string, args []string) error {
 			return fmt.Errorf("provide a non-empty --%s", key)
 		}
 	}
-	if cmd.flags.Changed("attempt") {
-		if err := cmd.attemptFlags(action); err != nil {
-			return err
-		}
+	if err := cmd.attemptFlags(action); err != nil {
+		return err
+	}
+	if cmd.openPreview && (cmd.sharePreview || cmd.asJSON) {
+		return errors.New("use --open separately in an interactive terminal")
 	}
 	if cmd.agent && (action == actionDev || cmd.watchConfig || cmd.repair) {
 		return errors.New("agent mode does not support dev, configuration watching or port repair")
@@ -157,6 +160,14 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.db.from, "from", "", "source workspace for a named restore")
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
+	case actionPreview:
+		cmd.flags.BoolVar(&cmd.openPreview, "open", false, "review and open the configured HTTPS address in a browser")
+		cmd.flags.BoolVar(
+			&cmd.sharePreview,
+			"share",
+			false,
+			"review platform sharing and confirm publication (--json reviews only)",
+		)
 	case actionEnable,
 		actionCheck,
 		actionDetach,
@@ -229,7 +240,7 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 		return cmd.inspectionArgs(action, args)
 	case actionEnable, actionDisable, actionServices, actionUse:
 		return cmd.selectionArgs(action, args)
-	case actionLogs, actionShell, actionRestart, actionAttach, actionDetach:
+	case actionLogs, actionShell, actionRestart, actionAttach, actionDetach, actionPreview:
 		if action == actionLogs && cmd.tail < -1 {
 			return errors.New("--tail must be -1 or nonnegative")
 		}
