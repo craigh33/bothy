@@ -77,7 +77,7 @@ func TestExistingCluster(t *testing.T) {
 		if strings.Join(
 			cmd.Args,
 			" ",
-		) != `kubectl --context dev/team -n bothy-team get namespace bothy-team -o jsonpath={.metadata.labels.bothy\.dev/workspace}` {
+		) != `kubectl --context dev/team -n bothy-team get namespace bothy-team -o jsonpath={.metadata.labels.bothy\.dev/workspace}{.metadata.labels.bothy\.dev/run}` {
 			t.Fatalf("unexpected command %q", cmd.Args)
 		}
 		return owner, nil

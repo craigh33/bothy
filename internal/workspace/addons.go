@@ -48,7 +48,7 @@ func (w *Workspace) reconcileAddons() error {
 		return errors.New("add-on cleanup requires a workspace namespace")
 	}
 	selected := addonWorkloads(w.Plan.Addons)
-	selector := "bothy.dev/workspace=" + w.Owner + ",!bothy.dev/project,app.kubernetes.io/managed-by!=Helm"
+	selector := w.Selector() + ",!bothy.dev/project,app.kubernetes.io/managed-by!=Helm"
 	for _, name := range w.State.Addons {
 		if slices.Contains(selected, name) {
 			continue

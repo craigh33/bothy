@@ -28,6 +28,7 @@ type invocation struct {
 	selector, environment                     string
 	provider                                  string
 	reset, watchConfig                        bool
+	allowHooks, allowBuild                    bool
 }
 
 func (cmd *invocation) parse(action string, args []string) error {
@@ -36,7 +37,9 @@ func (cmd *invocation) parse(action string, args []string) error {
 		fmt.Fprintln(os.Stdout, "Usage: bothy "+action+" [options]")
 		cmd.flags.PrintDefaults()
 	}
-	if !slices.Contains([]string{actionInit, actionList, actionProxy, actionAddons, actionProviders}, action) {
+	if action == actionSkaffold {
+		cmd.flags.StringVarP(&cmd.opt.File, "file", "f", "", "path to bothy.yaml")
+	} else if !slices.Contains([]string{actionInit, actionList, actionProxy, actionAddons, actionProviders}, action) {
 		cmd.flags.StringVarP(&cmd.opt.File, "file", "f", "", "path to bothy.yaml")
 		cmd.flags.StringVarP(&cmd.selector, "workspace", "w", "", "project[@environment] or ID from bothy list")
 		cmd.flags.StringVarP(&cmd.environment, "environment", "e", "", "isolated environment for this config")
@@ -53,6 +56,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 			actionServices,
 			actionPlan,
 			actionTrust,
+			actionSkaffold,
 		},
 		action,
 	) {
@@ -63,6 +67,14 @@ func (cmd *invocation) parse(action string, args []string) error {
 		action,
 	) {
 		cmd.flags.BoolVar(&cmd.agent, "agent", false, "require matching local project approval")
+	}
+	if slices.Contains([]string{actionPlan, actionUp, actionWait, actionStatus, actionPorts, actionDown}, action) {
+		cmd.flags.StringVar(
+			&cmd.target.Attempt,
+			"attempt",
+			"",
+			"unique ID for a CI runner attempt on an existing cluster",
+		)
 	}
 	if action == actionDev {
 		cmd.flags.BoolVar(
@@ -83,6 +95,11 @@ func (cmd *invocation) parse(action string, args []string) error {
 			return fmt.Errorf("provide a non-empty --%s", key)
 		}
 	}
+	if cmd.flags.Changed("attempt") {
+		if err := cmd.attemptFlags(action); err != nil {
+			return err
+		}
+	}
 	if cmd.agent && (action == actionDev || cmd.watchConfig || cmd.repair) {
 		return errors.New("agent mode does not support dev, configuration watching or port repair")
 	}
@@ -91,6 +108,11 @@ func (cmd *invocation) parse(action string, args []string) error {
 
 func (cmd *invocation) commandFlags(action string) error {
 	switch action {
+	case actionSkaffold:
+		cmd.flags.StringVar(&cmd.target.Context, "context", "", "trusted context matching the team pipeline")
+		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
+		cmd.flags.BoolVar(&cmd.allowHooks, "allow-hooks", false, "allow reviewed Skaffold host hooks")
+		cmd.flags.BoolVar(&cmd.allowBuild, "allow-build", false, "allow reviewed local Dockerfile builds on Kind")
 	case actionAttach, actionStatus, actionEvents, actionLogs:
 		cmd.inspectionFlags(action)
 	case actionList:
@@ -199,6 +221,8 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
 			return errors.New("usage: bothy check APP CONNECTION")
 		}
+	case actionSkaffold:
+		return cmd.skaffoldArgs(args)
 	case actionTrust:
 		return cmd.trustArgs(args)
 	case actionStatus, actionEvents:

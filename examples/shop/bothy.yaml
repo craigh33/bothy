@@ -1,0 +1,59 @@
+name: shop
+projects:
+  api:
+    artifact: {file: builds.json, image: api}
+    connect: [postgres]
+    env:
+      PGRST_DB_URI: "postgresql://$(PGUSER)@$(PGHOST):$(PGPORT)/shop"
+      PGRST_DB_SCHEMAS: shop
+      PGRST_DB_ANON_ROLE: shop_client
+    port: 3000
+    httpPort: 3000
+    container:
+      readinessProbe:
+        httpGet: {path: /orders, port: 3000}
+  worker:
+    artifact: {file: builds.json, image: postgres}
+    connect: [postgres]
+    env: {PGDATABASE: shop}
+    container:
+      command: [sh, -ec]
+      args:
+        - |
+          while true; do
+            psql -X -v ON_ERROR_STOP=1 -qc 'UPDATE shop.orders SET processed = true WHERE NOT processed'
+            sleep 1
+          done
+jobs:
+  migrate:
+    artifact: {file: builds.json, image: postgres}
+    connect: [postgres]
+    env: {PGDATABASE: shop}
+    container:
+      command: [sh, -ec]
+      args:
+        - |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          CREATE SCHEMA IF NOT EXISTS shop;
+          CREATE TABLE IF NOT EXISTS shop.orders (
+            id text PRIMARY KEY,
+            item text NOT NULL,
+            processed boolean NOT NULL DEFAULT false
+          );
+          DO $migration$
+          BEGIN
+            CREATE ROLE shop_client NOLOGIN;
+          EXCEPTION WHEN duplicate_object THEN NULL;
+          END $migration$;
+          GRANT USAGE ON SCHEMA shop TO shop_client;
+          GRANT SELECT, INSERT (id, item) ON shop.orders TO shop_client;
+          COMMIT;
+          SQL
+addons:
+  postgres:
+    databases: [shop]
+    ports: []
+    images:
+      - name: postgres
+        digest: sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8

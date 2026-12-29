@@ -19,6 +19,8 @@ const autoRuntime = "auto"
 // LaunchPlan is an allowlist of information safe to show before running any project tools.
 // Never embed the raw config, saved state or command arguments in this report.
 type LaunchPlan struct {
+	Attempt       string                   `json:"attempt,omitempty"`
+	NamespaceUID  string                   `json:"namespaceUID,omitempty"`
 	Endpoints     []string                 `json:"endpoints,omitempty"`
 	SchemaVersion int                      `json:"schemaVersion"`
 	Name          string                   `json:"name"`
@@ -44,6 +46,17 @@ type LaunchPlan struct {
 // Preview reads the inputs of the next up without installing assets, probing a runtime,
 // opening the kubeconfig, running a command or reserving a port.
 func Preview(home, environment, namespace string, opt config.Options, target cluster.Options) (LaunchPlan, error) {
+	if target.Attempt != "" {
+		env, err := (cluster.Attempt{ID: target.Attempt}).Environment()
+		if err != nil {
+			return LaunchPlan{}, err
+		}
+		if (environment != "" && environment != env) || target.Context == "" ||
+			target.Runtime != "" && target.Runtime != cluster.Existing {
+			return LaunchPlan{}, errors.New("attempts require their own environment and an explicit Kubernetes context")
+		}
+		environment = env
+	}
 	w := Workspace{Home: home, File: opt.File}
 	var plan LaunchPlan
 	if err := w.Inspect(environment, namespace); err != nil {
@@ -60,6 +73,9 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	}
 	rows, err := w.resolveServices(&cfg, opt)
 	if err != nil {
+		if errors.Is(err, config.ErrImage) {
+			return plan, err
+		}
 		return plan, errors.New("cannot resolve project settings, check the profile, sources and connections")
 	}
 	plan = LaunchPlan{
@@ -68,6 +84,16 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 		Services: inventory(rows, cfg.External), External: cfg.External,
 		Addons: []string{}, Jobs: []string{}, Blockers: []string{},
 		Unknowns: []string{"cluster access and permissions", "image availability", "assigned local ports"},
+	}
+	if target.Attempt != "" {
+		plan.Attempt = target.Attempt
+		plan.NamespaceUID = w.State.Attempt.NamespaceUID
+		if w.State.Namespace != "" {
+			plan.Blockers = append(plan.Blockers, "runner workspace already used, choose a fresh --attempt ID")
+		}
+		plan.Unknowns = append(plan.Unknowns, "new namespace UID and runner claim")
+	} else if w.State.Attempt.ID != "" {
+		plan.Blockers = append(plan.Blockers, "select this runner workspace with --attempt ID")
 	}
 	if err = plan.target(&w, target); err != nil {
 		return LaunchPlan{}, err
@@ -104,7 +130,11 @@ func (p *LaunchPlan) target(w *Workspace, target cluster.Options) error {
 		p.Actions = append(p.Actions, "create or reuse managed cluster")
 		p.Permissions = append(p.Permissions, "manage local cluster")
 	}
-	p.Actions = append(p.Actions, "create or verify workspace namespace")
+	if p.Attempt != "" {
+		p.Actions = append(p.Actions, "create a new namespace for this attempt")
+	} else {
+		p.Actions = append(p.Actions, "create or verify workspace namespace")
+	}
 	p.Permissions = append(p.Permissions, "manage workspace resources", "pull images")
 	return nil
 }

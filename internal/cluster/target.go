@@ -27,10 +27,11 @@ type Runner interface {
 
 // Target identifies a single deployment and the paths shared with its child processes.
 type Target struct {
+	Attempt                          Attempt
 	Commands                         Runner
 	Root, Dir, Out                   string
 	Backend, Cluster, Context        string
-	Namespace, Owner                 string
+	Namespace, Owner, CheckoutID     string
 	Registry, Binary                 string
 	Kubeconfig, ClusterID, ImageMode string
 	Native                           bool

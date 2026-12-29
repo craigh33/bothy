@@ -1,0 +1,11 @@
+name: artifacts
+projects:
+  api:
+    context: ../welcome/api
+    port: 8080
+    connect: [mailpit]
+  worker:
+    artifact: {file: builds.json, image: worker}
+    container:
+      command: [sh, -c]
+      args: ["while true; do wget -qO- http://api:8080/; sleep 10; done"]

@@ -36,6 +36,12 @@ type launchSelection struct {
 
 // Launch applies source and service choices while holding the workspace launch lock.
 func (w *Workspace) Launch(action string, opt config.Options, watch bool) error {
+	if w.Attempt.ID != "" {
+		if action != "up" || watch || w.State.Namespace != "" || w.Backend != cluster.Existing || w.Approval != nil {
+			return errors.New("runner attempts require a fresh one-shot launch on an existing cluster")
+		}
+		w.Attempt = w.Attempt.WithClaim()
+	}
 	if w.Approval != nil && (action != "up" || watch) {
 		return errors.New("only one-shot up is available for approved launches")
 	}
@@ -238,6 +244,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	}
 	w.stop(w.State.Ports)
 	w.State = State{
+		Attempt:          w.Attempt,
 		ApprovalID:       w.ApprovalID,
 		ConnectionChecks: connectionChecks(c),
 		External:         c.External,
@@ -276,6 +283,11 @@ func (w *Workspace) reconcile(c config.Config) error {
 	if err := w.CheckApproval(); err != nil {
 		return err
 	}
+	if w.Attempt.ID != "" {
+		if err := w.GuardAttempt(); err != nil {
+			return err
+		}
+	}
 	if err := w.Provision(); err != nil {
 		return err
 	}
@@ -293,7 +305,7 @@ func (w *Workspace) reconcile(c config.Config) error {
 		_, isHelm := w.Plan.Releases[n]
 		if (!slices.Contains(selected, n) || isHelm && !wasHelm) && config.Name.MatchString(n) {
 			if err := w.Commands.Run(
-				w.Kube("delete", "deployment,service", "-l", "bothy.dev/workspace="+w.Owner+",bothy.dev/project="+n),
+				w.Kube("delete", "deployment,service", "-l", w.Selector()+",bothy.dev/project="+n),
 			); err != nil {
 				return err
 			}

@@ -1,0 +1,20 @@
+apiVersion: skaffold/v4beta13
+kind: Config
+metadata: {name: catalog}
+build:
+  local: {push: false}
+  tagPolicy: {inputDigest: {}}
+  artifacts:
+    - image: team-catalog
+      context: site
+      docker: {dockerfile: Dockerfile}
+manifests:
+  rawYaml: [network.yaml, local-web.yaml]
+deploy:
+  kubectl: {}
+portForward:
+  - resourceType: service
+    resourceName: catalog
+    port: 8080
+    localPort: 18080
+    address: 127.0.0.1

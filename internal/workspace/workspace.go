@@ -29,6 +29,7 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
+	Attempt          cluster.Attempt          `json:"attempt,omitzero"`
 	ConnectionChecks map[string]string        `json:"connectionChecks,omitempty"`
 	External         config.ExternalWorkloads `json:"external,omitempty"`
 	ApprovalID       string                   `json:"approvalID,omitempty"`
@@ -138,6 +139,9 @@ func readState(path, owner string) (State, error) {
 	if state == nil || (state.active() || state.Namespace != "") && state.Namespace != "bothy-"+owner {
 		return State{}, fmt.Errorf("invalid workspace identity in %s, restore it from backup", path)
 	}
+	if !state.validAttempt(owner) {
+		return State{}, errors.New("invalid saved runner attempt")
+	}
 	for _, p := range cluster.Providers() {
 		if p.Name != state.Runtime || p.Managed {
 			continue
@@ -152,6 +156,15 @@ func readState(path, owner string) (State, error) {
 		}
 	}
 	return *state, nil
+}
+
+func (s State) validAttempt(owner string) bool {
+	if s.Attempt == (cluster.Attempt{}) {
+		return true
+	}
+	env, err := s.Attempt.Environment()
+	return err == nil && s.Attempt.Valid() && s.Environment == env && s.Runtime == cluster.Existing &&
+		s.Namespace == "bothy-"+owner && s.CheckoutID != "" && ID(s.Path, env) == owner
 }
 
 // Select finds one workspace by ID, or by name and environment when all records are readable.
@@ -254,6 +267,9 @@ func (w *Workspace) Inspect(environment, namespace string) error {
 func (w *Workspace) CheckApproval() error {
 	if w.reviewed != nil && w.reviewed.digest() != w.reviewed.seen {
 		return errReviewChanged
+	}
+	if w.Attempt.NamespaceUID != "" {
+		return w.CheckAttempt()
 	}
 	if w.Approval != nil {
 		return w.Approval()

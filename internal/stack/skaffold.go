@@ -87,6 +87,9 @@ func (s *Stack) runSkaffold(ctx context.Context, action string, session devSessi
 	if len(s.Plan.Releases) > 0 {
 		args = append(args, "--label", "bothy.dev/workspace="+s.Owner)
 	}
+	if s.Attempt.ID != "" {
+		args = append(args, "--label", "bothy.dev/attempt="+s.Attempt.ID, "--label", "bothy.dev/run="+s.Attempt.Claim)
+	}
 	buildArgs, err := s.buildFlags()
 	if err != nil {
 		return err
@@ -244,6 +247,36 @@ func existingBuildFlags(target *cluster.Target) ([]string, error) {
 	}
 }
 
+func (s *Stack) bindHook(path string) error {
+	if s.Backend == cluster.Existing {
+		s.Dir = os.Getenv("BOTHY_CLUSTER_DIR")
+		s.ClusterID = os.Getenv("BOTHY_CLUSTER_ID")
+		s.Kubeconfig = os.Getenv("KUBECONFIG")
+		s.Context = os.Getenv("EXPECTED_K8S_CONTEXT")
+		s.ImageMode = os.Getenv("BOTHY_IMAGE_MODE")
+		s.Registry = os.Getenv("BOTHY_LOCAL_REGISTRY")
+		if s.ClusterID == "" || s.Cluster != s.Context {
+			return errors.New("missing or inconsistent Kubernetes target for hook")
+		}
+	}
+	if !filepath.IsAbs(path) || !filepath.IsAbs(s.Root) || !filepath.IsAbs(s.Dir) {
+		return errors.New("missing Bothy deployment settings")
+	}
+	if err := s.Bind(); err != nil {
+		return err
+	}
+	if runner := os.Getenv("BOTHY_RUNNER"); runner != "" {
+		if err := json.Unmarshal([]byte(runner), &s.Attempt); err != nil {
+			return errors.New("invalid runner claim")
+		}
+		s.CheckoutID = os.Getenv("BOTHY_RUNNER_CHECKOUT")
+		if err := s.GuardAttempt(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Hook runs a Skaffold callback with the saved plan and any manifests on stdin.
 func Hook(args []string, stdin io.Reader) error {
 	if len(args) == 0 {
@@ -262,21 +295,7 @@ func Hook(args []string, stdin io.Reader) error {
 			Owner:     os.Getenv("BOTHY_WORKSPACE"),
 		},
 	}
-	if s.Backend == cluster.Existing {
-		s.Dir = os.Getenv("BOTHY_CLUSTER_DIR")
-		s.ClusterID = os.Getenv("BOTHY_CLUSTER_ID")
-		s.Kubeconfig = os.Getenv("KUBECONFIG")
-		s.Context = os.Getenv("EXPECTED_K8S_CONTEXT")
-		s.ImageMode = os.Getenv("BOTHY_IMAGE_MODE")
-		s.Registry = os.Getenv("BOTHY_LOCAL_REGISTRY")
-		if s.ClusterID == "" || s.Cluster != s.Context {
-			return errors.New("missing or inconsistent Kubernetes target for hook")
-		}
-	}
-	if !filepath.IsAbs(path) || !filepath.IsAbs(s.Root) || !filepath.IsAbs(s.Dir) {
-		return errors.New("missing Bothy deployment settings")
-	}
-	if err := s.Bind(); err != nil {
+	if err := s.bindHook(path); err != nil {
 		return err
 	}
 	data, err := fs.ReadFile(os.DirFS(s.Out), filepath.Base(path))

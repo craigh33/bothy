@@ -1,0 +1,12 @@
+{
+  "builds": [
+    {
+      "imageName": "api",
+      "tag": "docker.io/postgrest/postgrest:v18.0@sha256:69ce4e101755c94fd8381ba9a1fc69793a1853fb53dc3482a0771da98205dcaa"
+    },
+    {
+      "imageName": "postgres",
+      "tag": "docker.io/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8"
+    }
+  ]
+}

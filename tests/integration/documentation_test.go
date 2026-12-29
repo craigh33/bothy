@@ -104,6 +104,7 @@ func TestDocumentedExamples(t *testing.T) {
 		{"existing-secret", "projects.md"},
 		{"overlay", "manifests.md"},
 		{"helm-remote", "manifests.md"},
+		{"artifacts", "projects.md"},
 	} {
 		t.Run(tc.example, func(t *testing.T) {
 			file, err := filepath.Abs(filepath.Join("../../examples", tc.example, "bothy.yaml"))

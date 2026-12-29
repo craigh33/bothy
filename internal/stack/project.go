@@ -224,7 +224,7 @@ func (r *renderer) jobStage(name, group, stage string) error {
 			"job",
 			"--ignore-not-found",
 			"-l",
-			"bothy.dev/workspace="+r.Owner,
+			r.Selector(),
 			"--field-selector",
 			"metadata.name="+name,
 		)

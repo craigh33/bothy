@@ -28,6 +28,9 @@ func (c client) List(selector string) ([]string, error) {
 	cmd.Args = append(cmd.Args, "--kube-context", c.target.Context, "--namespace", c.target.Namespace,
 		"list", "--short", "--deployed", "--failed", "--pending", "--uninstalling", "--max", "0")
 	if selector != "" {
+		if c.target.Attempt.ID != "" {
+			selector = c.target.Selector()
+		}
 		cmd.Args = append(cmd.Args, "--selector", selector)
 	}
 	output, err := c.target.Commands.Output(cmd)

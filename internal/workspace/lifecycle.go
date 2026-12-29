@@ -58,6 +58,9 @@ func (o LaunchOptions) validate(action, phase string) error {
 
 // Allows reports the actions that can be applied to this launch.
 func (s State) Allows(action string) bool {
+	if s.Attempt.ID != "" {
+		return false
+	}
 	switch action {
 	case Start:
 		return !s.active()
@@ -74,7 +77,7 @@ func (s State) Allows(action string) bool {
 }
 
 func (s State) sameLaunch(other State) bool {
-	return s.ApprovalID == other.ApprovalID &&
+	return s.Attempt == other.Attempt && s.ApprovalID == other.ApprovalID &&
 		s.Namespace == other.Namespace && s.Path == other.Path && s.CheckoutID == other.CheckoutID &&
 		maps.Equal(s.External, other.External) &&
 		s.Environment == other.Environment && s.Runtime == other.Runtime &&
@@ -125,6 +128,9 @@ func (w *Workspace) openTransition(change Transition) error {
 		return err
 	}
 	state := w.State
+	if state.Attempt.ID != "" {
+		return errors.New("use --attempt ID in the CLI for runner workspaces")
+	}
 	if change.ReviewID != "" {
 		w.reviewed = w.watchFiles(config.Options{})
 		if change.ReviewID != w.reviewID(w.reviewed) {

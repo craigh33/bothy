@@ -28,6 +28,12 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 	var report strings.Builder
 	fmt.Fprintf(&report, "Offline plan for %s · %s\nRuntime: %s  Cluster: %s  Namespace: %s\n",
 		selector, plan.ID, plan.Runtime, target, plan.Namespace)
+	if plan.Attempt != "" {
+		fmt.Fprintf(&report, "Runner attempt: %s\n", plan.Attempt)
+		if plan.NamespaceUID != "" {
+			fmt.Fprintf(&report, "Saved namespace UID: %s\n", plan.NamespaceUID)
+		}
+	}
 	for _, row := range plan.Services {
 		if ref, ok := plan.External[row.Name]; ok {
 			target := strings.Join([]string{ref.Context, ref.Namespace, ref.Deployment}, "/")
@@ -35,6 +41,9 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 			continue
 		}
 		source := row.Source
+		if row.Image != "" {
+			source += " " + row.Image
+		}
 		if !row.Enabled {
 			source = "disabled"
 		}

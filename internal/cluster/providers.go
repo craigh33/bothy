@@ -53,6 +53,7 @@ func Providers() []Provider {
 
 // Options selects a runtime for a single command. Registry pushes are opt-in per launch.
 type Options struct {
+	Attempt    string `json:"attempt,omitempty"`
 	Runtime    string `json:"runtime,omitempty"`
 	Cluster    string `json:"cluster,omitempty"`
 	Context    string `json:"context,omitempty"`

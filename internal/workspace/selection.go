@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/store"
@@ -18,6 +19,7 @@ type ServiceSelection struct {
 	Enabled  bool                `json:"enabled"`
 	Override string              `json:"override"`
 	Source   string              `json:"source"`
+	Image    string              `json:"image,omitempty"`
 	Default  bool                `json:"-"`
 	Pinned   bool                `json:"-"`
 }
@@ -113,6 +115,9 @@ func (w *Workspace) resolveServices(cfg *config.Config, opt config.Options) ([]S
 			row.Source = "chart"
 		default:
 			row.Source = "published"
+			if strings.Contains(p.Image, "@") {
+				row.Image = p.Image
+			}
 		}
 	}
 	return rows, nil

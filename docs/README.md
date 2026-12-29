@@ -13,6 +13,9 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | Several services or repositories | [Choose build contexts](getting-started.md#choose-the-build-context) and [switch between source and published images](getting-started.md#work-across-repositories) |
 | A Compose file | [Import supported services](dev-config.md#compose-import) |
 | Services another team runs | [Declare service ownership](projects.md#service-ownership) |
+| A Skaffold build result from CI | [Pin a worker while rebuilding the API](projects.md#use-a-skaffold-build-result) |
+| A team Skaffold configuration | [Preview, deploy or watch selected modules](skaffold.md) |
+| A disposable CI cluster | [Run the shop in isolated jobs](ci.md) |
 | A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |
 | Kubernetes manifests | [Use a Kustomize overlay](manifests.md#kustomize) |
 | AWS, Google Cloud or Azure dependencies | [Run local cloud services](cloud-services.md) |

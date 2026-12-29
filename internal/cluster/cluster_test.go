@@ -36,7 +36,7 @@ func TestVerify(t *testing.T) {
 				switch strings.Join(cmd.Args, " ") {
 				case "kubectl config view -o json":
 					return tc.contexts, tc.configErr
-				case `kubectl --context kind-dev -n bothy-dev get namespace bothy-dev -o jsonpath={.metadata.labels.bothy\.dev/workspace}`:
+				case `kubectl --context kind-dev -n bothy-dev get namespace bothy-dev -o jsonpath={.metadata.labels.bothy\.dev/workspace}{.metadata.labels.bothy\.dev/run}`:
 					if tc.contexts != localContexts {
 						t.Fatal("queried an unverified context")
 					}

@@ -27,6 +27,13 @@ func appleAvailable(ctx context.Context) bool {
 
 // SelectRuntime reuses the workspace target unless a runtime or context is selected.
 func (w *Workspace) SelectRuntime(o cluster.Options) error {
+	w.Attempt = w.State.Attempt
+	if o.Attempt != "" {
+		if w.Attempt.ID != "" && w.Attempt.ID != o.Attempt {
+			return errors.New("a different runner attempt owns this workspace")
+		}
+		w.Attempt.ID = o.Attempt
+	}
 	w.Provider = o.Runtime
 	if w.Provider == "" {
 		w.Provider = w.State.Runtime

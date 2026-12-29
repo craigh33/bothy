@@ -1,0 +1,29 @@
+apiVersion: skaffold/v4beta13
+kind: Config
+metadata: {name: network}
+manifests:
+  rawYaml: [network.yaml]
+deploy:
+  kubectl: {}
+---
+apiVersion: skaffold/v4beta13
+kind: Config
+metadata: {name: web}
+requires:
+  - configs: [network]
+manifests:
+  rawYaml: [web.yaml]
+deploy:
+  kubectl:
+    hooks:
+      before:
+        - host:
+            command: [echo, "Deploying the team catalog"]
+profiles:
+  - name: local
+    portForward:
+      - resourceType: service
+        resourceName: catalog
+        port: 8080
+        localPort: 18080
+        address: 127.0.0.1

@@ -1,0 +1,13 @@
+name: team-demo
+skaffold:
+  catalog:
+    file: skaffold.yaml
+    modules: [web]
+    profile: local
+    context: kind-bothy-local
+    namespace: team-catalog
+  catalog-build:
+    file: local.yaml
+    modules: [catalog]
+    context: kind-bothy-local
+    namespace: team-catalog

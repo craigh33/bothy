@@ -26,13 +26,14 @@ If the shared project uses `ports`, repeat the full list in your override to cha
 
 ## Top-level keys
 
-`projects` is required. Give each project or job a unique lowercase name starting with a letter, using letters, digits and internal hyphens, up to 63 characters. Generated workloads and Services use the project name. Helm charts can use [different resource names](#helm-settings).
+Managed workspaces require `projects`. Give each project or job a unique lowercase name starting with a letter, using letters, digits and internal hyphens, up to 63 characters. Generated workloads and Services use the project name. Helm charts can use [different resource names](#helm-settings).
 
 | Key | Value and default |
 | --- | --- |
 | `name` | Workspace name for `bothy list` and `-w`. Defaults to `bothy`. Same naming rules, up to 40 characters. The config path and optional environment determine isolation. |
 | `projects` | Map of service names to the [project settings below](#project-fields). At least one project must be enabled. |
 | `external` | Optional map of [services operated by another team or tool](#service-ownership). Defaults to empty. |
+| `skaffold` | Map of [standalone team pipelines](skaffold.md). Each entry needs `file`, `modules`, `context` and `namespace`. Optional `profile` selects a Skaffold profile. |
 | `profiles` | Map of names to project lists. Use `profiles: {frontend: [web, api], full: ["*"]}` and `bothy up --profile frontend`. |
 | `connections` | Named [existing Secret references](#existing-connections) for projects and jobs. |
 | `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets, including [local cloud services](cloud-services.md). Explicit entries start in every profile. |
@@ -86,7 +87,8 @@ projects:
 | Field | Type | Behaviour when set or omitted |
 | --- | --- | --- |
 | `deploy` | boolean | Defaults to `true`. A profile replaces this choice. [Workspace switches](cli.md#change-a-service) override the profile. Naming a project in `bothy dev NAME` enables it for that session. |
-| `image` | string | Published image with optional tag or digest. Without it, Bothy builds locally unless a [Helm chart](#helm-settings) supplies the image. With it, Bothy pulls the image unless a local build is selected. |
+| `image` | string | Published image with optional tag or digest. Without a published source, Bothy builds locally unless a [Helm chart](#helm-settings) supplies the image. |
+| `artifact` | map | Select a [published image by digest](#use-a-skaffold-build-result) from a local Skaffold result using `file` and `image`. Omit `image` and `tag` at project level. |
 | `tag` | string | Overrides the tag on a published image. The default is the embedded tag or `latest`. Incompatible with a digest. |
 | `build` | boolean | Set `true` to build locally even with an image. Set `false` to use a published image or the chart’s default. |
 | `context` | path | Directory sent to the builder, relative to the config. Defaults to `.` for a source-only app. With `repo` or a local build of an image-backed project it defaults to `../<name>`. [Path examples](getting-started.md#choose-the-build-context). |
@@ -94,7 +96,39 @@ projects:
 | `ref` | string | Optional branch or tag for that clone. Requires `repo`. Defaults to the repository’s default branch. |
 | `platform` | string | Optional platform for a published image on a Bothy-managed cluster, such as `linux/amd64`. Omit on existing clusters so Kubernetes selects the image. Foreign binaries need emulation on the node. |
 
-`bothy use local api` and `bothy use published api` remember a source per workspace. Disabling a project skips its build and preserves that choice. `bothy use default api` clears it. For a single run, `bothy dev api` builds the API and enabled source-only projects, using published images for other projects that have them. `--published` requires an image for each selected application unless supplied by a chart.
+`bothy use local api` and `bothy use published api` remember a source per workspace. Disabling a project skips its build and preserves that choice. `bothy use default api` clears it. For a single run, `bothy dev api` builds the API and enabled source-only projects, using published images for other projects that have them. `--published` requires a published source for each selected application unless supplied by a chart.
+
+### Use a Skaffold build result
+
+To rebuild one service while keeping another at the version built by CI, copy the trusted JSON from [`skaffold build --file-output=builds.json`](https://skaffold.dev/docs/references/cli/#skaffold-build) into the config directory. Bothy reads the file when selecting a published source. Disabled projects and local builds skip it.
+
+Try [the example](../examples/artifacts) with a [build from `main`](getting-started.md#install-with-go). Its [sample result](../examples/artifacts/builds.json) pins BusyBox as the worker. The API uses the [welcome project](../examples/welcome/api).
+
+```yaml
+name: artifacts
+projects:
+  api:
+    context: ../welcome/api
+    port: 8080
+    connect: [mailpit]
+  worker:
+    artifact: {file: builds.json, image: worker}
+    container:
+      command: [sh, -c]
+      args: ["while true; do wget -qO- http://api:8080/; sleep 10; done"]
+```
+
+From the Bothy checkout, run the following commands.
+
+```sh
+cd examples/artifacts
+bothy plan --json
+bothy dev api
+```
+
+The plan shows `api` as local and the resolved `worker` digest in `services[].image`. Edit the text returned by `GET /` in `../welcome/api/main.go`. After the rebuild, run `bothy logs worker --tail 5 --follow=false` in another terminal in the same directory. The worker polls the updated API every ten seconds with the same image. Stop the watch with Ctrl-C and run `bothy down`.
+
+Use a regular file up to 4 MiB under the config directory. `artifact.image` must match exactly one `builds[].imageName`. Its `tag` must include a complete repository and digest. A tag alone can change and Bothy rejects it. To pin the same image directly, replace the `artifact` line with `image: docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028`.
 
 ### Build options
 

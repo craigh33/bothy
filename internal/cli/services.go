@@ -63,6 +63,9 @@ func listServices(out io.Writer, asJSON bool, rows []workspace.ServiceSelection)
 			}
 			continue
 		}
+		if row.Image != "" {
+			row.Source += " " + row.Image
+		}
 		if _, err := fmt.Fprintf(
 			table,
 			"%s\t%s\t%t\t%s\t%s\n",
