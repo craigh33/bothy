@@ -3,8 +3,10 @@ package workspace
 import (
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -32,7 +34,7 @@ func (m *Workspace) rejectDirty() bool {
 	if m.Selection == nil || !m.Selection.Changed() {
 		return false
 	}
-	m.Problem = "Save or discard service changes first."
+	m.Problem = i18n.T("Save or discard service changes first.")
 	m.changed()
 	return true
 }
@@ -67,13 +69,51 @@ func (m *Workspace) edit(index int, reset bool) {
 	m.changed()
 }
 
+// StageDefaults routes the command palette through the same draft as row edits.
+func (m *Workspace) StageDefaults(owner, projects string) error {
+	if m.closed.Load() || m.Current.Owner != owner || m.Busy != "" || m.Selection == nil || m.Selection.Changed() {
+		return errors.New(i18n.T("The workspace changed. Review the action again."))
+	}
+	next := *m.Selection
+	next.Rows = slices.Clone(next.Rows)
+	requested := map[string]bool{}
+	if projects != "" {
+		for name := range strings.SplitSeq(projects, ",") {
+			requested[strings.TrimSpace(name)] = true
+		}
+	}
+	for i, row := range next.Rows {
+		if projects != "" && !requested[row.Name] {
+			continue
+		}
+		delete(requested, row.Name)
+		if row.Override != "default" {
+			if err := next.Reset(i); err != nil {
+				return err
+			}
+		}
+	}
+	if len(requested) != 0 {
+		return errors.New(i18n.T("Unknown project."))
+	}
+	m.Notice, m.Problem = "", ""
+	if next.Changed() {
+		m.saved, m.Selection = m.Selection, &next
+	} else {
+		m.Notice = "Already using defaults."
+	}
+	m.Page = WorkspacePage
+	m.changed()
+	return nil
+}
+
 // Save applies all staged changes atomically, preserving them on conflict.
 func (m *Workspace) Save() {
-	if m.closed.Load() || m.Busy != "" || m.Selection == nil || !m.Selection.Changed() {
+	if m.closed.Load() || m.Page == LibraryPage || m.Busy != "" || m.Selection == nil || !m.Selection.Changed() {
 		return
 	}
 	if !m.Selection.HasEnabled() {
-		m.Problem = "Keep at least one project enabled."
+		m.Problem = i18n.T("Keep at least one project enabled.")
 		m.changed()
 		return
 	}
@@ -89,7 +129,7 @@ func (m *Workspace) Save() {
 			m.Busy = ""
 			switch {
 			case errors.Is(err, app.ErrLaunchChanged):
-				m.Problem = "Launch options changed. Discard your edits to reload the current settings."
+				m.Problem = i18n.T("Launch options changed. Discard your edits to reload the current settings.")
 			case err != nil:
 				m.Problem = err.Error()
 			default:

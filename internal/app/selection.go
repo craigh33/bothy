@@ -45,8 +45,11 @@ func OpenSelection(w workspace.Workspace) (*Selection, error) {
 // State reports the launch associated with the current selection.
 func (s *Selection) State() workspace.State { return s.w.State }
 
-// Watching reports whether the current launch watches saved switches.
-func (s *Selection) Watching() bool { return s.w.State.Allows(workspace.Unwatch) }
+// Watching includes changes saved during startup, which the watcher picks up once ready.
+func (s *Selection) Watching() bool {
+	state := s.w.State
+	return state.WatchConfig && (state.Phase == "starting" || state.Phase == "watching")
+}
 
 // Changed reports whether any edits are pending.
 func (s *Selection) Changed() bool { return !slices.Equal(s.original, s.Rows) }

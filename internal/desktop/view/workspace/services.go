@@ -8,11 +8,11 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 	"github.com/craigh33/bothy/internal/workspace"
@@ -21,108 +21,171 @@ import (
 func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	d.name = ui.Clipped("")
 	d.name.TextStyle.Bold = true
-	d.name.SizeName = theme.SizeNameHeadingText
+	d.name.SizeName = theme.SizeNameSubHeadingText
 	d.phase = ui.Clipped("")
-	d.phase.Alignment = fyne.TextAlignTrailing
-	d.phase.Importance = widget.SuccessImportance
-	d.path = ui.Clipped("")
-	d.path.Selectable = true
-	d.path.SizeName = theme.SizeNameCaptionText
-	title := container.NewGridWithColumns(2, d.name, d.phase)
-	toolbar := container.NewHBox()
-	icons := []fyne.Resource{
-		theme.MediaPlayIcon(),
-		theme.MediaStopIcon(),
-		theme.MediaReplayIcon(),
-		theme.VisibilityIcon(),
-	}
-	for i, change := range viewmodel.Actions(workspace.State{}) {
-		b := widget.NewButtonWithIcon(change.Title, icons[i], nil)
-		if change.Action == workspace.Start {
-			b.Importance = widget.HighImportance
+	d.launch = ui.Button("", theme.MoreHorizontalIcon(), d.workspaceMenu)
+	d.lifecycle = widget.NewButton("", nil)
+	d.watch = ui.Button("", theme.VisibilityIcon(), nil)
+	d.header = container.NewBorder(
+		nil,
+		d.phase,
+		nil,
+		container.NewCenter(container.NewHBox(d.watch, d.lifecycle, d.launch)),
+		d.name,
+	)
+	d.readAt = ui.Clipped("")
+	d.readAt.SizeName = theme.SizeNameCaptionText
+	d.readAt.Importance = widget.LowImportance
+	d.refresh = ui.Button("", theme.ViewRefreshIcon(), func() { d.model.Refresh(); d.model.RefreshInventory() })
+	d.pause = ui.Button("", theme.MediaPauseIcon(), func() {
+		d.paused = !d.paused
+		if !d.paused {
+			d.model.Refresh()
 		}
-		d.actions = append(d.actions, b)
-		toolbar.Add(b)
-	}
-	d.launch = ui.Button("Launch options", theme.SettingsIcon(), func() {
-		menu := fyne.NewMenu("Launch options",
-			fyne.NewMenuItem("Start with options", func() { d.tools.Show(app.Up) }),
-			fyne.NewMenuItem("Develop with options", func() { d.tools.Show(app.Dev) }),
-		)
-		pop := widget.NewPopUpMenu(menu, d.window.Canvas())
-		pop.ShowAtRelativePosition(fyne.NewPos(0, d.launch.Size().Height), d.launch)
+		d.render()
 	})
-	refresh := ui.Button("", theme.ViewRefreshIcon(), func() { d.model.Refresh(); d.model.RefreshInventory() })
-	auto := widget.NewCheck("Auto refresh", func(enabled bool) {
-		d.paused = !enabled
-		if d.table != nil {
-			d.updateRows()
+	d.warning = ui.Button(i18n.T("Warnings"), theme.WarningIcon(), func() { d.showScope(app.Warnings) })
+	d.metrics = ui.Button(i18n.T("Metrics"), theme.GridIcon(), func() { d.showScope(app.Metrics) })
+	foot := container.NewBorder(
+		nil,
+		nil,
+		container.NewHBox(d.pause, d.refresh),
+		container.NewHBox(d.metrics, d.warning),
+		d.readAt,
+	)
+	top := container.NewVBox(d.header, d.pendingChanges())
+	d.panes = &panelLayout{model: d.model}
+	compact := widget.NewButtonWithIcon("", theme.NavigateNextIcon(), nil)
+	compact.OnTapped = func() { d.panes.detail = !d.panes.detail; d.body.Refresh() }
+	d.panes.switcher = compact
+	d.body = container.New(d.panes, d.servicesContent(), d.consoleContent(), d.detailContent(), compact)
+	main := container.NewBorder(top, foot, nil, nil, d.body)
+	return container.New(&railLayout{model: d.model}, d.sidebar(), main)
+}
+
+func (d *dashboard) showScope(view app.View) {
+	d.panes.detail = true
+	d.model.Select(d.model.Selected, view)
+	d.body.Refresh()
+}
+
+func (d *dashboard) workspaceMenu() {
+	items := []*fyne.MenuItem{}
+	w := d.model.Current
+	for _, change := range viewmodel.Actions(w.State) {
+		secondary := change.Action == workspace.Restart ||
+			change.Action == workspace.Stop && w.State.Allows(workspace.Start)
+		if secondary && w.State.Allows(change.Action) {
+			items = append(items, fyne.NewMenuItem(i18n.T(change.Title), func() { d.review(change, w) }))
 		}
-	})
-	auto.SetChecked(true)
-	toolbar.Add(d.launch)
-	toolbar.Add(layout.NewSpacer())
-	toolbar.Add(auto)
-	toolbar.Add(refresh)
-	top := container.NewVBox(title, d.path, inset(0, controlPadding, toolbar))
-	split := container.NewVSplit(d.servicesContent(), d.detailContent())
-	split.Offset = 0.52
-	return container.NewBorder(container.NewVBox(top, d.pendingChanges()), nil, nil, nil, split)
+	}
+	items = append(items, fyne.NewMenuItem(i18n.T("Start with options"), func() { d.tools.Show(app.Up) }),
+		fyne.NewMenuItem(i18n.T("Develop with options"), func() { d.tools.Show(app.Dev) }),
+		fyne.NewMenuItem(i18n.T("Project file"), func() { ui.Transcript(d.window, w.State.String(), w.File) }))
+	menu := fyne.NewMenu(w.State.String(), items...)
+	pop := widget.NewPopUpMenu(menu, d.window.Canvas())
+	pop.ShowAtRelativePosition(fyne.NewPos(0, d.launch.Size().Height), d.launch)
 }
 
 func (d *dashboard) updateActions() {
 	m := d.model
 	w := m.Current
-	dirty := m.Selection != nil && m.Selection.Changed()
-	blocked := m.Busy != "" || dirty
-	for i, change := range viewmodel.Actions(w.State) {
-		b := d.actions[i]
-		b.SetText(change.Title)
-		b.OnTapped = func() {
-			target := w.State.String() + "\n" + w.File
-			if w.State.Cluster != "" {
-				target += "\nCluster   " + w.State.Cluster
-			}
-			msg := widget.NewLabel(target + "\n\n" + change.Warning)
-			msg.Wrapping = fyne.TextWrapWord
-			confirm := dialog.NewCustomConfirm(
-				change.Title+" workspace",
-				change.Title,
-				"Cancel",
-				container.NewVScroll(msg),
-				func(ok bool) {
-					if ok {
-						d.model.Transition(change.Action, w)
-					}
-				},
-				d.window,
-			)
-			const reviewWidth, reviewHeight = 500, 300
-			confirm.Resize(fyne.NewSize(reviewWidth, reviewHeight))
-			confirm.Show()
+	blocked := m.Busy != "" || m.Selection != nil && m.Selection.Changed()
+	if !w.State.Allows(workspace.Start) && !w.State.Allows(workspace.Stop) {
+		d.lifecycle.Hide()
+	}
+	if !w.State.Allows(workspace.Watch) && !w.State.Allows(workspace.Unwatch) {
+		d.watch.Hide()
+	}
+	for _, change := range viewmodel.Actions(w.State) {
+		if !w.State.Allows(change.Action) || change.Action == workspace.Restart {
+			continue
 		}
-		if blocked || !w.State.Allows(change.Action) {
+		button := d.lifecycle
+		switch change.Action {
+		case workspace.Start:
+			button.Importance = widget.HighImportance
+			button.SetIcon(theme.MediaPlayIcon())
+		case workspace.Stop:
+			if w.State.Allows(workspace.Start) {
+				continue
+			}
+			button.Importance = widget.MediumImportance
+			button.SetIcon(theme.MediaStopIcon())
+		default:
+			button = d.watch
+		}
+		button.SetText(i18n.T(change.Title))
+		button.OnTapped = func() { d.review(change, w) }
+		button.Show()
+	}
+	for _, b := range []*widget.Button{d.lifecycle, d.launch, d.watch} {
+		if blocked {
 			b.Disable()
 		} else {
 			b.Enable()
 		}
 	}
-	if blocked {
-		d.launch.Disable()
+	d.header.Refresh()
+	d.updateReadTime()
+}
+
+func (d *dashboard) updateReadTime() {
+	m := d.model
+	if d.paused {
+		d.pause.SetIcon(theme.MediaPlayIcon())
+		d.readAt.SetText(i18n.T("Refresh paused"))
 	} else {
-		d.launch.Enable()
+		d.pause.SetIcon(theme.MediaPauseIcon())
+		d.readAt.SetText("")
+		if !m.LastObserved.IsZero() {
+			d.readAt.SetText(i18n.T("Updated %s", i18n.Time(m.LastObserved)))
+		}
 	}
+	if m.Snapshot.Err != nil || m.Snapshot.SelectionErr != nil {
+		d.readAt.SetText(i18n.T("Unavailable"))
+		if !m.LastObserved.IsZero() {
+			d.readAt.SetText(i18n.T("Last known · %s", i18n.Time(m.LastObserved)))
+		}
+	}
+}
+
+func (d *dashboard) review(change viewmodel.Change, w workspace.Workspace) {
+	target := w.State.String() + "\n" + w.File
+	if w.State.Cluster != "" {
+		target += "\n" + i18n.T("Cluster") + "   " + w.State.Cluster
+	}
+	if w.State.Profile != "" {
+		target += "\n" + i18n.T("Profile") + "   " + w.State.Profile
+	}
+	msg := widget.NewLabel(target + "\n\n" + i18n.T(change.Warning))
+	msg.Wrapping = fyne.TextWrapBreak
+	confirm := dialog.NewCustomWithoutButtons(i18n.T(change.Title), container.NewVScroll(msg), d.window)
+	cancel := widget.NewButton(i18n.T("Cancel"), confirm.Hide)
+	run := widget.NewButton(i18n.T(change.Title), func() { confirm.Hide(); d.model.Transition(change.Action, w) })
+	run.Importance = widget.HighImportance
+	if change.Action == workspace.Stop {
+		run.Importance = widget.DangerImportance
+	}
+	confirm.SetButtons([]fyne.CanvasObject{cancel, run})
+	const width, height = 500, 265
+	size := ui.DialogSize(d.window, width, height)
+	if confirm.MinSize().Width > size.Width {
+		confirm.SetButtons([]fyne.CanvasObject{container.NewGridWithColumns(1, cancel, run)})
+	}
+	confirm.Resize(size)
+	confirm.Show()
+	d.window.Canvas().Focus(cancel)
 }
 
 func (d *dashboard) serviceMenu() {
 	m := d.model
-	name := m.Selected
-	if name == "" {
+	if m.Selected == "" {
 		return
 	}
-	menu := fyne.NewMenu(name)
+	menu := fyne.NewMenu(m.Selected)
 	for _, t := range m.ServiceActions() {
-		menu.Items = append(menu.Items, fyne.NewMenuItem(t.Title, func() { d.tools.Show(t.ID) }))
+		menu.Items = append(menu.Items, fyne.NewMenuItem(i18n.T(t.Title), func() { d.tools.Show(t.ID) }))
 	}
 	if len(menu.Items) == 0 {
 		d.tools.Show("")

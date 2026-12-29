@@ -92,6 +92,7 @@ jobs:
         timeout-minutes: 2
         env:
           BOTHY_HOME: ${{ runner.temp }}/desktop-state
+          XDG_CONFIG_HOME: ${{ runner.temp }}/desktop-config
           KUBECONFIG: ${{ runner.temp }}/isolated.yaml
         run: |
           if [ "$RUNNER_OS" = macOS ]; then

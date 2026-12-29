@@ -78,3 +78,16 @@ func TestGermanCatalogue(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspacePhases(t *testing.T) {
+	SetLanguage("de")
+	t.Cleanup(func() { SetLanguage("en-GB") })
+	for _, phase := range []string{"Not started", "starting", "running", "watching", "watch ended", "stopped", "failed"} {
+		if T(phase) == phase {
+			t.Errorf("untranslated phase %q", phase)
+		}
+	}
+	if got := T("Saved · Refresh failed. %s", "Ready"); got != "Gespeichert · Aktualisierung fehlgeschlagen. Ready" {
+		t.Fatal("changed raw error", got)
+	}
+}

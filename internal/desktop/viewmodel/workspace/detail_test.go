@@ -78,14 +78,16 @@ func TestDetails(t *testing.T) {
 	}
 }
 
-func TestMetricsReadFailure(t *testing.T) {
+func TestDetailsReadFailure(t *testing.T) {
 	s := app.Snapshot{
 		Err:  errors.New("cluster offline"),
 		Rows: []status.Service{{Name: "api", Usage: &status.Usage{CPU: 2}}},
 	}
-	lines := Details(s, "api", app.Metrics, "")
-	if len(lines) != 1 || lines[0] != s.Err.Error() {
-		t.Fatal("outdated metrics", lines)
+	for _, view := range []app.View{app.Warnings, app.Metrics, app.Previous, app.Events, app.Logs, app.Grafana} {
+		lines := Details(s, "api", view, "filter")
+		if !slices.Equal(lines, []string{s.Err.Error()}) {
+			t.Errorf("view %d hid failure: %q", view, lines)
+		}
 	}
 }
 

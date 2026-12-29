@@ -41,7 +41,7 @@ type Snapshot struct {
 	Grafana    *GrafanaEndpoints
 	Updated    time.Time
 
-	Err, SelectionErr, DetailErr error
+	Err, SelectionErr, DetailErr, UsageErr error
 }
 
 // GrafanaEndpoints reports the selected dashboard and exposed telemetry receivers.
@@ -50,9 +50,21 @@ type GrafanaEndpoints struct {
 	Offline                 bool
 }
 
-// Inspect uses a fresh workspace copy so concurrent requests cannot redirect
-// each other's cluster context or namespace.
+// Inspect reads the service or workspace pane requested by a client.
 func Inspect(ctx context.Context, w workspace.Workspace, selected string, view View) Snapshot {
+	return Inspection{Selected: selected, View: view}.Read(ctx, w)
+}
+
+// Inspection can request resource samples alongside the selected pane.
+type Inspection struct {
+	Selected  string
+	View      View
+	WithUsage bool
+}
+
+// Read uses one verified workspace for health, details and optional charts.
+func (q Inspection) Read(ctx context.Context, w workspace.Workspace) Snapshot {
+	selected, view := q.Selected, q.View
 	w, err := Open(w)
 	if err != nil {
 		return Snapshot{Err: err}
@@ -86,7 +98,6 @@ func Inspect(ctx context.Context, w workspace.Workspace, selected string, view V
 	}
 	switch view {
 	case Overview:
-		return s
 	case Logs, Previous:
 		s.Logs, s.DetailErr = logLines(ctx, &w, row, view == Previous)
 	case Events, Warnings:
@@ -95,6 +106,13 @@ func Inspect(ctx context.Context, w workspace.Workspace, selected string, view V
 		s.DetailErr = status.Measure(ctx, &w, s.Rows)
 	case Grafana:
 		s.Grafana = grafanaEndpoints(&w, s.Rows, row.Name)
+	}
+	if q.WithUsage && view != Metrics && len(s.Rows) > 0 && s.Err == nil {
+		// A cluster without a metrics provider must still deliver its logs.
+		const budget = 1500 * time.Millisecond
+		metrics, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
+		s.UsageErr = status.Measure(metrics, &w, s.Rows)
 	}
 	return s
 }

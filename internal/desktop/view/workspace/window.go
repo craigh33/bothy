@@ -19,9 +19,13 @@ import (
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/assets"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
+	libraryview "github.com/craigh33/bothy/internal/desktop/view/library"
 	"github.com/craigh33/bothy/internal/desktop/view/session"
+	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	"github.com/craigh33/bothy/internal/desktop/view/tools"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
+	"github.com/craigh33/bothy/internal/desktop/viewmodel/library"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -34,25 +38,44 @@ type Options struct {
 }
 
 type dashboard struct {
-	sessions               session.Group
-	tools                  tools.Panel
-	ctx                    context.Context
-	window                 fyne.Window
-	model                  *viewmodel.Workspace
-	version                string
-	list                   *widget.List
-	listHint               *widget.Label
-	paused                 bool
-	welcome, workspace     fyne.CanvasObject
-	message                *widget.Label
-	more                   *widget.Button
-	name, phase, path      *widget.Label
-	actions                []*widget.Button
+	sessions                             session.Group
+	tools                                tools.Panel
+	ctx                                  context.Context
+	window                               fyne.Window
+	model                                *viewmodel.Workspace
+	version                              string
+	list                                 *widget.List
+	projects                             []workspace.State
+	history                              *library.Library
+	library                              *libraryview.View
+	opened                               uint64
+	workspaceNav, libraryNav, consoleNav *widget.Button
+	toolbar, active                      *fyne.Container
+	body                                 *fyne.Container
+	panes                                *panelLayout
+	console                              *widget.List
+	refresh                              *widget.Button
+	header                               *fyne.Container
+	pause                                *widget.Button
+	watch                                *widget.Button
+	lifecycle                            *widget.Button
+	warning                              *widget.Button
+	metrics                              *widget.Button
+	readAt                               *widget.Label
+
+	paused, smoke      bool
+	welcome, workspace fyne.CanvasObject
+	message            *widget.Label
+	more               *widget.Button
+	footer             *fyne.Container
+	name, phase        *widget.Label
+
 	apply, discard, launch *widget.Button
+	services               servicePanel
+	pending                *fyne.Container
+	consoleRows            []viewmodel.Row
 	rows                   []viewmodel.Row
 	table                  *widget.List
-	pending                *fyne.Container
-	services               servicePanel
 	selected, summary      *widget.Label
 	details                detailPanel
 }
@@ -60,23 +83,32 @@ type dashboard struct {
 // Run owns the graphical event loop. Closing the app stops reads and terminal
 // sessions. Detached Bothy workers remain available to all clients.
 func Run(gui fyne.App, client app.Client, opt Options) error {
-	gui.Settings().SetTheme(bothyTheme{theme.DefaultTheme()})
+	settingsErr := settings.Apply(gui)
 	gui.SetIcon(fyne.NewStaticResource("Icon.png", assets.Icon))
 	ctx, cancel := context.WithCancel(context.Background())
 	w := gui.NewWindow("Bothy")
 	w.SetMaster()
 	w.SetOnClosed(cancel)
 	d := newDashboard(ctx, w, client, opt.Version)
+	d.smoke = opt.Smoke
+	if settingsErr != nil {
+		dialog.ShowInformation(i18n.T("Could not load settings"), settingsErr.Error(), w)
+	}
 	defer d.model.Close()
 	defer d.sessions.Wait()
 	defer cancel()
 	requestClose := func() {
 		if d.model.Selection != nil && d.model.Selection.Changed() {
-			dialog.ShowConfirm("Discard service edits?", "Unsaved changes will be lost.", func(ok bool) {
-				if ok {
-					w.Close()
-				}
-			}, w)
+			dialog.ShowConfirm(
+				i18n.T("Discard service edits?"),
+				i18n.T("Unsaved changes will be lost."),
+				func(ok bool) {
+					if ok {
+						w.Close()
+					}
+				},
+				w,
+			)
 			return
 		}
 		w.Close()
@@ -84,14 +116,16 @@ func Run(gui fyne.App, client app.Client, opt Options) error {
 	w.SetCloseIntercept(requestClose)
 	if tray, ok := gui.(desktop.App); ok {
 		tray.SetSystemTrayIcon(gui.Icon())
-		quit := fyne.NewMenuItem("Quit", requestClose)
+		quit := fyne.NewMenuItem(i18n.T("Quit"), requestClose)
 		quit.IsQuit = true
-		show := fyne.NewMenuItem("Show Bothy", func() { w.Show(); w.RequestFocus() })
+		show := fyne.NewMenuItem(i18n.T("Show Bothy"), func() { w.Show(); w.RequestFocus() })
 		tray.SetSystemTrayMenu(fyne.NewMenu("Bothy", show, quit))
 	}
 	d.model.RefreshInventory()
 	if opt.Project != nil {
 		d.model.Open(*opt.Project)
+	} else if recent := d.history.Last(); !opt.Smoke && recent.Path != "" {
+		d.resume(recent)
 	}
 	go d.poll()
 	if opt.Smoke {
@@ -108,16 +142,8 @@ func newDashboard(ctx context.Context, w fyne.Window, client app.Client, version
 	d := &dashboard{ctx: ctx, window: w, version: version}
 	d.model = viewmodel.NewWorkspace(client, fyne.Do, d.render)
 	d.tools = tools.Panel{Window: w, Client: client, Context: ctx, Sessions: &d.sessions, Model: d.model}
-	d.message = ui.Clipped("")
-	d.welcome = d.welcomeContent()
-	d.workspace = d.workspaceContent()
-	d.workspace.Hide()
-	d.more = ui.Button("Details", theme.InfoIcon(), func() { ui.Transcript(d.window, "Workspace", d.message.Text) })
-	d.more.Hide()
-	footer := container.NewBorder(nil, nil, nil, d.more, d.message)
-	main := container.NewBorder(nil, footer, nil, nil, container.NewStack(d.welcome, d.workspace))
-	w.SetPadded(false)
-	w.SetContent(container.NewBorder(nil, nil, d.sidebar(), nil, inset(contentMargin, navMargin, main)))
+	d.history = library.New(client.Home, fyne.CurrentApp().Preferences())
+	d.rebuild()
 	const windowWidth, windowHeight = 1160, 760
 	w.Resize(fyne.NewSize(windowWidth, windowHeight))
 	for _, binding := range []struct {
@@ -146,22 +172,23 @@ func (d *dashboard) poll() {
 			count++
 			inventory := count%5 == 0
 			fyne.Do(func() {
-				if d.ctx.Err() != nil || d.paused {
+				if d.ctx.Err() != nil {
 					return
 				}
 				if inventory {
 					d.model.RefreshInventory()
 				}
-				d.model.Refresh()
+				if !d.paused && d.model.Page != viewmodel.LibraryPage {
+					d.model.Refresh()
+				}
 			})
 		}
 	}
 }
 
 const (
-	navMargin     = 16
-	contentMargin = 22
-	sidebarWidth  = 204
+	navMargin    = 16
+	sidebarWidth = 204
 )
 
 func (d *dashboard) browse(address string) {
@@ -180,12 +207,16 @@ func (d *dashboard) browse(address string) {
 func (d *dashboard) render() {
 	m := d.model
 	w := m.Current
-	if m.InventoryHint == "" {
-		d.listHint.Hide()
-	} else {
-		d.listHint.SetText(m.InventoryHint)
-		d.listHint.Show()
+	if m.Opened != d.opened {
+		d.opened = m.Opened
+		if !d.smoke {
+			d.history.Remember(w)
+		}
+		d.paused = false
+		d.panes.detail = false
 	}
+	d.projects = d.history.Entries(m.Workspaces, "")
+	d.library.Update(m.Workspaces, m.InventoryHint)
 	d.list.Refresh()
 	d.message.Importance = widget.MediumImportance
 	d.more.Hide()
@@ -193,28 +224,75 @@ func (d *dashboard) render() {
 		d.message.Importance = widget.DangerImportance
 		d.more.Show()
 	}
-	d.message.SetText(cmp.Or(m.Busy, m.Problem, m.Notice))
+	d.message.SetText(cmp.Or(i18n.T(m.Busy), m.Problem, i18n.T(m.Notice)))
 	d.message.Refresh()
-	if w.File == "" {
+	if d.message.Text == "" {
+		d.footer.Hide()
+	} else {
+		d.footer.Show()
+	}
+	d.updatePage()
+	if w.File == "" || m.Page == viewmodel.LibraryPage {
 		return
 	}
-	d.welcome.Hide()
-	d.workspace.Show()
 	d.name.SetText(w.State.String())
-	d.path.SetText(w.File)
-	d.phase.Importance = widget.SuccessImportance
-	if w.State.Phase == "failed" || w.State.Phase == "watch ended" {
+
+	switch w.State.Phase {
+	case "failed", "watch ended":
 		d.phase.Importance = widget.DangerImportance
+	case "running", "watching":
+		d.phase.Importance = widget.SuccessImportance
+	default:
+		d.phase.Importance = widget.MediumImportance
 	}
-	d.phase.SetText(
-		fmt.Sprintf(
-			"%s    ·    %s    ·    %s",
-			cmp.Or(w.State.Phase, "Not started"),
-			cmp.Or(w.State.Cluster, "Auto runtime"),
-			cmp.Or(w.State.Profile, "Default profile"),
-		),
-	)
+	phase := i18n.T(cmp.Or(w.State.Phase, "Not started"))
+	cluster := cmp.Or(w.State.Cluster, i18n.T("Auto runtime"))
+	profile := cmp.Or(w.State.Profile, i18n.T("Default profile"))
+	d.phase.SetText(phase + "   ·   " + cluster + "   ·   " + profile)
+	d.phase.Refresh()
 	d.updateActions()
 	d.updateRows()
 	d.updateDetails()
+	d.updateConsole()
+}
+
+// Rebuild only the widgets on a language change. Keep the workspace, draft
+// edits and terminal sessions attached to the same model.
+func (d *dashboard) rebuild() {
+	w := d.window
+	wasDetail := d.panes != nil && d.panes.detail
+	old := d.details
+	d.details = detailPanel{}
+	d.services = servicePanel{}
+	d.message = ui.Clipped("")
+
+	d.library = libraryview.New(d.history, libraryview.Actions{
+		Open: func() { d.tools.Show(app.OpenProject) }, Create: func() { d.tools.Show(app.Init) },
+		Refresh: d.model.RefreshInventory, Choose: d.choose,
+	})
+	d.welcome = d.library.Container
+	d.workspace = d.workspaceContent()
+	d.workspace.Hide()
+	d.more = ui.Button(
+		i18n.T("Details"),
+		theme.InfoIcon(),
+		func() { ui.Transcript(d.window, i18n.T("Workspace"), d.message.Text) },
+	)
+	d.more.Hide()
+	d.footer = container.NewBorder(nil, nil, nil, d.more, d.message)
+	main := container.NewBorder(d.navigation(), d.footer, nil, nil, container.NewStack(d.welcome, d.workspace))
+	w.SetPadded(false)
+	w.SetContent(inset(navMargin, navMargin, main))
+
+	d.panes.detail = wasDetail
+	if old.filter != nil {
+		d.details.owner = old.owner
+		d.details.saved = old.saved
+		d.details.current = old.current
+		d.details.filter.SetText(old.filter.Text)
+	}
+	d.render()
+	if old.list != nil {
+		d.details.list.ScrollToOffset(old.list.GetScrollOffset())
+	}
 }

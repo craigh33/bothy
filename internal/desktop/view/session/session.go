@@ -5,6 +5,7 @@ package session
 
 import (
 	"context"
+	"image/color"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,7 @@ func (s *Group) OpenSession(
 	controls := container.NewHBox(closeButton)
 	var session platform.Session
 	var body fyne.CanvasObject
+	var focus *terminal.Terminal
 	var logs *logPanel
 	if tool.ID == app.Follow {
 		logs = newLogPanel()
@@ -63,12 +65,13 @@ func (s *Group) OpenSession(
 		controls = container.NewHBox(logs.pause, logs.copyLogs, closeButton)
 		logs.status = status
 	} else {
-		body, session = newSessionTerminal(ctx, status)
+		focus, session = newSessionTerminal(ctx, status)
+		body = container.NewThemeOverride(focus, terminalTheme{theme.DefaultTheme()})
 	}
 	footer := container.NewBorder(nil, nil, nil, controls, status)
 	window.SetContent(container.NewBorder(header, footer, nil, nil, body))
 	window.Show()
-	if focus, ok := body.(fyne.Focusable); ok {
+	if focus != nil {
 		window.Canvas().Focus(focus)
 	}
 	s.Add(1)
@@ -99,6 +102,23 @@ func (s *Group) OpenSession(
 			}
 		})
 	}()
+}
+
+// Terminal uses the widget text size for glyphs and the PTY cell geometry.
+type terminalTheme struct{ fyne.Theme }
+
+func (terminalTheme) Size(name fyne.ThemeSizeName) float32 {
+	active := fyne.CurrentApp().Settings().Theme()
+	if name == theme.SizeNameText {
+		if size := active.Size(ui.SizeNameCode); size > 0 {
+			return size
+		}
+	}
+	return active.Size(name)
+}
+
+func (terminalTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
+	return fyne.CurrentApp().Settings().Theme().Color(name, variant)
 }
 
 func newSessionTerminal(ctx context.Context, status *widget.Label) (*terminal.Terminal, platform.Session) {

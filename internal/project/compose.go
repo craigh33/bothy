@@ -23,7 +23,7 @@ type composeService struct {
 	Environment         map[string]any
 }
 
-func compose(path string) (map[string]service, error) {
+func compose(cwd, path string) (map[string]service, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -42,10 +42,6 @@ func compose(path string) (map[string]service, error) {
 	}
 	portRE := regexp.MustCompile(`^(?:(?:127\.0\.0\.1:)?([0-9]+):)?([0-9]+)(?:/tcp)?$`)
 	projects := map[string]service{}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
 	for name, s := range cfg.Services {
 		if !config.Name.MatchString(name) {
 			return nil, fmt.Errorf("invalid service name %q", name)

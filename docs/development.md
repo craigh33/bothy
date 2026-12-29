@@ -46,11 +46,13 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 
 ### Desktop features
 
-[Desktop startup](../cmd/bothy-desktop/main.go) connects the shared client to Fyne. Views own widgets and dispatch callbacks on the UI thread. View models own state and actions and have no Fyne dependencies.
+[Desktop startup](../cmd/bothy-desktop/main.go) connects the shared client to Fyne. Views own widgets and dispatch callbacks on the UI thread. View models own state and actions and have no Fyne dependencies. [Messages](../internal/desktop/i18n) and [portable preferences](../internal/desktop/preferences) are shared across features.
 
 | Feature | View | View model |
 | --- | --- | --- |
-| Workspace list, services and metrics | [workspace](../internal/desktop/view/workspace) | [workspace](../internal/desktop/viewmodel/workspace) |
+| Recent projects and saved workspaces | [library](../internal/desktop/view/library) | [library](../internal/desktop/viewmodel/library) |
+| Appearance and language | [settings](../internal/desktop/view/settings) | [settings](../internal/desktop/viewmodel/settings) |
+| Workspace navigation, services and metrics | [workspace](../internal/desktop/view/workspace) | [workspace](../internal/desktop/viewmodel/workspace) |
 | Tool search, forms and confirmation | [tools](../internal/desktop/view/tools) | [tools](../internal/desktop/viewmodel/tools) |
 | Shells, database consoles and logs | [session](../internal/desktop/view/session) | [session](../internal/desktop/viewmodel/session) |
 

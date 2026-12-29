@@ -14,6 +14,9 @@ import (
 
 // Details returns the current pane as searchable, copyable lines.
 func Details(s app.Snapshot, selected string, view app.View, filter string) []string {
+	if s.Err != nil && view != app.Overview {
+		return []string{s.Err.Error()}
+	}
 	if serviceDetails(view) && s.Selected < 0 {
 		return nil
 	}
@@ -26,9 +29,6 @@ func Details(s app.Snapshot, selected string, view app.View, filter string) []st
 	case app.Grafana:
 		lines = grafanaLines(s.Grafana)
 	case app.Metrics:
-		if s.Err != nil {
-			return []string{s.Err.Error()}
-		}
 		const bytesPerMiB = 1 << 20
 		for _, r := range s.Rows {
 			if u := r.Usage; u != nil {

@@ -53,6 +53,25 @@ func TestPaletteKeys(t *testing.T) {
 	t.Fatal("expected the selected create-project form")
 }
 
+func TestPaletteCommandWidth(t *testing.T) {
+	gui := test.NewApp()
+	defer gui.Quit()
+	w := test.NewWindow(widget.NewLabel(""))
+	defer w.Close()
+	w.Resize(fyne.NewSize(800, 620))
+	panel := Panel{Window: w, Model: &workspace.Workspace{}}
+	panel.Show("")
+	for _, obj := range test.LaidOutObjects(w.Canvas().Overlays().Top()) {
+		if item, ok := obj.(*widget.Label); ok && item.Text == "providers" {
+			if item.Size().Width < item.MinSize().Width {
+				t.Fatal("command alias clipped", item.Size(), item.MinSize())
+			}
+			return
+		}
+	}
+	t.Fatal("no command alias")
+}
+
 func TestFieldChoice(t *testing.T) {
 	gui := test.NewApp()
 	defer gui.Quit()

@@ -33,20 +33,24 @@ On either platform, `make desktop` builds the two executables without packaging.
 ./dist/desktop/bothy-desktop -f examples/welcome/bothy.yaml -e preview
 ```
 
-The dashboard shows the welcome project in the `preview` environment. Opening a project does not deploy it.
+**Workspace** opens `shop@preview`. Opening a project does not deploy it.
 
-1. Choose **Open project** for another `bothy.yaml`, or **New project** to create one from a Dockerfile, image or Compose file. Leave Environment blank for the default workspace.
-2. Use **Start** for the saved launch settings. For a [profile](projects.md) or [cluster](providers.md), choose **Launch options**, then **Start with options** (`up`) or **Develop with options** (`dev`). Review the target before confirming.
-3. **Live** shows what is running. Stage changes using the checkboxes or choose **Default** to remove an override. Choose **Save for next start** or, with **Watch config** active, **Save & reload** (Command/Ctrl+S). Only enable watching on trusted projects. Saved changes can run jobs or remove Helm releases.
-4. Select a service to see ports, logs, events and metrics. Use **Actions** for a shell or live logs. **All tools** also offers workspace checks, rendered manifests, database connections, seeds, snapshots and restores. Check the full path and destination database before confirming a restore.
-5. Choose **Stop** to shut down the workspace. For the example, the CLI equivalent is `./dist/desktop/bothy down -f examples/welcome/bothy.yaml -e preview`.
+1. In **Library**, choose **Open bothy.yaml** or **New project**. For a new project, pick Dockerfile, image or Compose and review the detected services and ports. Leave Environment blank for the default workspace.
+2. Choose **Start** to use the saved options. For a [profile](projects.md) or [cluster](providers.md), open **…** and choose **Start with options** or **Develop with options**. Check the target before confirming.
+3. **Live** shows the observed service state. Tick or clear a checkbox to stage a change. **Default** clears an override. Choose **Save for next start** or **Save & reload** when **Watch config** is active. Only watch trusted projects. Saved changes can trigger builds, jobs and Helm removals.
+4. Select a service for details. In **Console**, filter **Logs** or **Events**. Choose **Previous** for the last container. Use **Actions** for a shell or live logs. The bottom **Metrics** and **Warnings** cover the workspace.
+5. Choose **Stop** to shut down the workspace. Use **…** to restart it. Quitting the app closes terminals and log sessions. Deployed services and detached watches keep running.
 
-Relative file paths start beside the open project config. Compose paths start in the chosen directory. Before opening a project, browse for a file or enter an absolute path.
+**Library** lists saved workspaces and recent files for the current [Bothy home](observability.md). The next launch reopens the last project unless you provide a file. **Clear recent** forgets local history and leaves saved workspaces intact.
 
-**Auto refresh** polls the selected workspace every three seconds. Metrics are sampled while the Metrics pane is selected. Pausing live logs freezes the display. Copy logs includes up to 1,000 retained lines or 256 KiB, including text clipped on screen.
+Relative paths start beside the open config. Compose paths start in the selected directory. Before opening a project, browse or use an absolute path.
 
-Quitting closes terminal and log sessions. Services and dev watches continue until you stop them. To update a local build, quit and rebuild from the new checkout. On Linux replace both executables together. Workspace data stays in the same [Bothy home](observability.md).
+## Controls
 
-Use Command on macOS or Ctrl on Linux with **O** to open a project, **N** to create one and **K** to search tools.
+- Use Command on macOS or Ctrl on Linux with **O** to open, **N** to create, **S** to save service changes or **K** to search **Commands**. Use the arrow keys and Enter to choose a command. Review the path and destination before restoring a database.
+- Workspace and Console refresh every three seconds. Pause or refresh from the lower left. Hide charts in Console to stop requesting optional measurements. Live logs have a separate pause control.
+- Open [Settings](desktop-settings.md) for light and dark themes, interface and terminal sizes, and language. Use the same settings file on macOS and Linux.
+
+Quit before updating a build. On Linux replace both executables together.
 
 Only [release maintainers](desktop-release.md) need Apple signing credentials. The macOS cask installs a pre-signed app and its matching CLI.
