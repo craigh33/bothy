@@ -52,7 +52,7 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 	data := app.Inspect(ctx, w, selected, app.View(view))
 	s := snapshot{
 		state: data.State, rows: data.Rows, index: data.Selected,
-		serviceSummary: disabledSummary(data.Selections, data.SelectionErr),
+		serviceSummary: serviceSummary(data),
 		err:            data.Err, detailErr: data.DetailErr, updated: data.Updated,
 	}
 	if len(s.rows) == 0 && view != warnings {
@@ -62,6 +62,11 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 	switch view {
 	case overview:
 		s.lines = overviewLines(s.state, owner, s.rows[s.index])
+		for _, ref := range data.Selections {
+			if ref.Name == s.rows[s.index].Name && ref.Image != "" {
+				s.lines = append(s.lines, "Configured image: "+ref.Image)
+			}
+		}
 	case logs, previous:
 		s.lines = data.Logs
 		if view == previous && s.rows[s.index].Restarts == 0 {

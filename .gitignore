@@ -1,4 +1,5 @@
 /configs/dev.yaml
+/examples/**/bothy.local.yaml
 /dev.yaml
 /.bothy/
 /.local/

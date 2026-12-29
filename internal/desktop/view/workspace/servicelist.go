@@ -169,7 +169,7 @@ func (l serviceLabels) update(row viewmodel.Row) {
 	}
 	l.source.SetText(strings.Join(details, " · "))
 	switch {
-	case row.Stale || row.State == viewmodel.NotRunning || row.State == viewmodel.Unknown:
+	case row.Stale || row.State == viewmodel.NotRunning || row.State == viewmodel.Unknown || row.State == viewmodel.ReadOnly:
 		l.health.Importance = widget.LowImportance
 	case row.State == viewmodel.Ready:
 		l.health.Importance = widget.SuccessImportance
@@ -178,7 +178,13 @@ func (l serviceLabels) update(row viewmodel.Row) {
 	}
 	status := string(row.State)
 	switch row.State {
-	case viewmodel.Ready, viewmodel.NotRunning, viewmodel.Unknown, "Starting", "PortOffline", "ScaledDown":
+	case viewmodel.Ready,
+		viewmodel.NotRunning,
+		viewmodel.Unknown,
+		viewmodel.ReadOnly,
+		"Starting",
+		"PortOffline",
+		"ScaledDown":
 		status = i18n.T(status)
 	}
 	l.health.SetText(status)

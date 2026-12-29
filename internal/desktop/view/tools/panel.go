@@ -63,7 +63,11 @@ func (p *Panel) Show(id string) {
 	if w.File == "" {
 		w.Home = p.Client.Home
 	}
-	catalog := viewmodel.Catalog(w, m.Selected)
+	selected := m.Selected
+	if m.Snapshot.ExternalOwner(selected) != "" {
+		selected = ""
+	}
+	catalog := viewmodel.Catalog(w, selected)
 	for _, tool := range catalog {
 		if tool.ID == id {
 			p.form(w, tool)

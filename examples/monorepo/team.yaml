@@ -1,0 +1,7 @@
+connections:
+  orders-db:
+    secret: orders-client
+    keys: {MONGODB_URI: uri}
+projects:
+  worker:
+    connect: [orders-db]

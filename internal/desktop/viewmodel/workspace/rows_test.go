@@ -3,9 +3,11 @@ package workspace
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -50,6 +52,30 @@ func TestRows(t *testing.T) {
 	}
 	if got = Rows(m.Selection, m.Snapshot); got[0].State != NotRunning {
 		t.Fatal("draft overwrote observed absence", got)
+	}
+}
+
+func TestRowsExternal(t *testing.T) {
+	m, w, q := testModel(t)
+	m.Open(w)
+	q.next(t)()
+	m.Snapshot.External = []workspace.ServiceSelection{
+		{Name: "payments", Owner: config.OwnerLinked},
+		{Name: "shipping", Owner: config.OwnerSkaffold},
+	}
+	rows := Rows(m.Selection, m.Snapshot)
+	if len(rows) != 4 || len(m.Selection.Rows) != 2 {
+		t.Fatal("only managed projects get switches", rows)
+	}
+	for _, r := range rows[2:] {
+		m.Selected = r.Name
+		if r.Selection != -1 || r.State != ReadOnly || len(m.ServiceActions()) > 0 {
+			t.Fatal("external service has local actions", r)
+		}
+		detail := Details(m.Snapshot, r.Name, app.Overview, "")
+		if len(detail) != 1 || !strings.Contains(detail[0], r.Source) || !strings.Contains(detail[0], "Read-only") {
+			t.Fatal(detail)
+		}
 	}
 }
 

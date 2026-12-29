@@ -34,6 +34,7 @@ func TestKindMongo(t *testing.T) {
 		t.Fatal("workspace credentials, namespaces and host ports must be independent")
 	}
 	t.Run("existing", func(t *testing.T) { k.existingMongo(t, second) })
+	t.Run("mixed", func(t *testing.T) { k.mixedMongo(t, second) })
 	runKind(t, first.dir, k.binary, "disable", "worker")
 	runKind(t, first.dir, k.binary, "up")
 	if name := runKind(
