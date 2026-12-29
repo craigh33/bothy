@@ -21,7 +21,7 @@ func (cmd *invocation) skaffoldArgs(args []string) error {
 		return errors.New("usage: bothy skaffold plan|run|dev|delete NAME")
 	}
 	if args[0] == actionPlan {
-		if cmd.allowHooks || cmd.target.Context != "" || cmd.target.Kubeconfig != "" {
+		if cmd.allowHooks || cmd.allowBuild || cmd.target.Context != "" || cmd.target.Kubeconfig != "" {
 			return errors.New("offline plans accept only --file and --json")
 		}
 	} else if cmd.asJSON || cmd.target.Context == "" || cmd.target.Kubeconfig == "" {
@@ -49,6 +49,10 @@ func (cmd *invocation) skaffold(home, action, name string) error {
 	if plan.Profile != "" {
 		fmt.Fprintln(os.Stdout, "Profile:", plan.Profile)
 	}
+	for _, b := range plan.Builds {
+		fmt.Fprintf(os.Stdout, "Build: %s · image %s · context %s · Dockerfile %s · no push\n",
+			b.Module, b.Image, b.Context, b.Dockerfile)
+	}
 	for _, group := range []struct {
 		name  string
 		items []string
@@ -64,5 +68,6 @@ func (cmd *invocation) skaffold(home, action, name string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	return plan.Execute(ctx, cmd.commands, home, action, cmd.target, cmd.allowHooks)
+	allow := skaffold.Permissions{Hooks: cmd.allowHooks, Build: cmd.allowBuild}
+	return plan.Execute(ctx, cmd.commands, home, action, cmd.target, allow)
 }

@@ -29,7 +29,7 @@ type invocation struct {
 	selector, environment                     string
 	provider                                  string
 	reset, watchConfig                        bool
-	allowHooks                                bool
+	allowHooks, allowBuild                    bool
 }
 
 func (cmd *invocation) parse(action string, args []string) error {
@@ -115,6 +115,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.target.Context, "context", "", "trusted context matching the team pipeline")
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
 		cmd.flags.BoolVar(&cmd.allowHooks, "allow-hooks", false, "allow reviewed Skaffold host hooks")
+		cmd.flags.BoolVar(&cmd.allowBuild, "allow-build", false, "allow reviewed local Dockerfile builds on Kind")
 	case actionAttach, actionStatus, actionEvents, actionLogs:
 		cmd.inspectionFlags(action)
 	case actionList:

@@ -194,12 +194,16 @@ func (k kindSuite) checkMixedLaunch(t *testing.T, dir string, local bool) {
 		"-o",
 		"jsonpath={.items[*].spec.template.spec.containers[0].image}",
 	)
-	cfg, err := config.Read(filepath.Join(dir, "bothy.yaml"), false)
+	file := filepath.Join(dir, "bothy.yaml")
+	cfg, err := config.Read(file, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err = cfg.Resolve(config.Options{File: file}); err != nil {
+		t.Fatal(err)
+	}
 	deployed := strings.Fields(images)
-	if len(deployed) != 2 || deployed[1] != cfg.Projects["worker"].Image || deployed[0] == deployed[1] {
+	if len(deployed) != 2 || deployed[1] != cfg.Projects["worker"].Image || !strings.HasPrefix(deployed[0], "api:") {
 		t.Fatal("unexpected API or worker images", images)
 	}
 	db := runKind(t, dir, "kubectl", "-n", ns, "get", "deployment/mongodb", "--ignore-not-found", "-o", "name")
