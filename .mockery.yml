@@ -12,3 +12,9 @@ packages:
   github.com/craigh33/bothy/internal/helm:
     interfaces:
       ReleaseStore:
+  github.com/craigh33/bothy/internal/preview:
+    config:
+      dir: tests/mocks/preview
+    interfaces:
+      Platform:
+      Routes:
