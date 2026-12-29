@@ -58,3 +58,22 @@ func TestBlockedWorkload(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWaitApproval(t *testing.T) {
+	w := savedWorkspace(t, t.TempDir(), "preview")
+	w.State.Phase = "starting"
+	w.State.ApprovalID = "first"
+	if err := store.Save(w.StatePath, w.State); err != nil {
+		t.Fatal(err)
+	}
+	denied := errors.New("approval revoked")
+	w.Approval = func() error { return denied }
+	if result, err := Wait(t.Context(), w); !errors.Is(err, denied) || result.Outcome != "failed" {
+		t.Fatal("ignored revocation", result, err)
+	}
+	w.Approval = func() error { return nil }
+	w.State.ApprovalID = "different"
+	if result, err := Wait(t.Context(), w); err == nil || !strings.Contains(result.Reason, "changed") {
+		t.Fatal("changed saved approval", result, err)
+	}
+}

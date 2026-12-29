@@ -56,8 +56,17 @@ func (cmd *invocation) runAgent(
 	if err = agentAccess(current, action, args); err != nil {
 		return err
 	}
-	if action == actionRestart && !slices.Contains(initial.Selected, args[0]) {
+	if action == actionRestart && (initial.Phase != "running" || !slices.Contains(initial.Selected, args[0])) {
 		return errors.New("restart requires a deployed project")
+	}
+	w.ApprovalID, err = current.Current.LaunchID()
+	if err != nil {
+		return err
+	}
+	if action != actionUp && initial.ApprovalID != w.ApprovalID {
+		return errors.New(
+			"saved launch does not match this approval, review bothy trust status and run bothy up --agent",
+		)
 	}
 	cmd.target.Runtime = current.Current.Plan.Runtime
 	w.Approval = func() error {

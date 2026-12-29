@@ -180,7 +180,7 @@ func (w *Workspace) stop(ports map[string]Binding) {
 }
 
 func (w *Workspace) forward(ports map[string]Binding) (err error) {
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	var started []*os.Process

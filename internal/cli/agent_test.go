@@ -29,7 +29,7 @@ func TestAgentFlags(t *testing.T) {
 			t.Fatalf("accepted %v", args)
 		}
 	}
-	for _, action := range []string{"up", "down", "ports", "status", "restart"} {
+	for _, action := range []string{"up", "down", "ports", "status", "wait", "restart"} {
 		args := []string{"--agent"}
 		if action == actionRestart {
 			args = append(args, "web")
@@ -173,7 +173,21 @@ func TestRunAgent(t *testing.T) {
 	if err := cmd.runAgent(&w, actionUp, nil, lookup); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Inspect("", ""); err != nil || !deployed || w.State.Phase != "running" {
+	if err := w.Inspect("", ""); err != nil || !deployed || w.State.Phase != "running" || w.State.ApprovalID == "" {
 		t.Fatal(w.State, err)
+	}
+}
+
+func TestRunAgentStaleLaunch(t *testing.T) {
+	cmd := invocation{agent: true}
+	var w workspace.Workspace
+	w.State.ApprovalID = "other"
+	for _, action := range []string{actionWait, actionStatus, actionDown, actionPorts} {
+		err := cmd.runAgent(&w, action, nil, func() (approval.Review, error) {
+			return approval.Review{Approved: true, Current: approval.Request{Commands: []string{action}}}, nil
+		})
+		if err == nil || !strings.Contains(err.Error(), "saved launch") {
+			t.Fatalf("stale %s launch was accepted: %v", action, err)
+		}
 	}
 }

@@ -36,13 +36,14 @@ Review uses system Git and reads regular files across the checkout, including un
 
 ```sh
 bothy up --agent --runtime kind
+bothy wait --agent --timeout 2m --json
 bothy status --agent --json
 bothy ports --agent --json
 bothy restart --agent api
 bothy down --agent
 ```
 
-Use `--agent` on **each** automated command. Reuse the approved flags on `up`. Other commands use the saved target and launch settings. Only deployed, enabled projects can restart. `down` uninstalls workspace Helm releases and removes owned workloads. Changes to the checkout or permissions and revocations stop the next checked step. Review the new request with `trust status`. If a launch has already made changes, inspect its state before continuing or running `down` manually.
+Use `--agent` on **each** automated command. Reuse the approved flags on `up`. Other commands require a workspace started with the same approval. They use the saved target and launch settings. Only deployed, enabled projects can restart. `down` uninstalls workspace Helm releases and removes owned workloads. Changes to the checkout or permissions and revocations stop the next checked step. Review the new request with `trust status`. If a launch has already made changes, inspect its state before continuing or running `down` manually.
 
 Agent mode excludes `dev`, watchers, port repair, external clusters and environment overrides that redirect cluster setup, Helm or Skaffold. End existing development sessions manually. Review assumes trusted local tools, engine configuration, credentials and published dependencies. A command already running can finish before Bothy checks again.
 

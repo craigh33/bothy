@@ -16,7 +16,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 		PrintPorts(w.State.Ports)
 		return nil
 	}
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	if err := w.Verify(); err != nil {
@@ -42,7 +42,7 @@ func (w *Workspace) Operate(action string, args []string) error {
 			return err
 		}
 		if w.State.Phase == phaseRunning {
-			if err := w.authorize(); err != nil {
+			if err := w.CheckApproval(); err != nil {
 				return err
 			}
 			subset := maps.Clone(w.State.Ports)
@@ -58,7 +58,7 @@ func (w *Workspace) teardown() error {
 	if err := helm.Reconcile(&w.Target, w.Plan.Releases, w.State.Releases); err != nil {
 		return err
 	}
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	w.State.Releases = nil

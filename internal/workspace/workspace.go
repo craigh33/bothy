@@ -29,6 +29,7 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
+	ApprovalID     string `json:"approvalID,omitempty"`
 	CheckoutID     string `json:"checkoutID,omitempty"`
 	CleanupPending bool   `json:"cleanupPending,omitempty"`
 	Kubeconfig     string `json:"kubeconfig,omitempty"`
@@ -74,7 +75,8 @@ type Workspace struct {
 	// WatchReady runs once when Skaffold dev starts. It does not indicate service health.
 	WatchReady func()
 	// Approval rechecks opt-in agent access before local side effects.
-	Approval func() error
+	Approval   func() error
+	ApprovalID string
 
 	selection           launchSelection
 	ports               map[string]Binding
@@ -242,7 +244,8 @@ func (w *Workspace) Inspect(environment, namespace string) error {
 	return nil
 }
 
-func (w *Workspace) authorize() error {
+// CheckApproval revalidates an agent request before taking another step.
+func (w *Workspace) CheckApproval() error {
 	if w.Approval != nil {
 		return w.Approval()
 	}

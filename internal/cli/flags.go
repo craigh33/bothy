@@ -57,7 +57,10 @@ func (cmd *invocation) parse(action string, args []string) error {
 	) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
 	}
-	if slices.Contains([]string{actionUp, actionDev, actionStatus, actionPorts, actionRestart, actionDown}, action) {
+	if slices.Contains(
+		[]string{actionUp, actionDev, actionWait, actionStatus, actionPorts, actionRestart, actionDown},
+		action,
+	) {
 		cmd.flags.BoolVar(&cmd.agent, "agent", false, "require matching local project approval")
 	}
 	if action == actionDev {

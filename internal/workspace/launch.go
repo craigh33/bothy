@@ -96,7 +96,7 @@ func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
 }
 
 func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Config, changes *configWatch) error {
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	live := action == actionDev || action == "up"
@@ -192,7 +192,7 @@ func (s State) active() bool {
 }
 
 func (w *Workspace) configurePorts(c config.Config, live bool) error {
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	if err := w.Configure(c, live, w.allocate); err != nil {
@@ -219,7 +219,7 @@ func (w *Workspace) configurePorts(c config.Config, live bool) error {
 }
 
 func (w *Workspace) beginLaunch(c config.Config) error {
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	if slices.Contains(w.Plan.Presets, "kafka") {
@@ -230,6 +230,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	}
 	w.stop(w.State.Ports)
 	w.State = State{
+		ApprovalID:     w.ApprovalID,
 		CheckoutID:     w.CheckoutID,
 		CleanupPending: true,
 		ClusterID:      w.ClusterID,
@@ -262,7 +263,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 }
 
 func (w *Workspace) reconcile(c config.Config) error {
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	if err := w.Provision(); err != nil {
@@ -298,7 +299,7 @@ func (w *Workspace) reconcile(c config.Config) error {
 }
 
 func (w *Workspace) deploy(ctx context.Context, action string, changes *configWatch) error {
-	if err := w.authorize(); err != nil {
+	if err := w.CheckApproval(); err != nil {
 		return err
 	}
 	if err := w.Prepare(); err != nil {

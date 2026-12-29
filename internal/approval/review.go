@@ -1,7 +1,6 @@
 package approval
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -144,13 +143,23 @@ func (req Request) Eligible() error {
 }
 
 func (req Request) matches(saved Request) bool {
-	for _, p := range []*workspace.LaunchPlan{&req.Plan, &saved.Plan} {
-		p.ID, p.Namespace, p.SavedTarget = "", "", false
-		p.MissingTools = nil
+	req.Plan.ID, req.Plan.Namespace = "", ""
+	saved.Plan.ID, saved.Plan.Namespace = "", ""
+	current, currentErr := req.LaunchID()
+	previous, previousErr := saved.LaunchID()
+	return currentErr == nil && previousErr == nil && current == previous
+}
+
+// LaunchID binds later operations to the approved request and its specific
+// workspace. Tool installation and saving the target do not change the grant.
+func (req Request) LaunchID() (string, error) {
+	req.Plan.SavedTarget = false
+	req.Plan.MissingTools = nil
+	data, err := json.Marshal(req)
+	if err != nil {
+		return "", errors.New("cannot identify reviewed launch")
 	}
-	current, currentErr := json.Marshal(req)
-	previous, previousErr := json.Marshal(saved)
-	return currentErr == nil && previousErr == nil && bytes.Equal(current, previous)
+	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
 }
 
 // Describe renders the decision for a developer without shell commands or raw YAML.
