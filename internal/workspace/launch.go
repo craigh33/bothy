@@ -77,6 +77,9 @@ func (w *Workspace) Launch(action string, opt config.Options, watch bool) error 
 }
 
 func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
+	if err := w.CheckCheckout(); err != nil {
+		return config.Config{}, err
+	}
 	cfg, err := config.Read(opt.File, false)
 	if err != nil {
 		return cfg, err
@@ -215,6 +218,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	}
 	w.stop(w.State.Ports)
 	w.State = State{
+		CheckoutID:     w.CheckoutID,
 		CleanupPending: true,
 		ClusterID:      w.ClusterID,
 

@@ -29,6 +29,7 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
+	CheckoutID     string `json:"checkoutID,omitempty"`
 	CleanupPending bool   `json:"cleanupPending,omitempty"`
 	Kubeconfig     string `json:"kubeconfig,omitempty"`
 	ClusterID      string `json:"clusterID,omitempty"`
@@ -177,6 +178,24 @@ func ID(file, environment string) string {
 		file += "\x00" + environment
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(file)))[:12]
+}
+
+// CheckCheckout guards retained resources when a new checkout replaces an old
+// one at the same path. Editors can replace the config file on an ordinary save.
+func (w *Workspace) CheckCheckout() error {
+	identity, err := directoryIdentity(filepath.Dir(w.File))
+	if err != nil {
+		return fmt.Errorf("identify checkout for %s: %w", w.File, err)
+	}
+	current := ID(w.File, identity)
+	if w.State.CheckoutID != "" && w.State.CheckoutID != current {
+		return fmt.Errorf(
+			"workspace %s has retained data from another checkout at this path, use a new environment with -e or restore the original directory",
+			w.Owner,
+		)
+	}
+	w.CheckoutID = current
+	return nil
 }
 
 const defaultChoice = "default"
