@@ -8,6 +8,12 @@ curl -fsS -X POST http://127.0.0.1:8080/welcome
 
 Press `l` to see `Sent welcome email`. Type `/welcome` and press Enter to keep matching lines. Esc clears the filter. The panel refreshes every three seconds. Space pauses automatic updates so you can scroll with PgUp and PgDn.
 
+## Wait for a workspace
+
+After starting a workspace, run `bothy wait --timeout 90s --json` from the project directory. Use `-w ID` to select a saved workspace. The default timeout is two minutes. A successful exit means the selected deployments are ready and their saved forwards belong to Bothy and accept TCP connections. Declared HTTP ports must also answer `HEAD /` without a server error. Bothy follows no redirects.
+
+The result separates the launch `phase` from `workloadsReady` and `endpointsReady`. A timeout, cancellation or failed launch exits nonzero. Check `reason`, `context`, `namespace` and `cleanupPending` before retrying. Waiting leaves the workspace in place. Run `bothy down` to stop it.
+
 ## Command palette
 
 Run `bothy ui` and press `:` or Ctrl-P. Type a command name and press Enter. The palette works in the workspace picker, the service list and the dashboard. Save or cancel any service edits first.
