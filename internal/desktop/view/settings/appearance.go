@@ -16,32 +16,20 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/desktop/i18n"
+	"github.com/craigh33/bothy/internal/desktop/preferences"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	model "github.com/craigh33/bothy/internal/desktop/viewmodel/settings"
 )
 
-const (
-	languageKey               = "appearance.language"
-	modeKey                   = "appearance.mode"
-	dayKey                    = "appearance.light"
-	nightKey                  = "appearance.dark"
-	scaleKey                  = "appearance.scale"
-	codeKey                   = "appearance.code"
-	dialogWidth, dialogHeight = 474, 490
-)
+const dialogWidth, dialogHeight = 474, 490
 
-func read(prefs fyne.Preferences) model.Appearance {
-	return model.Appearance{
-		Mode: prefs.String(modeKey), Day: prefs.String(dayKey), Night: prefs.String(nightKey),
-		Scale: prefs.Int(scaleKey), Code: prefs.Int(codeKey), Language: prefs.String(languageKey),
-	}.Validated()
-}
-
-// Apply installs the saved display preferences before the first window opens.
-func Apply(gui fyne.App) {
-	values := read(gui.Preferences())
+// Apply installs display preferences, keeping safe defaults if the file cannot be loaded.
+func Apply(gui fyne.App) error {
+	file, err := preferences.Open()
+	values := file.Values().Validated()
 	i18n.SetLanguage(values.Language)
 	gui.Settings().SetTheme(desktopTheme{theme.DefaultTheme(), values})
+	return err
 }
 
 // Show opens a live preview. Each choice applies to every Bothy window.
@@ -51,12 +39,27 @@ func Show(window fyne.Window) {
 
 // ShowWithLanguage refreshes the caller once when the dialog closes in a different language.
 func ShowWithLanguage(window fyne.Window, onChanged func()) {
-	values := read(fyne.CurrentApp().Preferences())
-	panel := appearanceDialog{window: window, values: values, initial: values.Language, onChanged: onChanged}
+	file, err := preferences.Open()
+	if err != nil {
+		dialog.ShowInformation(i18n.T("Could not load settings"), err.Error(), window)
+		return
+	}
+	gui := fyne.CurrentApp()
+	values := file.Values()
+	initial := values.Language
+	if current, ok := gui.Settings().Theme().(desktopTheme); ok {
+		initial = current.Language
+		if current.Appearance != values {
+			i18n.SetLanguage(values.Language)
+			gui.Settings().SetTheme(desktopTheme{theme.DefaultTheme(), values})
+		}
+	}
+	panel := appearanceDialog{window: window, file: file, values: values, initial: initial, onChanged: onChanged}
 	panel.show()
 }
 
 type appearanceDialog struct {
+	file      preferences.File
 	window    fyne.Window
 	view      *dialog.CustomDialog
 	values    model.Appearance
@@ -64,33 +67,30 @@ type appearanceDialog struct {
 	onChanged func()
 }
 
-func (p *appearanceDialog) commit() {
-	gui := fyne.CurrentApp()
-	prefs := gui.Preferences()
-	prefs.SetString(modeKey, p.values.Mode)
-	prefs.SetString(dayKey, p.values.Day)
-	prefs.SetString(nightKey, p.values.Night)
-	prefs.SetInt(scaleKey, p.values.Scale)
-	prefs.SetInt(codeKey, p.values.Code)
-	prefs.SetString(languageKey, p.values.Language)
-	gui.Settings().SetTheme(desktopTheme{theme.DefaultTheme(), p.values})
+func (p *appearanceDialog) update(rebuild bool) {
+	if err := p.file.Save(p.values); err != nil {
+		p.values = p.file.Values()
+		p.view.Hide()
+		dialog.ShowInformation(i18n.T("Could not save settings"), err.Error(), p.window)
+		return
+	}
+	fyne.CurrentApp().Settings().SetTheme(desktopTheme{theme.DefaultTheme(), p.values})
+	if rebuild {
+		i18n.SetLanguage(p.values.Language)
+		old := p.view
+		p.view = nil
+		old.Hide()
+		p.show()
+		return
+	}
 	p.view.Resize(ui.DialogSize(p.window, dialogWidth, dialogHeight))
 	for _, overlay := range p.window.Canvas().Overlays().List() {
 		overlay.Refresh()
 	}
 }
 
-// Rebuild the translated labels while keeping the caller and the original language.
-func (p *appearanceDialog) rebuild() {
-	p.commit()
-	i18n.SetLanguage(p.values.Language)
-	old := p.view
-	p.view = nil
-	old.Hide()
-	p.show()
-}
-
 func (p *appearanceDialog) show() {
+	commit := func() { p.update(false) }
 	modes := model.Modes()
 	labels := []string{i18n.T("System"), i18n.T("Light"), i18n.T("Dark")}
 	mode := widget.NewRadioGroup(labels, nil)
@@ -98,15 +98,15 @@ func (p *appearanceDialog) show() {
 	mode.SetSelected(labels[slices.Index(modes, p.values.Mode)])
 	mode.OnChanged = func(option string) {
 		p.values.Mode = modes[slices.Index(labels, option)]
-		p.commit()
+		commit()
 	}
 	themes := container.NewGridWithColumns(2,
-		paletteSelect(i18n.T("Light theme"), model.LightThemes(), &p.values.Day, p.commit),
-		paletteSelect(i18n.T("Dark theme"), model.DarkThemes(), &p.values.Night, p.commit),
+		paletteSelect(i18n.T("Light theme"), model.LightThemes(), &p.values.Day, commit),
+		paletteSelect(i18n.T("Dark theme"), model.DarkThemes(), &p.values.Night, commit),
 	)
 	sizes := container.NewGridWithColumns(2,
-		sizeSelect(i18n.T("Interface text"), model.Scales(), "%", &p.values.Scale, p.commit),
-		sizeSelect(i18n.T("Logs & terminal"), model.CodeSizes(), " px", &p.values.Code, p.commit),
+		sizeSelect(i18n.T("Interface text"), model.Scales(), "%", &p.values.Scale, commit),
+		sizeSelect(i18n.T("Logs & terminal"), model.CodeSizes(), " px", &p.values.Code, commit),
 	)
 	languages := model.Languages()
 	language := widget.NewSelect([]string{i18n.T("System"), "English (UK)", "Deutsch"}, nil)
@@ -115,7 +115,7 @@ func (p *appearanceDialog) show() {
 		next := languages[slices.Index(language.Options, choice)]
 		if next != p.values.Language {
 			p.values.Language = next
-			p.rebuild()
+			p.update(true)
 		}
 	}
 	content := container.NewVBox(
@@ -125,7 +125,7 @@ func (p *appearanceDialog) show() {
 	p.view = dialog.NewCustomWithoutButtons(i18n.T("Appearance"), container.NewVScroll(content), p.window)
 	reset := ui.Button(i18n.T("Reset settings"), theme.ContentUndoIcon(), func() {
 		p.values = model.Appearance{}.Validated()
-		p.rebuild()
+		p.update(true)
 	})
 	done := widget.NewButton(i18n.T("Done"), p.view.Hide)
 	done.Importance = widget.HighImportance

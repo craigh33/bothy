@@ -3,6 +3,8 @@
 package settings
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -12,20 +14,33 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/desktop/i18n"
+	"github.com/craigh33/bothy/internal/desktop/preferences"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	model "github.com/craigh33/bothy/internal/desktop/viewmodel/settings"
 )
 
 func TestApply(t *testing.T) {
 	gui := test.NewTempApp(t)
-	prefs := gui.Preferences()
-	prefs.SetString(languageKey, "de")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Cleanup(func() { i18n.SetLanguage("en-GB") })
-	prefs.SetString(dayKey, model.Heather)
-	prefs.SetString(nightKey, model.Peat)
-	prefs.SetInt(scaleKey, 200)
-	prefs.SetInt(codeKey, 16)
-	Apply(gui)
+	file, err := preferences.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := model.Appearance{
+		Mode:     model.System,
+		Day:      model.Heather,
+		Night:    model.Peat,
+		Scale:    200,
+		Code:     16,
+		Language: "de",
+	}
+	if err := file.Save(values); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(gui); err != nil {
+		t.Fatal(err)
+	}
 	if i18n.T("Ready") != "Bereit" {
 		t.Fatal("saved language missing at launch")
 	}
@@ -42,10 +57,78 @@ func TestApply(t *testing.T) {
 	if th.Size(ui.SizeNameCode) != 16 {
 		t.Fatal("interface zoom changed log size")
 	}
-	prefs.SetString(modeKey, model.Dark)
-	Apply(gui)
+	values.Mode = model.Dark
+	if err := file.Save(values); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(gui); err != nil {
+		t.Fatal(err)
+	}
 	if gui.Settings().Theme().Color(theme.ColorNameBackground, theme.VariantLight) != colors(model.Peat).base {
 		t.Fatal("manual mode ignored")
+	}
+}
+
+func TestApplyInvalid(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", root)
+	dir := filepath.Join(root, "bothy")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "desktop.yaml")
+	const source = "futureOption: false"
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gui := test.NewTempApp(t)
+	t.Cleanup(func() { i18n.SetLanguage("en-GB") })
+	if err := Apply(gui); err == nil {
+		t.Fatal("expected invalid settings error")
+	}
+	if th, ok := gui.Settings().Theme().(desktopTheme); !ok || th.Appearance != (model.Appearance{}).Validated() {
+		t.Fatal("did not apply defaults")
+	}
+	window := test.NewTempWindow(t, widget.NewLabel("Bothy"))
+	Show(window)
+	if window.Canvas().Overlays().Top() == nil {
+		t.Fatal("no load error shown")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != source {
+		t.Fatal(string(got), err)
+	}
+}
+
+func TestShowConcurrentEdit(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	gui := test.NewTempApp(t)
+	t.Cleanup(func() { i18n.SetLanguage("en-GB") })
+	if err := Apply(gui); err != nil {
+		t.Fatal(err)
+	}
+	window := test.NewTempWindow(t, widget.NewLabel("Bothy"))
+	Show(window)
+	var c controls
+	c.find(t, window)
+	overlay := window.Canvas().Overlays().Top()
+	file, err := preferences.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := file.Values()
+	next.Scale = 125
+	if err := file.Save(next); err != nil {
+		t.Fatal(err)
+	}
+	c.mode.SetSelected(i18n.T("Dark"))
+	if top := window.Canvas().Overlays().Top(); top == nil || top == overlay {
+		t.Fatal("no save error shown")
+	}
+	if th, ok := gui.Settings().Theme().(desktopTheme); !ok || th.Mode != model.System {
+		t.Fatal("applied failed change")
+	}
+	if got, err := preferences.Open(); err != nil || got.Values() != next {
+		t.Fatal(got.Values(), err)
 	}
 }
 
@@ -83,31 +166,44 @@ func (c *controls) visit(obj fyne.CanvasObject) {
 		}
 	}
 }
+
+func (c *controls) find(t *testing.T, window fyne.Window) {
+	t.Helper()
+	*c = controls{}
+	c.visit(window.Canvas().Overlays().Top())
+	if c.reset == nil || c.done == nil || c.mode == nil || c.language == nil {
+		t.Fatal("missing translated controls")
+	}
+}
+
 func TestShowWithLanguage(t *testing.T) {
 	gui := test.NewTempApp(t)
-	gui.Preferences().SetString(languageKey, "en-GB")
-	Apply(gui)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	file, err := preferences.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := file.Values()
+	values.Language = "en-GB"
+	if err := file.Save(values); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(gui); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { i18n.SetLanguage("en-GB") })
 	window := test.NewTempWindow(t, widget.NewLabel("Bothy"))
 	window.Resize(fyne.NewSize(820, 620))
 	changes := 0
 	ShowWithLanguage(window, func() { changes++ })
 	var c controls
-	findControls := func() {
-		t.Helper()
-		c = controls{}
-		c.visit(window.Canvas().Overlays().Top())
-		if c.reset == nil || c.done == nil || c.mode == nil || c.language == nil {
-			t.Fatal("missing translated controls")
-		}
-	}
-	findControls()
+	c.find(t, window)
 	c.mode.SetSelected("Dark")
 	for _, pick := range c.selects {
 		pick.SetSelectedIndex(len(pick.Options) - 1)
 	}
 	c.language.SetSelected("Deutsch")
-	findControls()
+	c.find(t, window)
 	want := model.Appearance{
 		Mode:     model.Dark,
 		Day:      model.Heather,
@@ -116,8 +212,8 @@ func TestShowWithLanguage(t *testing.T) {
 		Code:     26,
 		Language: "de",
 	}
-	if got := read(gui.Preferences()); got != want {
-		t.Fatalf("preferences %v, want %v", got, want)
+	if got, err := preferences.Open(); err != nil || got.Values() != want {
+		t.Fatalf("preferences %v, want %v, error %v", got.Values(), want, err)
 	}
 	if changes != 0 || c.mode.Selected != "Dunkel" || c.done.Text != "Fertig" {
 		t.Fatal("expected translated preview before dismissal")
@@ -136,21 +232,21 @@ func TestShowWithLanguage(t *testing.T) {
 		t.Fatal("did not refresh after closing")
 	}
 	ShowWithLanguage(window, func() { changes++ })
-	findControls()
+	c.find(t, window)
 	c.language.SetSelected("English (UK)")
-	findControls()
+	c.find(t, window)
 	c.language.SetSelected("Deutsch")
-	findControls()
+	c.find(t, window)
 	test.Tap(c.done)
 	if changes != 1 {
 		t.Fatal("refreshed after restoring the original language")
 	}
 	ShowWithLanguage(window, func() { changes++ })
-	findControls()
+	c.find(t, window)
 	test.Tap(c.reset)
-	findControls()
-	if got := read(gui.Preferences()); got != (model.Appearance{}).Validated() {
-		t.Fatal(got)
+	c.find(t, window)
+	if got, err := preferences.Open(); err != nil || got.Values() != (model.Appearance{}).Validated() {
+		t.Fatal(got.Values(), err)
 	}
 	if changes != 1 {
 		t.Fatal("refresh called before closing")

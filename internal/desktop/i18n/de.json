@@ -19,6 +19,8 @@
   "Workspaces": "Arbeitsbereiche",
   "Library": "Bibliothek",
   "Console": "Konsole",
+  "Could not load settings": "Einstellungen konnten nicht geladen werden",
+  "Could not save settings": "Einstellungen konnten nicht gespeichert werden",
   "Settings": "Einstellungen",
   "Appearance": "Darstellung",
   "Mode": "Modus",

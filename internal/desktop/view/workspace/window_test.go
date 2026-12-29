@@ -40,7 +40,10 @@ func TestDashboardWithoutMonitor(t *testing.T) {
 func TestDashboard(t *testing.T) {
 	gui := test.NewApp()
 	defer gui.Quit()
-	settings.Apply(gui)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
 	w := gui.NewWindow("Bothy")
 	defer w.Close()
 	client := app.Client{Home: t.TempDir()}

@@ -18,6 +18,7 @@ import (
 	"github.com/fyne-io/terminal"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/preferences"
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 )
@@ -120,7 +121,10 @@ func TestOpenSession(t *testing.T) {
 
 func TestTerminalTheme(t *testing.T) {
 	gui := test.NewTempApp(t)
-	settings.Apply(gui)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
 	term := terminal.New()
 	sizes := make(chan terminal.Config, 16)
 	term.AddListener(sizes)
@@ -132,8 +136,18 @@ func TestTerminalTheme(t *testing.T) {
 	for len(sizes) > 0 {
 		before = <-sizes
 	}
-	gui.Preferences().SetInt("appearance.code", 26)
-	settings.Apply(gui)
+	file, err := preferences.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := file.Values()
+	next.Code = 26
+	if err := file.Save(next); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
 	for len(sizes) > 0 {
 		after = <-sizes
 	}

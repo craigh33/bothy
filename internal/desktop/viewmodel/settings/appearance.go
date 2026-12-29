@@ -17,8 +17,12 @@ const (
 
 // Appearance holds stable preference values independent of translated labels.
 type Appearance struct {
-	Mode, Day, Night, Language string
-	Scale, Code                int
+	Mode     string `yaml:"mode"`
+	Day      string `yaml:"lightTheme"`
+	Night    string `yaml:"darkTheme"`
+	Scale    int    `yaml:"textScale"`
+	Code     int    `yaml:"codeSize"`
+	Language string `yaml:"language"`
 }
 
 func Languages() []string   { return []string{System, "en-GB", "de"} }

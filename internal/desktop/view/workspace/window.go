@@ -19,6 +19,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/assets"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/desktop/view/session"
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	"github.com/craigh33/bothy/internal/desktop/view/tools"
@@ -61,13 +62,16 @@ type dashboard struct {
 // Run owns the graphical event loop. Closing the app stops reads and terminal
 // sessions. Detached Bothy workers remain available to all clients.
 func Run(gui fyne.App, client app.Client, opt Options) error {
-	settings.Apply(gui)
+	settingsErr := settings.Apply(gui)
 	gui.SetIcon(fyne.NewStaticResource("Icon.png", assets.Icon))
 	ctx, cancel := context.WithCancel(context.Background())
 	w := gui.NewWindow("Bothy")
 	w.SetMaster()
 	w.SetOnClosed(cancel)
 	d := newDashboard(ctx, w, client, opt.Version)
+	if settingsErr != nil {
+		dialog.ShowInformation(i18n.T("Could not load settings"), settingsErr.Error(), w)
+	}
 	defer d.model.Close()
 	defer d.sessions.Wait()
 	defer cancel()
