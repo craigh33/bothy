@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/craigh33/bothy/internal/desktop/i18n"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
@@ -37,7 +39,7 @@ func (s *Group) OpenSession(
 	target string,
 ) {
 	ctx, cancel := context.WithCancel(ctx)
-	title := tool.Title + " · " + plan.Value(app.Service)
+	title := i18n.T(tool.Title) + " · " + plan.Value(app.Service)
 	if db := plan.Value("database"); db != "" {
 		title += " / " + db
 	}
@@ -45,11 +47,11 @@ func (s *Group) OpenSession(
 	window.SetOnClosed(cancel)
 	const width, height = 920, 580
 	window.Resize(fyne.NewSize(width, height))
-	status := widget.NewLabel("Connecting…")
+	status := widget.NewLabel(i18n.T("Connecting…"))
 	status.Truncation = fyne.TextTruncateEllipsis
 	header := widget.NewLabelWithStyle(target, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	header.Truncation = fyne.TextTruncateEllipsis
-	closeButton := widget.NewButtonWithIcon("Close", theme.WindowCloseIcon(), window.Close)
+	closeButton := widget.NewButtonWithIcon(i18n.T("Close"), theme.WindowCloseIcon(), window.Close)
 	controls := container.NewHBox(closeButton)
 	var session platform.Session
 	var body fyne.CanvasObject
@@ -59,7 +61,7 @@ func (s *Group) OpenSession(
 		session.Logs = &logs.tail
 		body = logs.list
 		controls = container.NewHBox(logs.pause, logs.copyLogs, closeButton)
-		status.SetText("Following the last 1,000 lines")
+		logs.status = status
 	} else {
 		body, session = newSessionTerminal(ctx, status)
 	}
@@ -93,7 +95,7 @@ func (s *Group) OpenSession(
 				status.Importance = widget.DangerImportance
 				status.Refresh()
 			} else {
-				status.SetText("Session ended")
+				status.SetText(i18n.T("Session ended"))
 			}
 		})
 	}()
@@ -117,7 +119,7 @@ func newSessionTerminal(ctx context.Context, status *widget.Label) (*terminal.Te
 		go func() {
 			fyne.Do(func() {
 				if ctx.Err() == nil {
-					status.SetText("Connected")
+					status.SetText(i18n.T("Connected"))
 				}
 			})
 			done <- term.RunWithConnection(tty, tty)
@@ -139,25 +141,30 @@ type logPanel struct {
 	list            *widget.List
 	pause, copyLogs *widget.Button
 	paused          bool
+	status          *widget.Label
+	bottom          float32
 }
 
 func newLogPanel() *logPanel {
 	p := &logPanel{}
 	p.list = ui.OutputList(&p.rows, true)
-	p.copyLogs = widget.NewButtonWithIcon("Copy logs", theme.ContentCopyIcon(), func() {
+	p.copyLogs = widget.NewButtonWithIcon(i18n.T("Copy logs"), theme.ContentCopyIcon(), func() {
 		fyne.CurrentApp().Clipboard().SetContent(strings.Join(p.rows, "\n"))
 	})
 	p.copyLogs.Disable()
-	p.pause = widget.NewButtonWithIcon("Pause", theme.MediaPauseIcon(), func() {
+	p.pause = widget.NewButtonWithIcon(i18n.T("Pause"), theme.MediaPauseIcon(), func() {
 		p.paused = !p.paused
 		if p.paused {
-			p.pause.SetText("Resume")
+			p.pause.SetText(i18n.T("Resume"))
 			p.pause.SetIcon(theme.MediaPlayIcon())
 			return
 		}
-		p.pause.SetText("Pause")
+		p.pause.SetText(i18n.T("Pause"))
 		p.pause.SetIcon(theme.MediaPauseIcon())
+		p.bottom = 0
 		p.refresh()
+		p.list.ScrollToBottom()
+		p.bottom = p.list.GetScrollOffset()
 	})
 	return p
 }
@@ -186,10 +193,20 @@ func (p *logPanel) refresh() {
 	if p.paused {
 		return
 	}
+	if p.list.GetScrollOffset() < p.bottom {
+		p.paused = true
+		p.pause.SetText(i18n.T("Jump to latest"))
+		p.pause.SetIcon(theme.MediaPlayIcon())
+		return
+	}
 	if rows := p.tail.Snapshot(); rows != nil {
+		if p.status != nil && len(p.rows) == 0 {
+			p.status.SetText(i18n.T("Following logs"))
+		}
 		p.rows = rows
 		p.list.Refresh()
 		p.list.ScrollToBottom()
+		p.bottom = p.list.GetScrollOffset()
 		p.copyLogs.Enable()
 	}
 }

@@ -5,16 +5,15 @@ package tools
 
 import (
 	"context"
-	"fmt"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/desktop/view/session"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/tools"
@@ -30,6 +29,26 @@ type Panel struct {
 	Model    *workspace.Workspace
 }
 
+type commandSearch struct {
+	widget.Entry
+
+	move   func(int)
+	cancel func()
+}
+
+func (s *commandSearch) TypedKey(event *fyne.KeyEvent) {
+	switch string(event.Name) {
+	case string(fyne.KeyEscape):
+		s.cancel()
+	case string(fyne.KeyUp):
+		s.move(-1)
+	case string(fyne.KeyDown):
+		s.move(1)
+	default:
+		s.Entry.TypedKey(event)
+	}
+}
+
 // Show opens the requested tool or the searchable command palette.
 func (p *Panel) Show(id string) {
 	m := p.Model
@@ -37,7 +56,7 @@ func (p *Panel) Show(id string) {
 		return
 	}
 	if m.Selection != nil && m.Selection.Changed() {
-		dialog.ShowInformation("Unsaved changes", "Apply or discard service changes first.", p.Window)
+		dialog.ShowInformation(i18n.T("Unsaved changes"), i18n.T("Save or discard service changes first."), p.Window)
 		return
 	}
 	w := m.Current
@@ -51,42 +70,76 @@ func (p *Panel) Show(id string) {
 			return
 		}
 	}
-	items := catalog
-	search := widget.NewEntry()
-	search.SetPlaceHolder("Find a tool by name or command…")
+
+	p.palette(catalog, func(t app.Tool) { p.form(w, t) })
+}
+
+func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
+	items, highlight := catalog, 0
+	search := &commandSearch{}
+	search.ExtendBaseWidget(search)
+	search.SetPlaceHolder(i18n.T("Find a command"))
 	hint := ui.Clipped("")
+	hint.SizeName = theme.SizeNameCaptionText
 	list := ui.ItemList(func() int { return len(items) }, func() (fyne.CanvasObject, func(int)) {
-		title, description := ui.Clipped(""), ui.Clipped("")
-		title.TextStyle.Bold = true
-		description.SizeName = theme.SizeNameCaptionText
-		return container.New(layout.NewCustomPaddedVBoxLayout(-8), title, description), func(i int) {
+		marker, title, command := widget.NewLabel("›"), ui.Clipped(""), widget.NewLabel("")
+		command.TextStyle.Monospace = true
+		command.SizeName = theme.SizeNameCaptionText
+		return container.NewBorder(nil, nil, marker, command, title), func(i int) {
 			t := items[i]
-			title.SetText(t.Title + "    ·    " + t.ID)
-			description.SetText(t.Group + "    " + t.Description)
+			marker.SetText(" ")
+			title.TextStyle.Bold = i == highlight
+			if i == highlight {
+				marker.SetText("›")
+			}
+			title.SetText(i18n.T(t.Title))
+			command.SetText(t.ID)
 		}
 	})
-	show := dialog.NewCustom("All tools", "Close", container.NewBorder(search, hint, nil, nil, list), p.Window)
+	canvas := p.Window.Canvas()
+	previous := canvas.Focused()
+	show := dialog.NewCustom(
+		i18n.T("Commands"),
+		i18n.T("Close"),
+		container.NewBorder(search, hint, nil, nil, list),
+		p.Window,
+	)
+	show.SetOnClosed(func() {
+		if previous != nil {
+			canvas.Focus(previous)
+		}
+	})
+	search.cancel = show.Hide
 	list.OnSelected = func(i int) {
 		if i < 0 || i >= len(items) {
 			return
 		}
 		show.Hide()
-		p.form(w, items[i])
+		open(items[i])
+	}
+	search.move = func(delta int) {
+		if len(items) == 0 {
+			return
+		}
+		highlight = (highlight + delta + len(items)) % len(items)
+		list.ScrollTo(highlight)
+		list.Refresh()
+		hint.SetText(i18n.T(items[highlight].Description))
 	}
 	search.OnChanged = func(query string) {
-		items = app.SearchTools(catalog, query)
-		list.Refresh()
-		list.ScrollToTop()
-		hint.SetText(fmt.Sprintf("%d tools    ·    Enter opens the first match", len(items)))
-	}
-	search.OnSubmitted = func(string) {
-		if len(items) > 0 {
-			list.Select(0)
+		items = viewmodel.Search(catalog, query)
+		highlight = 0
+		if len(items) == 0 {
+			hint.SetText(i18n.T("No matches"))
+			list.Refresh()
+			return
 		}
+		search.move(0)
 	}
+	search.OnSubmitted = func(string) { list.OnSelected(highlight) }
 	search.OnChanged("")
 	const dialogWidth, dialogHeight = 580, 510
-	show.Resize(fyne.NewSize(dialogWidth, dialogHeight))
+	show.Resize(fyne.NewSize(dialogWidth, dialogHeight).Min(canvas.Size()))
 	show.Show()
-	p.Window.Canvas().Focus(search)
+	canvas.Focus(search)
 }

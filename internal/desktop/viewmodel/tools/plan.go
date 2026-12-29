@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -42,7 +43,7 @@ func Prepare(w workspace.Workspace, tool app.Tool, values map[string]string) (ap
 				continue
 			}
 			if !filepath.IsAbs(base) {
-				return app.Plan{}, fmt.Errorf("choose an absolute path for %s", key)
+				return app.Plan{}, errors.New(i18n.T("choose an absolute path for %s", key))
 			}
 			paths[i] = filepath.Join(base, path)
 		}
@@ -54,16 +55,16 @@ func Prepare(w workspace.Workspace, tool app.Tool, values map[string]string) (ap
 // Review lists the effective inputs bound to a command, including service defaults.
 func Review(w workspace.Workspace, tool app.Tool, plan app.Plan) string {
 	var b strings.Builder
-	b.WriteString(plan.Confirmation())
+	b.WriteString(i18n.T(plan.Confirmation()))
 	if w.File != "" && tool.ID != app.Init {
-		fmt.Fprintf(&b, "\n\nWorkspace   %s\n%s", w.State, w.File)
+		fmt.Fprintf(&b, "\n\n%s   %s\n%s", i18n.T("Workspace"), w.State, w.File)
 		if w.State.Cluster != "" {
-			fmt.Fprintf(&b, "\nCluster   %s", w.State.Cluster)
+			fmt.Fprintf(&b, "\n%s   %s", i18n.T("Cluster"), w.State.Cluster)
 		}
 	}
 	for _, field := range tool.Fields {
 		if v := plan.Value(field.Key); v != "" {
-			fmt.Fprintf(&b, "\n%s   %s", field.Label, v)
+			fmt.Fprintf(&b, "\n%s   %s", i18n.T(field.Label), v)
 		}
 	}
 	return b.String()
