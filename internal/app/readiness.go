@@ -45,6 +45,10 @@ func Wait(ctx context.Context, w workspace.Workspace) (Readiness, error) {
 	defer ticker.Stop()
 	initial := w.State
 	for ctx.Err() == nil {
+		if err := w.CheckApproval(); err != nil {
+			r.Reason = "agent approval changed"
+			return r, err
+		}
 		var err error
 		w, err = Open(w)
 		if err != nil {
@@ -52,8 +56,10 @@ func Wait(ctx context.Context, w workspace.Workspace) (Readiness, error) {
 			return r, errors.New(r.Reason)
 		}
 		s := w.State
-		if initial.Cluster != s.Cluster || initial.Runtime != s.Runtime || initial.ClusterID != s.ClusterID ||
-			initial.Kubeconfig != s.Kubeconfig || initial.WatchID != s.WatchID {
+		if initial.ApprovalID != s.ApprovalID || initial.Cluster != s.Cluster || initial.Runtime != s.Runtime ||
+			initial.ClusterID != s.ClusterID ||
+			initial.Kubeconfig != s.Kubeconfig ||
+			initial.WatchID != s.WatchID {
 			r.Reason = "workspace changed, run bothy wait again"
 			return r, errors.New(r.Reason)
 		}

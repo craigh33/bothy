@@ -19,6 +19,7 @@ func (c Client) Transition(change workspace.Transition) error {
 	if !filepath.IsAbs(c.Binary) {
 		return errors.New("expected an absolute path to the Bothy executable")
 	}
+	change.ReviewID = change.State.ReviewID
 	request, err := json.Marshal(change)
 	if err != nil {
 		return err

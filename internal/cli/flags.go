@@ -24,7 +24,7 @@ type invocation struct {
 	db                                        databaseCommand
 	port, tail                                int
 	previous, follow, warnings, pods, metrics bool
-	clone, asJSON, repair, offline            bool
+	clone, asJSON, repair, offline, agent     bool
 	selector, environment                     string
 	provider                                  string
 	reset, watchConfig                        bool
@@ -51,10 +51,17 @@ func (cmd *invocation) parse(action string, args []string) error {
 			actionStatus,
 			actionServices,
 			actionPlan,
+			actionTrust,
 		},
 		action,
 	) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
+	}
+	if slices.Contains(
+		[]string{actionUp, actionDev, actionWait, actionStatus, actionPorts, actionRestart, actionDown},
+		action,
+	) {
+		cmd.flags.BoolVar(&cmd.agent, "agent", false, "require matching local project approval")
 	}
 	if action == actionDev {
 		cmd.flags.BoolVar(
@@ -74,6 +81,9 @@ func (cmd *invocation) parse(action string, args []string) error {
 		if cmd.flags.Changed(key) && cmd.flags.Lookup(key).Value.String() == "" {
 			return fmt.Errorf("provide a non-empty --%s", key)
 		}
+	}
+	if cmd.agent && (action == actionDev || cmd.watchConfig || cmd.repair) {
+		return errors.New("agent mode does not support dev, configuration watching or port repair")
 	}
 	return cmd.validateArgs(action, cmd.flags.Args())
 }
@@ -121,7 +131,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.image, "image", "", "published image")
 		cmd.flags.StringVar(&cmd.composeFile, "compose", "", "import a Compose file")
 		cmd.flags.IntVar(&cmd.port, "port", 0, "container TCP port")
-	case actionUp, actionDev, actionRender, actionDoctor, actionPlan:
+	case actionUp, actionDev, actionRender, actionDoctor, actionPlan, actionTrust:
 		cmd.launchFlags()
 	case actionDB:
 		cmd.flags.StringVar(&cmd.db.service, "service", postgresService, "postgres, postgis or mysql (connect only)")
@@ -172,6 +182,8 @@ func (cmd *invocation) launchFlags() {
 
 func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
+	case actionTrust:
+		return cmd.trustArgs(args)
 	case actionEnable, actionDisable, actionServices, actionUse:
 		return cmd.selectionArgs(action, args)
 	case actionLogs, actionShell, actionRestart:

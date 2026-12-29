@@ -55,9 +55,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os:
+          - ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-latest' }}
+          - ubuntu-latest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -82,6 +84,15 @@ jobs:
           test -s dist/Bothy.app/Contents/Resources/Icon.icns
           dist/Bothy.app/Contents/Helpers/bothy version
           echo "BOTHY_TEST_CLI=$PWD/dist/Bothy.app/Contents/Helpers/bothy" >> "$GITHUB_ENV"
+      - name: Cross-build the Apple silicon binaries
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        env:
+          GOARCH: arm64
+          CGO_ENABLED: '1'
+        run: |
+          make desktop
+          lipo dist/desktop/bothy -verify_arch arm64
+          lipo dist/desktop/bothy-desktop -verify_arch arm64
       - name: Check the Linux archive
         if: runner.os == 'Linux'
         run: |
@@ -109,7 +120,7 @@ jobs:
   kind:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 28
     env:
       CLUSTER_NAME: bothy-local
     steps:
@@ -143,7 +154,9 @@ jobs:
       - name: Test Go packages and render examples
         run: |
           go vet -tags integration ./...
-          go build -o "$RUNNER_TEMP/bothy" ./cmd
+          GITHUB_REF_NAME=v0.0.0-pre.1 go run ./tools/release package
+          (cd dist && sha256sum -c checksums.txt)
+          tar -xzf dist/bothy_linux_amd64.tar.gz -C "$RUNNER_TEMP" bothy
           "$RUNNER_TEMP/bothy" version
           make test
           make render
@@ -152,7 +165,7 @@ jobs:
       - name: Exercise workspaces, Docker builds, jobs and libvips on Kind
         env:
           BOTHY_HOME: ${{ runner.temp }}/bothy-state
-        run: go test -v -tags integration -timeout 18m ./tests/integration
+        run: go test -v -tags integration -timeout 21m ./tests/integration
       - if: always()
         run: make delete-cluster
 

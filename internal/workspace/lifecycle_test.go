@@ -285,6 +285,11 @@ func TestApplyRestart(t *testing.T) {
 func TestApplyStale(t *testing.T) {
 	w, r := lifecycleWorkspace(t)
 	change := Transition{Action: Stop, State: w.State, File: w.File, Namespace: w.Namespace}
+	change.State.ApprovalID = "replacement"
+	if err := w.Apply(t.Context(), change); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatal(err)
+	}
+	change.State = w.State
 	change.State.Cluster = "bothy-different"
 	if err := w.Apply(t.Context(), change); err == nil || !strings.Contains(err.Error(), "changed") {
 		t.Fatal(err)
@@ -296,5 +301,82 @@ func TestApplyStale(t *testing.T) {
 	}
 	if len(r.deleted) != 0 {
 		t.Fatal(r.deleted)
+	}
+}
+
+func TestApplyReviewID(t *testing.T) {
+	for _, which := range []string{"override", "switch", "source"} {
+		t.Run(which, func(t *testing.T) {
+			w, r := lifecycleWorkspace(t)
+			change := Transition{
+				File:      w.File,
+				Namespace: w.Namespace,
+				State:     w.State,
+				Action:    Restart,
+				ReviewID:  w.ReviewID(),
+			}
+			if change.ReviewID == "" {
+				t.Fatal("missing review ID")
+			}
+			var saveErr error
+			switch which {
+			case "override":
+				saveErr = os.WriteFile(
+					filepath.Join(filepath.Dir(w.File), "bothy.local.yaml"),
+					[]byte("name: changed"),
+					0600,
+				)
+			case "switch":
+				saveErr = os.WriteFile(filepath.Join(w.DataDir, ServicesFile), []byte("web: false"), 0600)
+			case "source":
+				w.State.Sources = map[string]string{"web": "published"}
+				saveErr = store.Save(w.StatePath, w.State)
+			}
+			if saveErr != nil {
+				t.Fatal(saveErr)
+			}
+			err := w.Apply(t.Context(), change)
+			if err == nil || !strings.Contains(err.Error(), "review the action again") || len(r.deleted) > 0 {
+				t.Fatal(err, r.deleted)
+			}
+		})
+	}
+}
+
+func TestApplyChangeDuringRestart(t *testing.T) {
+	w, r := lifecycleWorkspace(t)
+	change := Transition{File: w.File, Namespace: w.Namespace, State: w.State, Action: Restart, ReviewID: w.ReviewID()}
+	query := w.Commands.Output
+	w.Commands = &mocks.MockRunner{
+		RunFunc: w.Commands.Run,
+		OutputFunc: func(c *exec.Cmd) (string, error) {
+			if slices.Contains(c.Args, "namespace") {
+				if err := os.WriteFile(
+					filepath.Join(w.DataDir, ServicesFile),
+					[]byte(`{"api":false}`),
+					0600,
+				); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return query(c)
+		},
+	}
+	err := w.Apply(t.Context(), change)
+	if err == nil || !strings.Contains(err.Error(), "review the action again") || len(r.deleted) != 0 {
+		t.Fatalf("restart acted on an edit during verification: err %v, deletes %v", err, r.deleted)
+	}
+}
+
+func TestReviewIDStateAlias(t *testing.T) {
+	w, _ := lifecycleWorkspace(t)
+	before := w.ReviewID()
+	alias := filepath.Join(t.TempDir(), "state")
+	if err := os.Symlink(w.DataDir, alias); err != nil {
+		t.Fatal(err)
+	}
+	w.DataDir = alias
+	if before != w.ReviewID() {
+		t.Fatal("a missing optional file changed the review across aliases")
 	}
 }

@@ -87,21 +87,26 @@ func overview(s app.Snapshot, name string) []string {
 			lines = append(lines, fmt.Sprintf("%s    %s    %s", pod.Name, pod.Phase, pod.Node))
 		}
 		if r.Status == "PortOffline" {
-			lines = append(lines, i18n.T("Port forward offline. Use Repair port forwards in Tools."))
+			if s.State.Phase == "watching" {
+				lines = append(lines, i18n.T("Waiting for dev to reconnect."))
+			} else {
+				lines = append(lines, i18n.T("Port forward offline. Use Repair port forwards in Tools."))
+			}
+		}
+		if r.AgentLaunch {
+			lines = append(lines, i18n.T("Started in agent mode"))
+		}
+		if r.Context != "" {
+			lines = append(lines, r.Context+"    ·    "+r.Namespace)
+		}
+		for _, key := range slices.Sorted(maps.Keys(r.Endpoints)) {
+			lines = append(lines, key+"    →    "+r.Endpoints[key])
+		}
+		if r.ProxyHost != "" {
+			lines = append(lines, i18n.T("Proxy host")+"    "+r.ProxyHost)
 		}
 	}
 	lines = append(lines, savedSettings(s, name)...)
-	for _, key := range slices.Sorted(maps.Keys(s.State.Ports)) {
-		b := s.State.Ports[key]
-		if !strings.HasPrefix(key, name+":") || b.Local <= 0 {
-			continue
-		}
-		address := fmt.Sprintf("127.0.0.1:%d", b.Local)
-		if key == fmt.Sprintf("%s:%d", name, s.State.HTTP[name]) {
-			address = "http://" + address
-		}
-		lines = append(lines, key+"    →    "+address)
-	}
 	return lines
 }
 

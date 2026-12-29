@@ -53,6 +53,14 @@ projects:
 		t.Fatal(result.Output)
 	}
 
+	stale := workspace.Transition{Action: workspace.Start, File: w.File, Namespace: w.Namespace, State: w.State}
+	if err = client.Transition(stale); err == nil || !strings.Contains(err.Error(), "review the action again") {
+		t.Fatalf("stale selection accepted: %v", err)
+	}
+	w, err = app.Open(w)
+	if err != nil {
+		t.Fatal(err)
+	}
 	up, err := app.Prepare(w, app.Up, map[string]string{"runtime": "kind", "registry": "registry.invalid/demo"})
 	if err != nil {
 		t.Fatal(err)

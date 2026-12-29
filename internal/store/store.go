@@ -9,6 +9,21 @@ import (
 	"syscall"
 )
 
+// Private checks one directory or regular file without following its final
+// component. Verify the containing directory separately before reading a record.
+func Private(path string, directory bool) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(stat.Uid) != os.Getuid() || info.Mode().Perm()&0077 != 0 ||
+		(directory && !info.IsDir()) || (!directory && !info.Mode().IsRegular()) {
+		return errors.New("storage must be private, owned by your account and free of symlinks")
+	}
+	return nil
+}
+
 // Lock opens an exclusive file lock. Closing the returned file releases it.
 func Lock(path string, nonblocking bool) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|syscall.O_NOFOLLOW, 0600)

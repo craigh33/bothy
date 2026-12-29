@@ -18,6 +18,37 @@ JSON schema version 1 reports `actions`, `permissions`, `unknowns`, `missingTool
 
 Both commands finish without running tools, fetching charts, creating state or contacting clusters. Offline inventory shows saved phases and config paths. Readiness stays unknown. Run `bothy doctor` when ready for connected checks.
 
+## Review a project for agent use
+
+```sh
+bothy trust status --runtime kind --json
+bothy trust grant --runtime kind
+bothy trust revoke
+```
+
+Review the project code and the proposed actions first. A developer grants approval by typing the displayed code in the controlling terminal. Use the same environment, runtime, cluster, profile and image flags as the intended launch. Only managed Kind and Apple Container targets are eligible.
+
+Approval covers this Git repository, config, revision, file contents and launch scope. A linked worktree can reuse it with its own namespace when those inputs match. Changes to code, ignored files, local overrides, switches or permissions may require another review. Run `trust status` to compare requests. Revocation covers every matching worktree.
+
+Review uses system Git and reads regular files across the checkout, including untracked and ignored files. Keep local build contexts, values and other directly referenced inputs inside the checkout. Symlinks are unsupported. Bothy stores approvals privately under the OS account’s `.bothy-approvals` directory, independently of `BOTHY_HOME`. Changing the state directory requires review.
+
+### Run under an existing approval
+
+```sh
+bothy up --agent --runtime kind
+bothy wait --agent --timeout 2m --json
+bothy status --agent --json
+bothy ports --agent --json
+bothy restart --agent api
+bothy down --agent
+```
+
+Use `--agent` on **each** automated command. Reuse the approved flags on `up`. Other commands require a workspace started with the same approval. They use the saved target and launch settings. Only deployed, enabled projects can restart. `down` uninstalls workspace Helm releases and removes owned workloads. Changes to the checkout or permissions and revocations stop the next checked step. Review the new request with `trust status`. If a launch has already made changes, inspect its state before continuing or running `down` manually.
+
+Agent mode excludes `dev`, watchers, port repair, external clusters and environment overrides that redirect cluster setup, Helm or Skaffold. End existing development sessions manually. Review assumes trusted local tools, engine configuration, credentials and published dependencies. A command already running can finish before Bothy checks again.
+
+Only commands carrying `--agent` enforce approvals. Builds, hooks and external tools can run arbitrary code. Restrict the agent’s shell and filesystem privileges separately.
+
 ## Start and check
 
 ```sh

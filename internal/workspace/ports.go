@@ -199,11 +199,17 @@ func (w *Workspace) forward(ports map[string]Binding) (err error) {
 		b.PID = process.Pid
 		w.State.Ports[key] = b
 	}
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	return store.Save(w.StatePath, w.State)
 }
 
 // startForward waits for kubectl to bind. The caller owns the process after a successful return.
 func (w *Workspace) startForward(ctx context.Context, key string, b Binding) (*os.Process, <-chan error, error) {
+	if err := w.CheckApproval(); err != nil {
+		return nil, nil, err
+	}
 	path := filepath.Join(w.DataDir, strings.ReplaceAll(key, ":", "-")+".log")
 	f, err := os.Create(path)
 	if err != nil {

@@ -36,6 +36,9 @@ type launchSelection struct {
 
 // Launch applies source and service choices while holding the workspace launch lock.
 func (w *Workspace) Launch(action string, opt config.Options, watch bool) error {
+	if w.Approval != nil && (action != "up" || watch) {
+		return errors.New("only one-shot up is available for approved launches")
+	}
 	opt.File, opt.Sources = w.File, w.State.Sources
 	ctx := context.Background()
 	var changes *configWatch
@@ -77,6 +80,9 @@ func (w *Workspace) Launch(action string, opt config.Options, watch bool) error 
 }
 
 func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
+	if err := w.CheckApproval(); err != nil {
+		return config.Config{}, err
+	}
 	if err := w.CheckCheckout(); err != nil {
 		return config.Config{}, err
 	}
@@ -93,6 +99,9 @@ func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
 }
 
 func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Config, changes *configWatch) error {
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	live := action == actionDev || action == "up"
 	configChanged := w.Backend == cluster.Existing && w.Kubeconfig != w.State.Kubeconfig
 	if live && w.State.needsCleanup() &&
@@ -151,6 +160,9 @@ func (w *Workspace) launchLive(ctx context.Context, action string, c config.Conf
 	if err = w.check(false); err != nil {
 		return err
 	}
+	if err = w.CheckApproval(); err != nil {
+		return err
+	}
 	if err = w.SetupNamespace(); err != nil {
 		return err
 	}
@@ -186,6 +198,9 @@ func (s State) active() bool {
 }
 
 func (w *Workspace) configurePorts(c config.Config, live bool) error {
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	if err := w.Configure(c, live, w.allocate); err != nil {
 		return err
 	}
@@ -210,6 +225,9 @@ func (w *Workspace) configurePorts(c config.Config, live bool) error {
 }
 
 func (w *Workspace) beginLaunch(c config.Config) error {
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	if slices.Contains(w.Plan.Presets, "kafka") {
 		if kafka, ok := w.ports["kafka:29092"]; ok {
 			kafka.Advertised = true
@@ -218,6 +236,7 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	}
 	w.stop(w.State.Ports)
 	w.State = State{
+		ApprovalID:     w.ApprovalID,
 		CheckoutID:     w.CheckoutID,
 		CleanupPending: true,
 		ClusterID:      w.ClusterID,
@@ -250,6 +269,9 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 }
 
 func (w *Workspace) reconcile(c config.Config) error {
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	if err := w.Provision(); err != nil {
 		return err
 	}
@@ -283,10 +305,18 @@ func (w *Workspace) reconcile(c config.Config) error {
 }
 
 func (w *Workspace) deploy(ctx context.Context, action string, changes *configWatch) error {
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	if err := w.Prepare(); err != nil {
 		return err
 	}
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	if action == actionDev {
+		// Later saves belong to the interactive watcher after the reviewed launch.
+		w.reviewed = nil
 		return w.runDev(ctx, changes)
 	}
 	if err := w.Skaffold("run"); err != nil {

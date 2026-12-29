@@ -1,7 +1,11 @@
 package tui
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace"
 
 	"github.com/craigh33/bothy/internal/store"
 )
@@ -24,5 +28,24 @@ func TestInspect(t *testing.T) {
 	}
 	if got = inspect(t.Context(), w, "", overview); got.err == nil || len(got.rows) != 0 {
 		t.Fatal(got)
+	}
+}
+
+func TestOverviewEndpoints(t *testing.T) {
+	state := workspace.State{Phase: watchingPhase, Ports: map[string]workspace.Binding{"web:80": {Local: 18080}}}
+	row := status.Service{Name: "web", Status: "PortOffline", Context: "kind-local", Namespace: "bothy-first"}
+	text := strings.Join(overviewLines(state, "first", row), " ")
+	if strings.Contains(text, "18080") || strings.Contains(text, "--repair") || !strings.Contains(text, "reconnect") {
+		t.Fatal(text)
+	}
+	row.Status = "Ready"
+	row.AgentLaunch = true
+	row.ProxyHost = "web.shop.first.localhost"
+	row.Endpoints = map[string]string{"web:80": "http://127.0.0.1:19090"}
+	text = strings.Join(overviewLines(state, "first", row), " ")
+	for _, want := range []string{"Started in agent mode", "19090", row.Context, row.Namespace, row.ProxyHost} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%s missing in %s", want, text)
+		}
 	}
 }

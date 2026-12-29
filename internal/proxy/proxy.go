@@ -38,7 +38,7 @@ func routes(list workspace.Inventory) map[string]route {
 		}
 		for name := range st.HTTP {
 			dest := route{st, name}
-			result[name+"."+st.Name+"."+strings.TrimPrefix(st.Namespace, "bothy-")+".localhost"] = dest
+			result[st.ProxyHost(name)] = dest
 			if list.Unreadable == nil && counts[st.String()] == 1 {
 				alias := st.Name
 				if st.Environment != "" {

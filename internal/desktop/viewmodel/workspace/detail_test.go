@@ -24,12 +24,14 @@ func TestOverview(t *testing.T) {
 		Selections: []workspace.ServiceSelection{{Name: "web", Override: "disabled"}},
 		Rows: []status.Service{{
 			Name: "web", Status: "Ready", Ready: 2, Desired: 2, Source: "published",
+			Endpoints:   map[string]string{"web:8080": "http://127.0.0.1:18080", "web:9090": "127.0.0.1:19090"},
+			AgentLaunch: true, Context: "kind-shop", Namespace: "bothy-team", ProxyHost: "web.shop.team.localhost",
 			Pods: []status.Pod{{Name: "web-1", Phase: "Running", Node: "node-a"}},
 		}},
 	}
 	got := strings.Join(Details(s, "web", app.Overview, ""), "\n")
 	for _, want := range []string{
-		"2/2 ready", "Live source    published", "web-1    Running    node-a",
+		"Started in agent mode", "kind-shop", "bothy-team", "web.shop.team.localhost", "2/2 ready", "Live source    published", "web-1    Running    node-a",
 		"Saved selection    Disabled (workspace override)", "Next source    local",
 		"web:8080    →    http://127.0.0.1:18080\nweb:9090    →    127.0.0.1:19090",
 	} {

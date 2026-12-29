@@ -83,6 +83,13 @@ type Usage struct {
 
 // Service summarizes the deployment, its pods and the published host ports.
 type Service struct {
+	AgentLaunch bool              `json:"agentLaunch,omitempty"`
+	Context     string            `json:"context,omitempty"`
+	Namespace   string            `json:"namespace,omitempty"`
+	Endpoints   map[string]string `json:"endpoints,omitempty"`
+	ProxyHost   string            `json:"proxyHost,omitempty"`
+	Actions     []string          `json:"workspaceActions,omitempty"`
+
 	Deployment string `json:"-"`
 	service    string
 	Pods       []Pod    `json:"-"`
@@ -98,6 +105,9 @@ type Service struct {
 
 // Observe queries kubectl with a per-workspace kubeconfig and a request timeout.
 func Observe(ctx context.Context, w *workspace.Workspace, args ...string) ([]byte, error) {
+	if err := w.CheckApproval(); err != nil {
+		return nil, err
+	}
 	config := w.Kubeconfig
 	if config == "" {
 		config = filepath.Join(w.Dir, w.Backend+"-"+w.Cluster+".kubeconfig")
@@ -152,6 +162,7 @@ func serviceStatus(ctx context.Context, w *workspace.Workspace, items []resource
 
 func deploymentService(w *workspace.Workspace, d resource) Service {
 	row := Service{
+		Context: w.Context, Namespace: w.Namespace, AgentLaunch: w.State.ApprovalID != "",
 		Name:    d.Metadata.Name,
 		Source:  "published",
 		Ready:   d.Status.ReadyReplicas,
@@ -222,15 +233,33 @@ func addPod(row *Service, instance resource) {
 }
 
 func addPorts(ctx context.Context, row *Service, w *workspace.Workspace) {
+	for _, action := range []string{workspace.Start, workspace.Stop, workspace.Restart, workspace.Watch, workspace.Unwatch} {
+		if w.State.Allows(action) && (w.Approval == nil || action == workspace.Stop) {
+			row.Actions = append(row.Actions, action)
+		}
+	}
+	row.Endpoints = map[string]string{}
 	for _, key := range slices.Sorted(maps.Keys(w.State.Ports)) {
-		if strings.HasPrefix(key, row.Name+":") {
-			b := w.State.Ports[key]
-			row.Ports = append(row.Ports, strconv.Itoa(b.Local))
-			if row.Status == "Ready" && (w.State.Phase == running || w.State.Phase == watching) &&
-				!w.OwnsContext(ctx, key, b) {
+		if !strings.HasPrefix(key, row.Name+":") {
+			continue
+		}
+		b := w.State.Ports[key]
+		row.Ports = append(row.Ports, strconv.Itoa(b.Local))
+		if w.State.Phase != running && w.State.Phase != watching {
+			continue
+		}
+		if b.Local < 1 || b.Local > 65535 || !w.OwnsContext(ctx, key, b) {
+			if row.Status == "Ready" {
 				row.Status = "PortOffline"
 			}
+			continue
 		}
+		address := "127.0.0.1:" + strconv.Itoa(b.Local)
+		if key == fmt.Sprintf("%s:%d", row.Name, w.State.HTTP[row.Name]) {
+			address = "http://" + address
+			row.ProxyHost = w.State.ProxyHost(row.Name)
+		}
+		row.Endpoints[key] = address
 	}
 }
 

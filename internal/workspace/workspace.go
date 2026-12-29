@@ -29,6 +29,10 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
+	ApprovalID string `json:"approvalID,omitempty"`
+	// ReviewID is transient. A client captures it when displaying a confirmation.
+	ReviewID string `json:"-"`
+
 	CheckoutID     string `json:"checkoutID,omitempty"`
 	CleanupPending bool   `json:"cleanupPending,omitempty"`
 	Kubeconfig     string `json:"kubeconfig,omitempty"`
@@ -73,7 +77,11 @@ type Workspace struct {
 	State                          State
 	// WatchReady runs once when Skaffold dev starts. It does not indicate service health.
 	WatchReady func()
+	// Approval rechecks opt-in agent access before local side effects.
+	Approval   func() error
+	ApprovalID string
 
+	reviewed            *configWatch
 	selection           launchSelection
 	ports               map[string]Binding
 	reserved            map[int]bool
@@ -221,6 +229,33 @@ func (w *Workspace) identify(environment, namespace string) error {
 	}
 	w.DataDir = filepath.Join(w.Home, "stacks", w.Owner)
 	w.StatePath = filepath.Join(w.DataDir, "state.json")
+	return nil
+}
+
+// Inspect reads a workspace without creating its directory or lock.
+func (w *Workspace) Inspect(environment, namespace string) error {
+	if err := w.identify(environment, namespace); err != nil {
+		return err
+	}
+	if err := w.read(environment); err != nil {
+		return errors.New("cannot read saved workspace state, check bothy list --offline")
+	}
+	if err := w.CheckCheckout(); err != nil {
+		return errors.New(
+			"cannot verify retained data for this checkout, restore the original directory or choose a new environment",
+		)
+	}
+	return nil
+}
+
+// CheckApproval revalidates the confirmed inputs and any agent grant before another step.
+func (w *Workspace) CheckApproval() error {
+	if w.reviewed != nil && w.reviewed.digest() != w.reviewed.seen {
+		return errReviewChanged
+	}
+	if w.Approval != nil {
+		return w.Approval()
+	}
 	return nil
 }
 

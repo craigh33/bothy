@@ -112,3 +112,23 @@ func TestRunInteractive(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRecheckSelection(t *testing.T) {
+	w, err := Open(savedWorkspace(t, t.TempDir(), "dev"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Prepare(w, Restore, map[string]string{nameField: "baseline"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = plan.recheck(); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(w.File, []byte("name: changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = plan.recheck(); err == nil {
+		t.Fatal("accepted a stale restore confirmation")
+	}
+}

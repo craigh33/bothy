@@ -3,6 +3,8 @@ package workspace
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -28,6 +30,24 @@ type configWatch struct {
 	stages        []string
 }
 
+// ReviewID binds a confirmation to the observed state, configuration and service switches.
+func (w *Workspace) ReviewID() string {
+	return w.reviewID(w.watchFiles(config.Options{}))
+}
+
+func (w *Workspace) reviewID(inputs *configWatch) string {
+	state := w.State
+	if state.Namespace == "" {
+		state.Name = ""
+	}
+	sum := sha256.New()
+	sum.Write(inputs.seen[:])
+	if err := json.NewEncoder(sum).Encode(state); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
 func (w *Workspace) watchFiles(opt config.Options) *configWatch {
 	changes := &configWatch{opts: opt, paths: []string{
 		w.File,
@@ -43,6 +63,11 @@ func (c *configWatch) digest() [sha256.Size]byte {
 	for _, file := range c.paths {
 		data, err := os.ReadFile(file)
 		if err != nil {
+			// The UI and its worker may use different spellings of the same state directory.
+			var pathErr *os.PathError
+			if errors.As(err, &pathErr) {
+				err = pathErr.Err
+			}
 			fmt.Fprintf(hash, "error:%v\x00", err)
 			continue
 		}
