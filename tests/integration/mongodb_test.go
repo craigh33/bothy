@@ -33,6 +33,7 @@ func TestKindMongo(t *testing.T) {
 	if first.address == second.address || first.password == second.password || first.ns == second.ns {
 		t.Fatal("workspace credentials, namespaces and host ports must be independent")
 	}
+	t.Run("existing", func(t *testing.T) { k.existingMongo(t, second) })
 	runKind(t, first.dir, k.binary, "disable", "worker")
 	runKind(t, first.dir, k.binary, "up")
 	if name := runKind(

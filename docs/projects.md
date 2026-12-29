@@ -190,6 +190,22 @@ In [the example directory](../examples/existing-secret), run `bothy plan --json`
 
 Choose a connection name distinct from built-in services, add-ons, projects and jobs. Personal overrides in `bothy.local.yaml` can replace the Secret name or key. Conflicting variable names fail validation.
 
+### Existing MongoDB
+
+To read a team database, use the [reporter example](../examples/mongodb-existing). Its `orders-db` connection maps the `uri` key of the existing `orders-client` Secret to `MONGODB_URI`. Use a read-only account that can query the `orders` collection. Bothy passes a Secret reference to Kubernetes and never needs the URI.
+
+From `examples/mongodb-existing`, run `bothy plan --runtime kind --json`. Arrange for your team’s Secret manager to supply `orders-client` in the reported namespace when Bothy creates it. If a platform team prepares the namespace first, it must be dedicated to this workspace and carry the `bothy.dev/workspace` label with the plan’s `id`. Leave shared namespaces untouched.
+
+The cluster needs network access to the database. Use your [approved context and kubeconfig](providers.md#runtime-support) in place of `--runtime kind` on both commands if the database is reachable only from that context.
+
+```sh
+bothy up --runtime kind
+bothy logs reporter --follow=false
+bothy down
+```
+
+Expect `Orders read permitted`. A missing key prevents the container starting. A denied read leaves the reporter unready and logs `Orders read denied`. Correct access through your team and recreate the client pod. Bothy leaves the team Secret and database untouched. For a separate database managed by Bothy, use [local MongoDB](dev-config.md#local-mongodb).
+
 ### Team endpoints
 
 From [examples/linked](../examples/linked), run `bothy plan --json`. The API gets a team URL and a reference to a token in its own namespace. The optional `service` links the endpoint to an entry in `external`. The URL must use HTTPS and contain no credentials, query or fragment.

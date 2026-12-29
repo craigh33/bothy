@@ -10,6 +10,7 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | --- | --- |
 | A Dockerfile or published image | [Set up my project](getting-started.md#configure-your-own-project) |
 | MongoDB transactions or change streams | [Run a local replica set](dev-config.md#local-mongodb) |
+| A team MongoDB database | [Read it through an existing Secret](projects.md#existing-mongodb) |
 | Docker Desktop Kubernetes, OrbStack, Minikube or another cluster | [Choose a runtime and build images](providers.md) |
 | Several services or repositories | [Choose build contexts](getting-started.md#choose-the-build-context) and [switch between source and published images](getting-started.md#work-across-repositories) |
 | A Compose file | [Import supported services](dev-config.md#compose-import) |
