@@ -49,6 +49,11 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	if err := w.read(environment); err != nil {
 		return plan, errors.New("cannot read saved workspace state, check bothy list --offline")
 	}
+	if err := w.CheckCheckout(); err != nil {
+		return plan, errors.New(
+			"cannot verify retained data for this checkout, restore the original directory or choose a new environment",
+		)
+	}
 	cfg, err := config.Read(w.File, false)
 	if err != nil {
 		// YAML decoding errors can contain literal values from local overrides.

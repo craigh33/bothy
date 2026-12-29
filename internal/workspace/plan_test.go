@@ -81,6 +81,29 @@ jobs:
 	}
 }
 
+func TestPreviewRetainedData(t *testing.T) {
+	opt := config.Options{File: filepath.Join(t.TempDir(), "bothy.yaml")}
+	target := cluster.Options{Runtime: "kind"}
+	w := Workspace{File: opt.File, Home: t.TempDir()}
+	if _, err := w.Open("preview", "", false); err != nil {
+		t.Fatal(err)
+	}
+	w.State.CheckoutID = "old"
+	if err := store.Save(w.StatePath, w.State); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Preview(
+		w.Home,
+		"preview",
+		w.Namespace,
+		opt,
+		target,
+	); err == nil ||
+		!strings.Contains(err.Error(), "retained data") {
+		t.Fatal("preview failed to detect retained data from a different checkout", err)
+	}
+}
+
 func TestPreviewFresh(t *testing.T) {
 	opt := config.Options{File: filepath.Join(t.TempDir(), "bothy.yaml")}
 	home := filepath.Join(t.TempDir(), "absent")
