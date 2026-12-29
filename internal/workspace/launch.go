@@ -36,6 +36,9 @@ type launchSelection struct {
 
 // Launch applies source and service choices while holding the workspace launch lock.
 func (w *Workspace) Launch(action string, opt config.Options, watch bool) error {
+	if w.Approval != nil && (action != "up" || watch) {
+		return errors.New("only one-shot up is available for approved launches")
+	}
 	opt.File, opt.Sources = w.File, w.State.Sources
 	ctx := context.Background()
 	var changes *configWatch
@@ -93,6 +96,9 @@ func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
 }
 
 func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Config, changes *configWatch) error {
+	if err := w.authorize(); err != nil {
+		return err
+	}
 	live := action == actionDev || action == "up"
 	configChanged := w.Backend == cluster.Existing && w.Kubeconfig != w.State.Kubeconfig
 	if live && w.State.needsCleanup() &&
@@ -186,6 +192,9 @@ func (s State) active() bool {
 }
 
 func (w *Workspace) configurePorts(c config.Config, live bool) error {
+	if err := w.authorize(); err != nil {
+		return err
+	}
 	if err := w.Configure(c, live, w.allocate); err != nil {
 		return err
 	}
@@ -210,6 +219,9 @@ func (w *Workspace) configurePorts(c config.Config, live bool) error {
 }
 
 func (w *Workspace) beginLaunch(c config.Config) error {
+	if err := w.authorize(); err != nil {
+		return err
+	}
 	if slices.Contains(w.Plan.Presets, "kafka") {
 		if kafka, ok := w.ports["kafka:29092"]; ok {
 			kafka.Advertised = true
@@ -250,6 +262,9 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 }
 
 func (w *Workspace) reconcile(c config.Config) error {
+	if err := w.authorize(); err != nil {
+		return err
+	}
 	if err := w.Provision(); err != nil {
 		return err
 	}
@@ -283,6 +298,9 @@ func (w *Workspace) reconcile(c config.Config) error {
 }
 
 func (w *Workspace) deploy(ctx context.Context, action string, changes *configWatch) error {
+	if err := w.authorize(); err != nil {
+		return err
+	}
 	if err := w.Prepare(); err != nil {
 		return err
 	}

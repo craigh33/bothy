@@ -32,7 +32,21 @@ Approval covers this Git repository, config, revision, file contents and launch 
 
 Review uses system Git and reads regular files across the checkout, including untracked and ignored files. Keep local build contexts, values and other directly referenced inputs inside the checkout. Symlinks are unsupported. Bothy stores approvals privately under the OS account’s `.bothy-approvals` directory, independently of `BOTHY_HOME`. Changing the state directory requires review.
 
-Ordinary CLI commands remain interactive workflows outside this approval mechanism. Builds, hooks and external tools can run arbitrary code. Restrict the agent’s shell and filesystem privileges separately.
+### Run under an existing approval
+
+```sh
+bothy up --agent --runtime kind
+bothy status --agent --json
+bothy ports --agent --json
+bothy restart --agent api
+bothy down --agent
+```
+
+Use `--agent` on **each** automated command. Reuse the approved flags on `up`. Other commands use the saved target and launch settings. Only deployed, enabled projects can restart. `down` uninstalls workspace Helm releases and removes owned workloads. Changes to the checkout or permissions and revocations stop the next checked step. Review the new request with `trust status`. If a launch has already made changes, inspect its state before continuing or running `down` manually.
+
+Agent mode excludes `dev`, watchers, port repair, external clusters and environment overrides that redirect cluster setup, Helm or Skaffold. End existing development sessions manually. Review assumes trusted local tools, engine configuration, credentials and published dependencies. A command already running can finish before Bothy checks again.
+
+Only commands carrying `--agent` enforce approvals. Builds, hooks and external tools can run arbitrary code. Restrict the agent’s shell and filesystem privileges separately.
 
 ## Start and check
 

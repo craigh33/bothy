@@ -98,6 +98,11 @@ type Service struct {
 
 // Observe queries kubectl with a per-workspace kubeconfig and a request timeout.
 func Observe(ctx context.Context, w *workspace.Workspace, args ...string) ([]byte, error) {
+	if w.Approval != nil {
+		if err := w.Approval(); err != nil {
+			return nil, err
+		}
+	}
 	config := w.Kubeconfig
 	if config == "" {
 		config = filepath.Join(w.Dir, w.Backend+"-"+w.Cluster+".kubeconfig")

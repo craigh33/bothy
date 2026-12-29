@@ -171,3 +171,15 @@ func (req Request) Describe() string {
 		plan.Permissions,
 	)
 }
+
+// Recheck rejects revocation, changes to a running request and worktree drift.
+func (req Request) Recheck(next Review) error {
+	if !next.Approved {
+		return errors.New("approval required: " + next.Reason + ", run bothy trust status")
+	}
+	if req.Plan.ID != next.Current.Plan.ID || req.Plan.Namespace != next.Current.Plan.Namespace ||
+		!req.matches(next.Current) {
+		return errors.New("launch request changed during execution, run bothy trust status")
+	}
+	return nil
+}

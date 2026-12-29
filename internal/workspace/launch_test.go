@@ -356,3 +356,46 @@ func TestLegacyCleanup(t *testing.T) {
 		}
 	}
 }
+
+func TestLaunchApproval(t *testing.T) {
+	w, cfg := launchWorkspace(t)
+	w.Commands = &mocks.MockRunner{}
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SelectRuntime(cluster.Options{Runtime: "kind"}); err != nil {
+		t.Fatal(err)
+	}
+	denied := errors.New("approval withdrawn")
+	w.Approval = func() error { return denied }
+	for name, run := range map[string]func() error{
+		"launch":    func() error { return w.Launch("up", config.Options{}, false) },
+		"configure": func() error { return w.configurePorts(cfg, true) },
+		"save":      func() error { return w.beginLaunch(cfg) },
+		"resources": func() error { return w.reconcile(cfg) },
+		"build":     func() error { return w.deploy(t.Context(), "up", nil) },
+		"forward":   func() error { return w.forward(nil) },
+		"restart":   func() error { return w.Operate("restart", []string{"web"}) },
+		"down":      func() error { return w.Operate("down", nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := run(); !errors.Is(err, denied) {
+				t.Fatal("side effect before approval", err)
+			}
+		})
+	}
+	if _, err := os.Stat(w.StatePath); !os.IsNotExist(err) {
+		t.Fatal("unapproved command saved state")
+	}
+	w.Approval = func() error { return nil }
+	for _, watch := range []bool{false, true} {
+		if err := w.Launch(actionDev, config.Options{}, watch); err == nil {
+			t.Fatal("agent started unattended development session")
+		}
+	}
+	runner := launchRunner{}
+	runner.install(t, w)
+	if err := w.Launch("up", config.Options{}, false); err != nil {
+		t.Fatal(err)
+	}
+}

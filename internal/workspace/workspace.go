@@ -73,6 +73,8 @@ type Workspace struct {
 	State                          State
 	// WatchReady runs once when Skaffold dev starts. It does not indicate service health.
 	WatchReady func()
+	// Approval rechecks opt-in agent access before local side effects.
+	Approval func() error
 
 	selection           launchSelection
 	ports               map[string]Binding
@@ -221,6 +223,29 @@ func (w *Workspace) identify(environment, namespace string) error {
 	}
 	w.DataDir = filepath.Join(w.Home, "stacks", w.Owner)
 	w.StatePath = filepath.Join(w.DataDir, "state.json")
+	return nil
+}
+
+// Inspect reads a workspace without creating its directory or lock.
+func (w *Workspace) Inspect(environment, namespace string) error {
+	if err := w.identify(environment, namespace); err != nil {
+		return err
+	}
+	if err := w.read(environment); err != nil {
+		return errors.New("cannot read saved workspace state, check bothy list --offline")
+	}
+	if err := w.CheckCheckout(); err != nil {
+		return errors.New(
+			"cannot verify retained data for this checkout, restore the original directory or choose a new environment",
+		)
+	}
+	return nil
+}
+
+func (w *Workspace) authorize() error {
+	if w.Approval != nil {
+		return w.Approval()
+	}
 	return nil
 }
 

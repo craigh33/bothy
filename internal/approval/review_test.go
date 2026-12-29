@@ -129,3 +129,28 @@ func TestCanonicalHome(t *testing.T) {
 		t.Fatal("review created workspace files")
 	}
 }
+
+func TestRecheck(t *testing.T) {
+	req := Request{
+		Source: Source{Contents: "before"},
+		Plan:   workspace.LaunchPlan{ID: "first", Namespace: "bothy-first"},
+	}
+	next := Review{Approved: true, Current: req}
+	next.Current.Plan.SavedTarget = true
+	if err := req.Recheck(next); err != nil {
+		t.Fatal(err)
+	}
+	next.Current.Source.Contents = "after"
+	if err := req.Recheck(next); err == nil {
+		t.Fatal("adopted replacement approval during launch")
+	}
+	next.Current = req
+	next.Current.Plan.Namespace = "bothy-second"
+	if err := req.Recheck(next); err == nil {
+		t.Fatal("changed workspace during launch")
+	}
+	next = Review{Current: req}
+	if err := req.Recheck(next); err == nil {
+		t.Fatal("ignored revocation")
+	}
+}

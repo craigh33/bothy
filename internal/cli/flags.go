@@ -24,7 +24,7 @@ type invocation struct {
 	db                                        databaseCommand
 	port, tail                                int
 	previous, follow, warnings, pods, metrics bool
-	clone, asJSON, repair, offline            bool
+	clone, asJSON, repair, offline, agent     bool
 	selector, environment                     string
 	provider                                  string
 	reset, watchConfig                        bool
@@ -57,6 +57,9 @@ func (cmd *invocation) parse(action string, args []string) error {
 	) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
 	}
+	if slices.Contains([]string{actionUp, actionDev, actionStatus, actionPorts, actionRestart, actionDown}, action) {
+		cmd.flags.BoolVar(&cmd.agent, "agent", false, "require matching local project approval")
+	}
 	if action == actionDev {
 		cmd.flags.BoolVar(
 			&cmd.watchConfig,
@@ -75,6 +78,9 @@ func (cmd *invocation) parse(action string, args []string) error {
 		if cmd.flags.Changed(key) && cmd.flags.Lookup(key).Value.String() == "" {
 			return fmt.Errorf("provide a non-empty --%s", key)
 		}
+	}
+	if cmd.agent && (action == actionDev || cmd.watchConfig || cmd.repair) {
+		return errors.New("agent mode does not support dev, configuration watching or port repair")
 	}
 	return cmd.validateArgs(action, cmd.flags.Args())
 }

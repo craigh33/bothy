@@ -141,7 +141,7 @@ func (cmd *invocation) run(action string, args []string) error {
 		return project.Init(cmd.image, cmd.composeFile, cmd.port, cmd.addons, cmd.connect)
 	}
 	homePath := workspace.Home
-	if action == actionPlan || action == actionTrust || cmd.offline {
+	if action == actionPlan || action == actionTrust || cmd.offline || cmd.agent {
 		homePath = workspace.HomePath
 	}
 	home, err := homePath()
@@ -225,7 +225,7 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 		return err
 	}
 	listSnapshots := action == actionDB && args[0] == dbSnapshots
-	useCheckout := cmd.selector == "" || (action != actionDown && !listSnapshots)
+	useCheckout := cmd.agent || cmd.selector == "" || (action != actionDown && !listSnapshots)
 	if useCheckout {
 		cmd.opt.File, err = filepath.EvalSymlinks(cmd.opt.File)
 		if err != nil {
@@ -240,6 +240,9 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 	}
 	w := workspace.Workspace{Home: home, File: cmd.opt.File}
 	w.Commands = cmd.commands
+	if cmd.agent {
+		return cmd.openAgent(&w, namespace, action, args)
+	}
 	exclusive := cmd.repair ||
 		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart}, action)
 	lock, err := w.Open(cmd.environment, namespace, exclusive)

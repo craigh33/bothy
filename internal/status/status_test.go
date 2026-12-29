@@ -2,6 +2,7 @@ package status
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/craigh33/bothy/internal/workspace"
@@ -55,5 +56,14 @@ func TestCollectUsage(t *testing.T) {
 	}
 	if len(byUID) != 1 || byUID["ok"] != (Usage{CPU: 2.5, Memory: 42}) {
 		t.Fatal(byUID)
+	}
+}
+
+func TestObserveApproval(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	revoked := errors.New("approval revoked")
+	w := workspace.Workspace{Approval: func() error { return revoked }}
+	if _, err := Observe(t.Context(), &w, "get", "deployments"); !errors.Is(err, revoked) {
+		t.Fatal("cluster query ignored revocation", err)
 	}
 }
