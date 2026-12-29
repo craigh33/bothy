@@ -21,6 +21,7 @@ const (
 // Runner executes the scoped commands built by a target.
 type Runner interface {
 	Run(cmd *exec.Cmd) error
+	RunStarted(cmd *exec.Cmd, started func()) error
 	Output(cmd *exec.Cmd) (string, error)
 }
 

@@ -39,6 +39,7 @@ const (
 	actionList      = "list"
 	actionProxy     = "proxy"
 	actionUI        = "ui"
+	actionWait      = "wait"
 	actionStatus    = "status"
 	actionPorts     = "ports"
 	actionEvents    = "events"
@@ -70,6 +71,7 @@ const usage = `Usage: bothy COMMAND [options]
   list                 Show workspace IDs, service readiness and configuration paths
   proxy                Serve opted-in HTTP projects on *.localhost
   ui                   Manage workspaces (a), services (t) and tools (:)
+  wait                 Wait for deployed services and verified local forwards
   status | ports       Inspect a workspace or repair forwards with ports --repair
   events               Show recent workspace events, optionally --warnings only
   logs | shell | restart SERVICE
@@ -243,6 +245,8 @@ func (cmd *invocation) open(home, namespace, action string, args []string) (err 
 
 func (cmd *invocation) execute(action string, args []string, w workspace.Workspace, listSnapshots bool) error {
 	switch action {
+	case actionWait:
+		return cmd.wait(w)
 	case actionServices, actionEnable, actionDisable:
 		return cmd.services(action, args, &w)
 	case actionDiscover:

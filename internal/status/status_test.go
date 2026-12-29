@@ -29,7 +29,7 @@ func TestServiceStatus(t *testing.T) {
 		Builds:   []string{"api"},
 		Ports:    map[string]workspace.Binding{"web:80": {Local: 8080}},
 	}
-	rows := serviceStatus(&w, items)
+	rows := serviceStatus(t.Context(), &w, items)
 	if len(rows) != 3 || rows[0].Name != "api" || rows[0].Source != "local" || rows[0].Restarts != 5 ||
 		rows[0].Status != "CrashLoopBackOff" {
 		t.Fatal(rows)

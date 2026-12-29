@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/spf13/pflag"
 
@@ -13,6 +14,7 @@ import (
 )
 
 type invocation struct {
+	timeout                                   time.Duration
 	commands                                  cluster.Runner
 	flags                                     *pflag.FlagSet
 	opt                                       config.Options
@@ -40,7 +42,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 		cmd.flags.StringVarP(&cmd.environment, "environment", "e", "", "isolated environment for this config")
 	}
 	if slices.Contains(
-		[]string{actionList, actionPorts, actionAddons, actionProviders, actionStatus, actionServices},
+		[]string{actionWait, actionList, actionPorts, actionAddons, actionProviders, actionStatus, actionServices},
 		action,
 	) {
 		cmd.flags.BoolVar(&cmd.asJSON, "json", false, "machine-readable output")
@@ -79,6 +81,8 @@ func (cmd *invocation) commandFlags(action string) error {
 			"",
 			"filter local services by cloud provider (aws, azure or gcp)",
 		)
+	case actionWait:
+		cmd.flags.DurationVar(&cmd.timeout, "timeout", 2*time.Minute, "maximum time to wait")
 	case actionStatus:
 		cmd.flags.BoolVar(&cmd.pods, "pods", false, "show Kubernetes deployment and pod details")
 		cmd.flags.BoolVar(&cmd.metrics, "metrics", false, "include service CPU and memory from local node summaries")

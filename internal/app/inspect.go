@@ -124,7 +124,7 @@ func grafanaEndpoints(w *workspace.Workspace, rows []status.Service, name string
 	var endpoints GrafanaEndpoints
 	const dashboard = "lgtm:3000"
 	if b, ok := w.State.Ports[dashboard]; ok {
-		endpoints.Offline = w.State.Phase == "running" && !w.Owns(dashboard, b)
+		endpoints.Offline = w.State.Phase == phaseRunning && !w.Owns(dashboard, b)
 		if !endpoints.Offline {
 			endpoints.URL = fmt.Sprintf("http://127.0.0.1:%d/d/bothy-services/bothy-services?var-service=%s",
 				b.Local, url.QueryEscape(name))

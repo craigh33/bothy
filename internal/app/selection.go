@@ -23,7 +23,7 @@ type Selection struct {
 func serviceOptions(state workspace.State) config.Options {
 	opts := config.Options{Profile: state.Profile, Published: state.Published}
 	switch state.Phase {
-	case "running", "watching", "starting":
+	case phaseRunning, phaseWatching, phaseStarting:
 		opts.Services = state.DevServices
 	}
 	return opts
@@ -48,7 +48,7 @@ func (s *Selection) State() workspace.State { return s.w.State }
 // Watching includes changes saved during startup, which the watcher picks up once ready.
 func (s *Selection) Watching() bool {
 	state := s.w.State
-	return state.WatchConfig && (state.Phase == "starting" || state.Phase == "watching")
+	return state.WatchConfig && (state.Phase == phaseStarting || state.Phase == phaseWatching)
 }
 
 // Changed reports whether any edits are pending.

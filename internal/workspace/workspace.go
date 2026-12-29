@@ -70,7 +70,7 @@ type Workspace struct {
 	Home, File, DataDir, StatePath string
 	Provider                       string
 	State                          State
-	// WatchReady runs once before starting Skaffold dev, after prerequisite jobs succeed.
+	// WatchReady runs once when Skaffold dev starts. It does not indicate service health.
 	WatchReady func()
 
 	selection           launchSelection

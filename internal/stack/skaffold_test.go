@@ -35,6 +35,10 @@ func TestDev(t *testing.T) {
 		}
 		return nil
 	}}
+	runner.RunStartedFunc = func(cmd *exec.Cmd, started func()) error {
+		started()
+		return runner.Run(cmd)
+	}
 	s := Stack{Target: cluster.Target{Commands: runner}, Plan: Plan{Stages: []string{"job-init"}}}
 	if err := s.Dev(ctx, func() { ready = true }); !errors.Is(err, context.Canceled) {
 		t.Fatalf("dev ended with %v", err)
@@ -65,6 +69,10 @@ func TestWatch(t *testing.T) {
 		}
 		return nil
 	}}
+	runner.RunStartedFunc = func(cmd *exec.Cmd, started func()) error {
+		started()
+		return runner.Run(cmd)
+	}
 	s := Stack{
 		Target: cluster.Target{Commands: runner, Context: "test", Owner: "team"},
 		Plan:   Plan{Stages: []string{"job-init", "job-seed"}, Releases: map[string]helm.Release{"web": {}}},
@@ -87,6 +95,15 @@ func TestWatch(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("unexpected commands: %v", got)
+	}
+}
+
+func TestDevStartFailure(t *testing.T) {
+	failed := errors.New("cannot start skaffold")
+	runner := &mocks.MockRunner{RunStartedFunc: func(*exec.Cmd, func()) error { return failed }}
+	s := Stack{Target: cluster.Target{Commands: runner}}
+	if err := s.Dev(t.Context(), func() { t.Error("reported a failed start as successful") }); !errors.Is(err, failed) {
+		t.Fatal(err)
 	}
 }
 
