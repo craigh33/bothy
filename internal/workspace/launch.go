@@ -293,9 +293,8 @@ func (w *Workspace) deploy(ctx context.Context, action string, changes *configWa
 		if changes != nil {
 			return changes.run(ctx, w)
 		}
-		interrupts := make(chan os.Signal, 1)
-		signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
-		defer signal.Stop(interrupts)
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
 		err := w.Dev(ctx, w.notifyWatchReady)
 		if err != nil && (ctx.Err() == nil || !errors.Is(err, context.Canceled)) {
 			return err
