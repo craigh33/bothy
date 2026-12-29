@@ -8,8 +8,8 @@ Use the CLI and skill from [the same checkout of `main`](getting-started.md#inst
 
 Your agent may send files and command output to its provider. Check its permissions and retention settings before sharing a checkout. Exclude credentials, kubeconfigs, private overrides and database dumps. Logs and rendered manifests can contain secrets. Request a redacted summary.
 
-- **Config review.** Limit the agent to the checkout and CLI help. `bothy providers --json` lists supported runtimes without probing your machine. `bothy render` and `bothy doctor` can download remote charts.
-- **Diagnosis.** Name the checkout, environment and allowed cluster. `bothy list --json` can query every active workspace. For a single target, use `bothy status -f bothy.yaml -e preview --json` with the intended file and environment instead.
+- **Config review.** Start with [`bothy plan --json`](cli.md#preview-a-launch-offline) to check the next launch offline. Review the target, actions, permissions and blockers. `bothy render` and `bothy doctor` can download remote charts.
+- **Diagnosis.** `bothy list --offline --json` finds saved workspaces without querying clusters. Its output includes paths and names. For a live check of one authorised workspace, use `bothy status -f bothy.yaml -e preview --json` with the intended file and environment.
 - **Changes.** Specify which builds, chart hooks, registry pushes and workspace operations you authorise. A config watch can apply later edits. Stopping a workspace can uninstall Helm releases and remove chart-managed data.
 
 ## Add it to one project
