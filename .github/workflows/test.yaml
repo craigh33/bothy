@@ -81,6 +81,7 @@ jobs:
           plutil -lint dist/Bothy.app/Contents/Info.plist
           test -s dist/Bothy.app/Contents/Resources/Icon.icns
           dist/Bothy.app/Contents/Helpers/bothy version
+          echo "BOTHY_TEST_CLI=$PWD/dist/Bothy.app/Contents/Helpers/bothy" >> "$GITHUB_ENV"
       - name: Check the Linux archive
         if: runner.os == 'Linux'
         run: |
@@ -88,6 +89,9 @@ jobs:
           mkdir "$RUNNER_TEMP/desktop"
           tar -xzf dist/bothy-desktop_linux_*.tar.gz -C "$RUNNER_TEMP/desktop"
           "$RUNNER_TEMP/desktop/bothy" version
+          echo "BOTHY_TEST_CLI=$RUNNER_TEMP/desktop/bothy" >> "$GITHUB_ENV"
+      - name: Check guides and agent skill against the packaged CLI
+        run: go test -count=1 -tags integration ./tests/integration -run '^TestDocumentedCommands$'
       - name: Verify desktop startup with the welcome project
         timeout-minutes: 2
         env:

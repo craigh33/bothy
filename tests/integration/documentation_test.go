@@ -7,11 +7,63 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/craigh33/bothy/internal/config"
 )
+
+func TestDocumentedCommands(t *testing.T) {
+	dir := t.TempDir()
+	bin := os.Getenv("BOTHY_TEST_CLI")
+	if bin == "" {
+		bin = filepath.Join(dir, "bothy")
+		runKind(t, "../..", "go", "build", "-o", bin, "./cmd")
+	}
+	guides, err := filepath.Glob("../../docs/*.md")
+	if err != nil || len(guides) == 0 {
+		t.Fatalf("finding guides: %v", err)
+	}
+
+	// Compare inline and standalone examples with help. Never execute the examples.
+	command := regexp.MustCompile("(?m)(?:^ *|`)bothy ([a-z][a-z0-9-]*)[^`\n]*")
+	help := make(map[string]string)
+	for _, file := range append(guides, "../../README.md", "../../.agents/skills/bothy/SKILL.md") {
+		t.Run(strings.TrimPrefix(file, "../../"), func(t *testing.T) {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, example := range command.FindAllStringSubmatch(string(data), -1) {
+				name := example[1]
+				if help[name] == "" {
+					help[name] = runKind(t, dir, bin, name, "--help")
+				}
+				checkDocumentedFlags(t, strings.TrimLeft(example[0], " `"), help[name])
+			}
+		})
+	}
+}
+
+func checkDocumentedFlags(t *testing.T, example, help string) {
+	t.Helper()
+	// Only match definitions. Descriptions sometimes mention flags from other commands.
+	definition := regexp.MustCompile(`(?m)^ *(?:(-[a-z]), )?(--[a-z][a-z0-9-]*)\b`)
+	flags := map[string]bool{"--help": true}
+	for _, flag := range definition.FindAllStringSubmatch(help, -1) {
+		if flag[1] != "" {
+			flags[flag[1]] = true
+		}
+		flags[flag[2]] = true
+	}
+	option := regexp.MustCompile(`\s(--?[a-z][a-z0-9-]*)`)
+	for _, flag := range option.FindAllStringSubmatch(example, -1) {
+		if !flags[flag[1]] {
+			t.Errorf("unknown flag %s in %q", flag[1], example)
+		}
+	}
+}
 
 func TestProjectDocumentation(t *testing.T) {
 	data, err := os.ReadFile("../../docs/projects.md")

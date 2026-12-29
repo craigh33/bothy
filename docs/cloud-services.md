@@ -4,7 +4,7 @@ Run Google Cloud Storage, Pub/Sub and Azure Storage emulators in your workspace.
 
 ## Try it
 
-From the Bothy checkout, open [examples/cloud](../examples/cloud/bothy.yaml). Its `bothy.yaml` connects a sample web container to all three emulators.
+[Build Bothy from `main`](getting-started.md#install-with-go) and open [examples/cloud](../examples/cloud/bothy.yaml) in the checkout. Its `bothy.yaml` connects a sample web container to all three emulators.
 
 ```yaml
 name: cloud

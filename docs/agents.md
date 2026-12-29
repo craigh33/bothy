@@ -1,6 +1,16 @@
 # Use Bothy with a coding agent
 
-The [Bothy skill](../.agents/skills/bothy/SKILL.md) helps a coding agent inspect an application, write `bothy.yaml` and diagnose a running workspace. Install the [Bothy CLI](getting-started.md#install) on the machine where the agent runs commands. The skill contains instructions only.
+The [Bothy skill](../.agents/skills/bothy/SKILL.md) helps a coding agent inspect an application, write `bothy.yaml` and diagnose a workspace. Bothy runs without an AI account or model. The skill gives instructions to an external agent.
+
+Use the CLI and skill from [the same checkout of `main`](getting-started.md#install-with-go). On the machine where the agent runs, check `bothy version` and `bothy --help`. Homebrew’s v0.8.0 lacks commands such as `bothy providers` and `bothy services`.
+
+## Permissions and data
+
+Your agent may send files and command output to its provider. Check its permissions and retention settings before sharing a checkout. Exclude credentials, kubeconfigs, private overrides and database dumps. Logs and rendered manifests can contain secrets. Request a redacted summary.
+
+- **Config review.** Limit the agent to the checkout and CLI help. `bothy providers --json` lists supported runtimes without probing your machine. `bothy render` and `bothy doctor` can download remote charts.
+- **Diagnosis.** Name the checkout, environment and allowed cluster. `bothy list --json` can query every active workspace. For a single target, use `bothy status -f bothy.yaml -e preview --json` with the intended file and environment instead.
+- **Changes.** Specify which builds, chart hooks, registry pushes and workspace operations you authorise. A config watch can apply later edits. Stopping a workspace can uninstall Helm releases and remove chart-managed data.
 
 ## Add it to one project
 
@@ -19,16 +29,16 @@ Start a new [Codex session](https://learn.chatgpt.com/docs/build-skills) in the 
 
 **Set up a project**
 
-> Use $bothy to inspect our Dockerfiles and add bothy.yaml for the API and PostgreSQL. Verify the build context and connection variables. Render the manifests without starting a cluster.
+> Use $bothy to inspect our Dockerfiles and add bothy.yaml for the API and PostgreSQL. Check the build context and connection variables. Stay offline and leave the workspace stopped.
 
 **Use an existing chart**
 
-> Use $bothy to run our chart in deploy/api with values/common.yaml and values/local.yaml in that order. Check the Service port and show me the address.
+> Use $bothy to run our chart in deploy/api on local Kind with values/common.yaml and values/local.yaml in that order. Check the Service port and show me the address.
 
 **Diagnose an existing workspace**
 
-> Use $bothy to find this checkout’s preview environment. The API is restarting. Check the previous logs and warning events without changing the workspace.
+> Use $bothy to inspect only this checkout’s preview environment on local Kind. The API is restarting. Summarise previous logs and warning events without changing the workspace.
 
-The agent should tell you which workspace it selected, what it changed and what it verified. Review the generated configuration before starting unfamiliar builds or Helm hooks. Keep credentials, logs and rendered Secrets out of commits.
+The agent should tell you which workspace it selected, what it changed and what it verified.
 
 [Documentation](README.md) · [Command guide](cli.md) · [Project settings](projects.md)
