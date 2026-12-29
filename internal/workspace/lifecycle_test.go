@@ -285,6 +285,11 @@ func TestApplyRestart(t *testing.T) {
 func TestApplyStale(t *testing.T) {
 	w, r := lifecycleWorkspace(t)
 	change := Transition{Action: Stop, State: w.State, File: w.File, Namespace: w.Namespace}
+	change.State.ApprovalID = "replacement"
+	if err := w.Apply(t.Context(), change); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatal(err)
+	}
+	change.State = w.State
 	change.State.Cluster = "bothy-different"
 	if err := w.Apply(t.Context(), change); err == nil || !strings.Contains(err.Error(), "changed") {
 		t.Fatal(err)

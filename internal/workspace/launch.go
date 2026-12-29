@@ -80,6 +80,9 @@ func (w *Workspace) Launch(action string, opt config.Options, watch bool) error 
 }
 
 func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
+	if err := w.CheckApproval(); err != nil {
+		return config.Config{}, err
+	}
 	if err := w.CheckCheckout(); err != nil {
 		return config.Config{}, err
 	}

@@ -76,3 +76,36 @@ func TestSave(t *testing.T) {
 		t.Fatalf("left temporary files %v, %v", matches, err)
 	}
 }
+
+func TestPrivate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "records")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "record")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Private(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := Private(file, false); err != nil {
+		t.Fatal(err)
+	}
+	if Private(file, true) == nil || Private(dir, false) == nil {
+		t.Fatal("wrong file type")
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := Private(link, false); err == nil {
+		t.Fatal("accepted symlink")
+	}
+	if err := os.Chmod(file, 0640); err != nil {
+		t.Fatal(err)
+	}
+	if err := Private(file, false); err == nil {
+		t.Fatal("accepted group access")
+	}
+}

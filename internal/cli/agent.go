@@ -68,6 +68,7 @@ func (cmd *invocation) runAgent(
 			"saved launch does not match this approval, review bothy trust status and run bothy up --agent",
 		)
 	}
+	cmd.opt.ReviewRoot = current.CheckoutRoot
 	cmd.target.Runtime = current.Current.Plan.Runtime
 	w.Approval = func() error {
 		latest, err := lookup()

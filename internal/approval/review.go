@@ -26,10 +26,11 @@ type Request struct {
 
 // Review reports the requested scope and, on mismatch, the last approved scope.
 type Review struct {
-	Approved bool     `json:"approved"`
-	Reason   string   `json:"reason,omitempty"`
-	Current  Request  `json:"current"`
-	Previous *Request `json:"previous,omitempty"`
+	CheckoutRoot string   `json:"-"`
+	Approved     bool     `json:"approved"`
+	Reason       string   `json:"reason,omitempty"`
+	Current      Request  `json:"current"`
+	Previous     *Request `json:"previous,omitempty"`
 }
 
 // Inspect reviews one checkout. Worktree identity remains in the plan for
@@ -75,7 +76,9 @@ func (r Records) Inspect(
 		Published: opt.Published,
 		StateRoot: fmt.Sprintf("%x", sha256.Sum256([]byte(home))),
 	}
-	return r.check(req)
+	review, err := r.check(req)
+	review.CheckoutRoot = root
+	return review, err
 }
 
 // Resolve existing ancestors without creating state during a review.

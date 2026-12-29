@@ -9,7 +9,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
-	"syscall"
 
 	"github.com/craigh33/bothy/internal/store"
 )
@@ -34,26 +33,13 @@ func (r Records) path(source Source) string {
 	return filepath.Join(r.dir, fmt.Sprintf("%x.json", key))
 }
 
-func private(path string, directory bool) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || int(stat.Uid) != os.Getuid() || info.Mode().Perm()&0077 != 0 ||
-		(directory && !info.IsDir()) || (!directory && !info.Mode().IsRegular()) {
-		return errors.New("approval storage must be private, owned by your account and free of symlinks")
-	}
-	return nil
-}
-
 func (r Records) load(source Source) (Request, error) {
 	var req Request
-	if err := private(r.dir, true); err != nil {
+	if err := store.Private(r.dir, true); err != nil {
 		return req, err
 	}
 	path := r.path(source)
-	if err := private(path, false); err != nil {
+	if err := store.Private(path, false); err != nil {
 		return req, err
 	}
 	b, err := os.ReadFile(path)
@@ -74,7 +60,7 @@ func (r Records) Grant(req Request) error {
 	if err := os.Mkdir(r.dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
-	if err := private(r.dir, true); err != nil {
+	if err := store.Private(r.dir, true); err != nil {
 		return err
 	}
 	return store.Save(r.path(req.Source), req)
@@ -82,7 +68,7 @@ func (r Records) Grant(req Request) error {
 
 // Revoke works even when the project's current configuration is invalid.
 func (r Records) Revoke(source Source) error {
-	if err := private(r.dir, true); err != nil {
+	if err := store.Private(r.dir, true); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
