@@ -48,7 +48,8 @@ func Identify(file string) (Source, string, error) {
 		return Source{}, "", errors.New("project approval requires a Git checkout with a verified HEAD and system Git")
 	}
 	relative, err := filepath.Rel(fields[0], file)
-	if err != nil || !filepath.IsLocal(relative) || relative == gitMetadata || strings.HasPrefix(relative, ".git/") {
+	component, _, _ := strings.Cut(relative, "/")
+	if err != nil || !filepath.IsLocal(relative) || strings.EqualFold(component, gitMetadata) {
 		return Source{}, "", errors.New("configuration must belong to this checkout")
 	}
 	return Source{Repository: fields[1], Config: relative, Revision: fields[2]}, fields[0], nil

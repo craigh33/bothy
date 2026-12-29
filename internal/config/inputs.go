@@ -37,7 +37,8 @@ func (c *Config) resolveInputs(root, base string) error {
 			continue
 		}
 		rel, err := filepath.Rel(root, path)
-		if err != nil || !filepath.IsLocal(rel) || rel == ".git" || strings.HasPrefix(rel, ".git/") {
+		component, _, _ := strings.Cut(rel, "/")
+		if err != nil || !filepath.IsLocal(rel) || strings.EqualFold(component, ".git") {
 			return errors.New("agent inputs must belong to the reviewed checkout")
 		}
 	}

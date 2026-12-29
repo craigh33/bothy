@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -89,8 +90,8 @@ func confirmTrust(req approval.Request) error {
 	defer func() { _ = tty.Close() }()
 	fmt.Fprintln(tty, req.Describe())
 	fmt.Fprintln(tty, "Approval covers matching worktrees. Builds and hooks can execute project code.")
-	const prefix = 12
-	code := req.Source.Contents[:prefix]
+	const length = 6
+	code := rand.Text()[:length]
 	fmt.Fprintf(tty, "Type %s to approve: ", code)
 	line, err := bufio.NewReader(tty).ReadString('\n')
 	if err != nil || strings.TrimSpace(line) != code {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/craigh33/bothy/internal/cluster"
@@ -59,10 +60,19 @@ func (r Records) Inspect(
 	if err != nil {
 		return Review{}, err
 	}
+	plan.Permissions = append(
+		plan.Permissions,
+		"inspect workspace readiness and ports",
+		"restart enabled projects",
+		"remove owned workloads on down",
+	)
+	if slices.Contains(plan.Permissions, "run Helm hooks") {
+		plan.Permissions = append(plan.Permissions, "uninstall workspace releases and their chart-managed data on down")
+	}
 	req := Request{
 		Source:    source,
 		Plan:      plan,
-		Commands:  []string{"up", "status", "ports", "restart", "down"},
+		Commands:  []string{"up", "wait", "status", "ports", "restart", "down"},
 		Published: opt.Published,
 		StateRoot: fmt.Sprintf("%x", sha256.Sum256([]byte(home))),
 	}
