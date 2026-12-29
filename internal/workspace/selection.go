@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 
 	"github.com/craigh33/bothy/internal/config"
@@ -105,27 +106,49 @@ func (w *Workspace) serviceSelections(opt config.Options) ([]ServiceSelection, e
 	return rows, nil
 }
 
-// SaveServiceSelections commits only edited overrides. Check the current selection
-// under the writer lock so an unrelated CLI switch survives a dashboard save.
-func (w *Workspace) SaveServiceSelections(opt config.Options, before, after []ServiceSelection) error {
-	return w.updateServices(func(next map[string]bool) error {
+// ErrLaunchChanged means the reviewed target or timing no longer matches the launch.
+var ErrLaunchChanged = errors.New("launch options changed")
+
+// SaveServiceSelections resolves the saved choices under the service writer lock.
+// Returning that snapshot avoids treating a second read failure as a failed write.
+func (w *Workspace) SaveServiceSelections(
+	opt config.Options,
+	before, after []ServiceSelection,
+) ([]ServiceSelection, error) {
+	var saved []ServiceSelection
+	err := w.updateServices(func(next map[string]bool) error {
+		state, err := readState(w.StatePath, w.Owner)
+		switch {
+		case errors.Is(err, os.ErrNotExist) && w.State.Namespace == "":
+			state = w.State // Projects can be configured before their first launch.
+		case err != nil:
+			return err
+		case !w.State.sameLaunch(state) || w.State.Phase != state.Phase:
+			return ErrLaunchChanged
+		}
+		latest := *w
+		latest.State = state
 		opt.Enabled = next
-		current, err := w.serviceSelections(opt)
+		current, err := latest.serviceSelections(opt)
 		if err != nil {
 			return err
 		}
 		if err = applySelectionChanges(next, current, before, after); err != nil {
 			return err
 		}
-		candidate, err := w.serviceSelections(opt)
+		saved, err = latest.serviceSelections(opt)
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(candidate, func(row ServiceSelection) bool { return row.Enabled }) {
+		if !slices.ContainsFunc(saved, func(row ServiceSelection) bool { return row.Enabled }) {
 			return errors.New("keep at least one project enabled")
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return saved, nil
 }
 
 func applySelectionChanges(next map[string]bool, current, before, after []ServiceSelection) error {

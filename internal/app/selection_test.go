@@ -111,3 +111,40 @@ func TestSelectionConflict(t *testing.T) {
 		t.Fatal("accepted changed launch options", err)
 	}
 }
+
+func TestSelectionSaveChangedLaunch(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*workspace.State)
+	}{
+		{"watch enabled", func(s *workspace.State) { s.WatchConfig = false }},
+		{"watch restarted", func(s *workspace.State) { s.WatchID = "original" }},
+		{"phase", func(s *workspace.State) { s.Phase = "running" }},
+		{"cluster", func(s *workspace.State) { s.Cluster = "other" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := serviceWorkspace(t)
+			before := w.State
+			tc.change(&before)
+			if err := store.Save(w.StatePath, before); err != nil {
+				t.Fatal(err)
+			}
+			s, err := OpenSelection(w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Toggle(0); err != nil {
+				t.Fatal(err)
+			}
+			if err = store.Save(w.StatePath, w.State); err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Save(); !errors.Is(err, ErrLaunchChanged) {
+				t.Fatal("accepted a new launch", s.Rows, err)
+			}
+			if overrides, err := w.ServiceOverrides(); err != nil || len(overrides) > 0 {
+				t.Fatal(overrides, err)
+			}
+		})
+	}
+}

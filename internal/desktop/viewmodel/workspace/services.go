@@ -6,6 +6,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace"
 )
 
 func serviceDetails(view app.View) bool {
@@ -71,6 +72,11 @@ func (m *Workspace) Save() {
 	if m.closed.Load() || m.Busy != "" || m.Selection == nil || !m.Selection.Changed() {
 		return
 	}
+	if !m.Selection.HasEnabled() {
+		m.Problem = "Keep at least one project enabled."
+		m.changed()
+		return
+	}
 	m.cancelRead()
 	m.Busy, m.Notice, m.Problem = "Saving services…", "", ""
 	// Selection.Save refreshes its receiver. The UI must keep reading its own rows in the meantime.
@@ -87,17 +93,54 @@ func (m *Workspace) Save() {
 			case err != nil:
 				m.Problem = err.Error()
 			default:
-				m.Selection, m.saved = &next, nil
-				m.Snapshot.Selections = slices.Clone(next.Rows)
-				m.Notice = "Services saved for the next launch."
-				if next.Watching() {
-					m.Notice = "Services saved. The config watcher will apply the changes."
-				}
+				m.savedChoices(&next)
 				m.Refresh()
 			}
 			m.changed()
 		})
 	}()
+}
+
+func (m *Workspace) savedChoices(next *app.Selection) {
+	m.afterSave = true
+	m.Notice = "Saved for next start."
+	m.awaiting = nil
+	if next.Watching() {
+		m.watchID = next.State().WatchID
+		m.awaiting = make(map[string]bool)
+		for i, row := range m.Selection.Rows {
+			if row.Enabled != m.Selection.Saved(i).Enabled {
+				m.awaiting[row.Name] = row.Enabled
+			}
+		}
+		m.Notice = "Saved."
+	}
+	m.ReloadPending = len(m.awaiting) > 0
+	m.Selection, m.saved = next, nil
+	m.Snapshot.Selections = slices.Clone(next.Rows)
+}
+
+// A write only requests a reload. The same watcher must report the new selection.
+func (m *Workspace) observeReload(s app.Snapshot) {
+	if !m.ReloadPending {
+		return
+	}
+	state := s.State
+	switch {
+	case state.WatchID != m.watchID || !state.WatchConfig:
+		m.ReloadPending = false
+	case state.Phase == "starting":
+		return
+	case !state.Allows(workspace.Unwatch):
+		m.ReloadPending = false
+	case s.Err == nil:
+		for name, enabled := range m.awaiting {
+			if slices.Contains(state.Selected, name) != enabled {
+				return
+			}
+		}
+		m.ReloadPending = false
+	}
 }
 
 // Discard immediately restores the last known settings, then fetches concurrent changes.

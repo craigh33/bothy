@@ -70,12 +70,12 @@ func TestDashboard(t *testing.T) {
 	if d.welcome.Visible() || !d.workspace.Visible() || d.name.Text != "shop@preview" || !d.apply.Disabled() {
 		t.Fatal("wrong initial dashboard state")
 	}
-	if len(d.rows) != 2 || d.rows[1].Enabled || d.rows[1].State != "Disabled" {
+	if len(d.rows) != 2 || d.rows[1].Enabled || d.rows[1].State != "Not running" {
 		t.Fatalf("missing disabled service: %+v", d.rows)
 	}
 	m.Toggle(d.rows[1].Selection)
 	if d.apply.Disabled() || !d.launch.Disabled() || !d.rows[1].Edited ||
-		!strings.Contains(d.summary.Text, "Next launch") {
+		!d.pending.Visible() || d.apply.Text != "Save for next start" {
 		t.Fatal("pending edits did not update the controls", d.summary.Text)
 	}
 	pos := gui.Driver().AbsolutePositionForObject(d.apply)
@@ -85,15 +85,21 @@ func TestDashboard(t *testing.T) {
 	if bounds.Empty() || !bounds.In(screenshot.Bounds()) {
 		t.Fatalf("apply button %v outside dashboard %v", bounds, screenshot.Bounds())
 	}
+	d.services.search.Show()
+	d.services.search.SetText("worker")
+	if len(d.rows) != 1 || d.rows[0].Selection != 1 || !strings.Contains(d.summary.Text, "worker") {
+		t.Fatal("filtered rows lost their selection index or hid changes")
+	}
+	d.services.search.SetText("")
 	m.Current.State.WatchConfig = true
 	m.Current.State.Phase = "watching"
 	d.render()
-	if !strings.Contains(d.summary.Text, "Reload on apply") {
-		t.Fatal("missing watcher information")
+	if d.apply.Text != "Save for next start" {
+		t.Fatal("changed timing of an existing draft")
 	}
 	m.Current.State.Phase = "failed"
 	d.render()
-	if !strings.Contains(d.summary.Text, "Next launch") {
+	if !d.pending.Visible() || d.apply.Text != "Save for next start" {
 		t.Fatal("failed watch still shown as active")
 	}
 	d.tools.Show("")

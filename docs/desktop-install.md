@@ -37,7 +37,7 @@ The dashboard shows the welcome project in the `preview` environment. Opening a 
 
 1. Choose **Open project** for another `bothy.yaml`, or **New project** to create one from a Dockerfile, image or Compose file. Leave Environment blank for the default workspace.
 2. Use **Start** for the saved launch settings. For a [profile](projects.md) or [cluster](providers.md), choose **Launch options**, then **Start with options** (`up`) or **Develop with options** (`dev`). Review the target before confirming.
-3. Tick the services to enable and choose **Apply**. The undo arrow restores the project default. **Live state** shows what is running. Changes take effect on the next launch unless **Watch config** is active. Only enable watching on trusted projects. Saved changes can run jobs or remove Helm releases.
+3. **Live** shows what is running. Stage changes using the checkboxes or choose **Default** to remove an override. Choose **Save for next start** or, with **Watch config** active, **Save & reload** (Command/Ctrl+S). Only enable watching on trusted projects. Saved changes can run jobs or remove Helm releases.
 4. Select a service to see ports, logs, events and metrics. Use **Actions** for a shell or live logs. **All tools** also offers workspace checks, rendered manifests, database connections, seeds, snapshots and restores. Check the full path and destination database before confirming a restore.
 5. Choose **Stop** to shut down the workspace. For the example, the CLI equivalent is `./dist/desktop/bothy down -f examples/welcome/bothy.yaml -e preview`.
 

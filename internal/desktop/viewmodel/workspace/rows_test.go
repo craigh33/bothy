@@ -22,21 +22,34 @@ func TestRows(t *testing.T) {
 	}
 	got := Rows(m.Selection, s)
 	want := []Row{
-		{Name: "api", State: "Ready", Source: "local", Ready: "1/1", Ports: "9000, 9001", Selection: 0, Edited: true},
-		{Name: "web", State: "Not running", Source: "published", Selection: 1, Enabled: true},
+		{
+			Name:       "api",
+			State:      "Ready",
+			Source:     "local",
+			Ready:      "1/1",
+			Ports:      "9000, 9001",
+			Selection:  0,
+			Edited:     true,
+			Saved:      true,
+			Overridden: true,
+		},
+		{Name: "web", State: "Not running", Source: "published", Selection: 1, Enabled: true, Saved: true},
 		{Name: "db", State: "Starting", Source: "add-on", Ready: "0/1", Selection: -1},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("rows %+v, want %+v", got, want)
 	}
 	s.Err = errors.New("stale")
-	for _, r := range Rows(m.Selection, s) {
-		if r.State != "Unknown" || r.Ready != "" || r.Ports != "" {
-			t.Fatal("stale health shown as current", r)
-		}
+	got = Rows(m.Selection, s)
+	if !got[0].Stale || !got[2].Stale || got[1].State != Unknown {
+		t.Fatal("retained rows should be marked stale", got)
 	}
-	if got = Rows(m.Selection, m.Snapshot); got[0].State != "Disabled" {
-		t.Fatal("disabled project without deployment", got)
+	s.Rows = nil
+	if got = Rows(m.Selection, s); got[0].State != Unknown {
+		t.Fatal("failed read must not infer live state from a draft", got)
+	}
+	if got = Rows(m.Selection, m.Snapshot); got[0].State != NotRunning {
+		t.Fatal("draft overwrote observed absence", got)
 	}
 }
 

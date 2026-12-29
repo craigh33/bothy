@@ -23,6 +23,8 @@ type Workspace struct {
 	Selected              string
 	Busy, Notice, Problem string
 	History               map[string][]status.Usage
+	LastObserved          time.Time
+	ReloadPending         bool
 
 	Workspaces    []workspace.State
 	InventoryHint string
@@ -37,6 +39,9 @@ type Workspace struct {
 	closed      atomic.Bool
 	readProblem string
 	saved       *app.Selection
+	afterSave   bool
+	awaiting    map[string]bool
+	watchID     string
 }
 
 // NewWorkspace connects a client to a serial UI event loop.
@@ -155,6 +160,7 @@ func (m *Workspace) receive(w workspace.Workspace, s app.Snapshot, selection *ap
 	if replace && !s.Updated.IsZero() {
 		m.Selection, m.saved, m.Selected, m.View = nil, nil, "", app.Overview
 		clear(m.History)
+		m.ReloadPending, m.afterSave, m.awaiting = false, false, nil
 	}
 	m.matchSelection(&s)
 	m.updateMessage(s)
@@ -174,6 +180,11 @@ func (m *Workspace) receive(w workspace.Workspace, s app.Snapshot, selection *ap
 		m.Snapshot.Selections, m.Snapshot.SelectionErr = s.Selections, s.SelectionErr
 		return
 	}
+	m.LastObserved = time.Time{}
+	if s.Err == nil {
+		m.LastObserved = s.Updated
+	}
+	m.observeReload(s)
 	m.recordUsage(s)
 	m.Snapshot = s
 }
@@ -195,6 +206,11 @@ func (m *Workspace) updateMessage(s app.Snapshot) {
 	m.readProblem = ""
 	if err := errors.Join(s.Err, s.SelectionErr, s.DetailErr); err != nil {
 		m.readProblem = err.Error()
+		if m.afterSave {
+			m.readProblem = "Saved · Refresh failed. " + m.readProblem
+		}
+	} else {
+		m.afterSave = false
 	}
 	if failed {
 		if actionFailed {
