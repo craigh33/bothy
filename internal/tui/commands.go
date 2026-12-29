@@ -122,11 +122,10 @@ func (d *dashboardSession) command(ctx context.Context, key rune, selected strin
 			app.Mode:   map[rune]string{'b': app.Local, 'p': app.Published, 'u': app.Default}[key],
 		}
 	}
-	w, err := app.Open(d.w)
-	var plan app.Plan
-	if err == nil {
-		plan, err = app.Prepare(w, id, values)
-	}
+	// Run rechecks the displayed target against disk before starting the command.
+	w := d.w
+	w.State = d.state
+	plan, err := app.Prepare(w, id, values)
 	d.cancelRefresh()
 	switch {
 	case err != nil:
