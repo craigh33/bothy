@@ -41,10 +41,14 @@ On `main`, use `bothy plan --json` to [preview the next launch offline](https://
 
 Review build commands, hooks and chart sources before running them. Use `bothy render` and `bothy doctor` only within the authorised scope. Both can download remote charts. Treat rendered manifests as sensitive.
 
-When asked to run the stack, use `bothy up`. On `main`, [check readiness](https://github.com/craigh33/bothy/blob/main/docs/observability.md#wait-for-a-workspace) with `bothy wait --timeout 90s --json` for the same workspace. For `bothy dev`, run the check in another terminal after startup. It probes only the selected saved target and emits a single result. A nonzero exit means failure, timeout or cancellation. Check the reason before retrying.
+For unattended local runs, follow [project approval](https://github.com/craigh33/bothy/blob/main/docs/agents.md#approve-an-unattended-local-run). Check `bothy trust status --runtime kind --json` with the intended launch flags. Only proceed when `approved` is true. Leave grants and revocation to the developer. Stop on changed scope or denial and report the reason. Never retry without `--agent` to bypass a refusal.
 
-Inspect `bothy status --json` and `bothy ports --json`, then probe a known endpoint at the returned host address. Avoid leaving `dev` or a log stream running unless requested.
+Use `bothy up --agent --runtime kind`, `bothy wait --agent --timeout 2m --json`, `bothy status --agent --json` and `bothy ports --agent --json`. Match the approved runtime and environment. Use `bothy restart --agent NAME` or `bothy down --agent` only when requested. Keep watches, port repair, external clusters and separate diagnostic access outside this flow.
 
-On failure, inspect `bothy events --warnings` and `bothy logs NAME --tail 50 --follow=false`. Add `--previous` after a restart. Summarise and redact sensitive output. For a lost forward from `up`, verify the target and repair permission before `bothy ports --repair` and read the addresses again.
+For an explicitly supervised launch, use `bothy up`. On `main`, [check readiness](https://github.com/craigh33/bothy/blob/main/docs/observability.md#wait-for-a-workspace) with `bothy wait --timeout 90s --json` for the same workspace. For `bothy dev`, run the check in another terminal after startup. It probes only the selected saved target and emits a single result. A nonzero exit means failure, timeout or cancellation. Check the reason before retrying.
+
+For a supervised run, inspect `bothy status --json` and `bothy ports --json`, then probe a known endpoint at the returned host address. Avoid leaving `dev` or a log stream running unless requested.
+
+With separate diagnostic permission, inspect `bothy events --warnings` and `bothy logs NAME --tail 50 --follow=false`. Add `--previous` after a restart. Summarise and redact sensitive output. For a lost forward from `up`, verify the target and repair permission before `bothy ports --repair` and read the addresses again.
 
 Report the changed files, selected workspace, verification result and any running processes. Only clean up workspaces created for the task. Stopping a watch, changing profiles or running `down` may uninstall Helm releases and delete chart-managed data. Never replace a database or delete a cluster as a troubleshooting shortcut.

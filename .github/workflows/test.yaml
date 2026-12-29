@@ -55,9 +55,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest]
+        os:
+          - ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-latest' }}
+          - ubuntu-latest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -82,6 +84,15 @@ jobs:
           test -s dist/Bothy.app/Contents/Resources/Icon.icns
           dist/Bothy.app/Contents/Helpers/bothy version
           echo "BOTHY_TEST_CLI=$PWD/dist/Bothy.app/Contents/Helpers/bothy" >> "$GITHUB_ENV"
+      - name: Cross-build the Apple silicon binaries
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        env:
+          GOARCH: arm64
+          CGO_ENABLED: '1'
+        run: |
+          make desktop
+          lipo dist/desktop/bothy -verify_arch arm64
+          lipo dist/desktop/bothy-desktop -verify_arch arm64
       - name: Check the Linux archive
         if: runner.os == 'Linux'
         run: |
