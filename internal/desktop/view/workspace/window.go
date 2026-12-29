@@ -118,7 +118,6 @@ func newDashboard(ctx context.Context, w fyne.Window, client app.Client, version
 	w.SetContent(container.NewBorder(nil, nil, d.sidebar(), nil, inset(contentMargin, navMargin, main)))
 	const windowWidth, windowHeight = 1160, 760
 	w.Resize(fyne.NewSize(windowWidth, windowHeight))
-	w.CenterOnScreen()
 	for _, binding := range []struct {
 		key fyne.KeyName
 		id  string

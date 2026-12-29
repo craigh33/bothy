@@ -16,6 +16,27 @@ import (
 	"github.com/craigh33/bothy/internal/app"
 )
 
+type windowWithoutMonitor struct {
+	fyne.Window
+
+	centered bool
+}
+
+func (w *windowWithoutMonitor) CenterOnScreen() { w.centered = true }
+
+func TestDashboardWithoutMonitor(t *testing.T) {
+	gui := test.NewApp()
+	defer gui.Quit()
+	w := &windowWithoutMonitor{Window: gui.NewWindow("Bothy")}
+	defer w.Close()
+	d := newDashboard(t.Context(), w, app.Client{Home: t.TempDir()}, "dev")
+	defer d.model.Close()
+	w.Show()
+	if w.centered {
+		t.Fatal("centering the window requires an active monitor")
+	}
+}
+
 func TestDashboard(t *testing.T) {
 	gui := test.NewApp()
 	defer gui.Quit()
