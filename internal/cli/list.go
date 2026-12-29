@@ -12,7 +12,7 @@ import (
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
-func listWorkspaces(home string, asJSON bool, out, warnings io.Writer) error {
+func listWorkspaces(home string, asJSON, offline bool, out, warnings io.Writer) error {
 	list, err := workspace.List(home)
 	if err != nil {
 		return err
@@ -20,7 +20,12 @@ func listWorkspaces(home string, asJSON bool, out, warnings io.Writer) error {
 	if list.Unreadable != nil {
 		fmt.Fprintln(warnings, "bothy:", list.Unreadable)
 	}
-	rows := status.Summaries(context.Background(), home, list.States)
+	var rows []status.Summary
+	if offline {
+		rows = status.SavedSummaries(list.States)
+	} else {
+		rows = status.Summaries(context.Background(), home, list.States)
+	}
 	if asJSON {
 		return json.NewEncoder(out).Encode(rows)
 	}

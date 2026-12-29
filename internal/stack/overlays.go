@@ -12,7 +12,7 @@ import (
 
 func (r *renderer) addons(c config.Config) error {
 	builtins := config.Builtins()
-	if err := r.selectAddons(c.AWS, builtins); err != nil {
+	if err := r.selectAddons(builtins); err != nil {
 		return err
 	}
 	for _, name := range builtins {
@@ -89,13 +89,7 @@ func (r *renderer) writeAddon(name string, a config.Addon) error {
 	return manifest.Write(filepath.Join(r.Out, "addons", postgres16Overlay, "kustomization.yaml"), k)
 }
 
-func (r *renderer) selectAddons(aws config.AWSConfig, builtins []string) error {
-	if aws.Configured() {
-		r.enabled["aws-services"] = true
-	}
-	if r.enabled["aws-services"] {
-		r.enabled[config.Ministack] = true
-	}
+func (r *renderer) selectAddons(builtins []string) error {
 	for _, name := range builtins {
 		if r.enabled[name] {
 			if _, chart := r.plan.Releases[name]; chart || slices.Contains(r.apps, "apps/"+name) {

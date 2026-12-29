@@ -30,7 +30,7 @@ func TestListWorkspaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, warnings bytes.Buffer
-	if err := listWorkspaces(home, true, &out, &warnings); err != nil {
+	if err := listWorkspaces(home, true, false, &out, &warnings); err != nil {
 		t.Fatal(err)
 	}
 	var rows []status.Summary

@@ -45,7 +45,6 @@ func (s *Stack) Configure(c config.Config, live bool, allocate func(string, int,
 		live:     live,
 		allocate: allocate,
 		used:     map[int]bool{},
-		enabled:  map[string]bool{},
 		forwards: []object{},
 		plan: Plan{
 			Releases:  map[string]helm.Release{},
@@ -60,7 +59,7 @@ func (s *Stack) Configure(c config.Config, live bool, allocate func(string, int,
 			Preload:   []images.Preload{},
 		},
 	}
-	r.enableAddons(c)
+	r.enabled, r.plan.Extensions = SelectedAddons(c)
 	data, err := os.ReadFile(filepath.Join(s.Root, "deployments/skaffold.yaml"))
 	if err != nil {
 		return err
@@ -198,29 +197,46 @@ func (r *renderer) configureBuild() error {
 	return nil
 }
 
-func (r *renderer) enableAddons(c config.Config) {
+// SelectedAddons returns the built-in steps and extensions needed by a resolved configuration.
+func SelectedAddons(c config.Config) (map[string]bool, []string) {
+	enabled := map[string]bool{}
+	var extensions []string
 	builtins := config.Builtins()
 	for name := range c.Addons {
 		if slices.Contains(builtins, name) {
-			r.enabled[name] = true
+			enabled[name] = true
 		} else {
-			r.plan.Extensions = append(r.plan.Extensions, name)
+			extensions = append(extensions, name)
 		}
 	}
-	slices.Sort(r.plan.Extensions)
+	slices.Sort(extensions)
 	if len(c.Flags) > 0 {
-		r.enabled[config.Unleash] = true
+		enabled[config.Unleash] = true
 	}
 	if len(c.Secrets) > 0 {
-		r.enabled["secrets"] = true
+		enabled["secrets"] = true
 	}
-	if r.enabled["secrets"] {
-		r.enabled["sealed-secrets"] = true
+	if enabled["secrets"] {
+		enabled["sealed-secrets"] = true
 	}
 	if len(c.Databases) > 0 {
-		r.enabled["databases"] = true
+		enabled["databases"] = true
 	}
-	if r.enabled["databases"] || r.enabled[config.Unleash] {
-		r.enabled[config.Postgres] = true
+	if enabled["databases"] || enabled[config.Unleash] {
+		enabled[config.Postgres] = true
 	}
+	for _, projects := range []map[string]*config.Project{c.Projects, c.Jobs} {
+		for _, p := range projects {
+			if p.Lambda != nil && p.Deploy != nil && *p.Deploy {
+				enabled["aws-services"] = true
+			}
+		}
+	}
+	if c.AWS.Configured() {
+		enabled["aws-services"] = true
+	}
+	if enabled["aws-services"] {
+		enabled[config.Ministack] = true
+	}
+	return enabled, extensions
 }
