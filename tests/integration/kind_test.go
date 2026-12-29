@@ -92,6 +92,7 @@ func (k kindSuite) workspaces(t *testing.T) {
 		}
 		runKind(t, dir, k.binary, "init")
 		runKind(t, dir, k.binary, "up", "--runtime", "kind")
+		runKind(t, dir, k.binary, "wait", "--json", "--timeout", "45s")
 		fields := strings.Fields(runKind(t, dir, k.binary, "ports"))
 		if len(fields) != 2 || fields[0] != "web:80" {
 			t.Fatal(fields)

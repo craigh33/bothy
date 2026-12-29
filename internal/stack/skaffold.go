@@ -52,13 +52,13 @@ type devSession struct {
 }
 
 // Dev runs ordinary Skaffold dev with its usual cleanup and pruning behaviour.
-// It calls ready, if set, after the prerequisite jobs and before starting dev.
+// It calls ready when the dev process starts. Workloads can still be deploying.
 func (s *Stack) Dev(ctx context.Context, ready func()) error {
 	return s.runSkaffold(ctx, devAction, devSession{ready: ready})
 }
 
 // Watch runs a single dev session, leaving deployments in place for the next configuration.
-// It closes ready after the prerequisite jobs succeed, just before starting Skaffold dev.
+// It closes ready when the dev process starts after the prerequisite jobs succeed.
 // It waits for Skaffold to exit before returning the cancellation or process error.
 func (s *Stack) Watch(ctx context.Context, ready chan<- struct{}) error {
 	if err := ctx.Err(); err != nil {
@@ -124,10 +124,12 @@ func (s *Stack) runInterruptible(ctx context.Context, cmd *exec.Cmd, session dev
 	if session.reload {
 		cmd.WaitDelay = 10 * time.Second
 	}
+	var err error
 	if cmd.Args[1] == devAction && session.ready != nil {
-		session.ready()
+		err = s.Commands.RunStarted(cmd, session.ready)
+	} else {
+		err = s.Commands.Run(cmd)
 	}
-	err := s.Commands.Run(cmd)
 	if err == nil {
 		return ctx.Err()
 	}
