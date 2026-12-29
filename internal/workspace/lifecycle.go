@@ -172,7 +172,7 @@ func (w *Workspace) Apply(ctx context.Context, change Transition) (err error) {
 		return err
 	}
 	state := w.State
-	opt := config.Options{Profile: state.Profile, Published: state.Published, File: w.File, Sources: state.Sources}
+	opt := config.Options{Profile: w.Profile(), Published: state.Published, File: w.File, Sources: state.Sources}
 	replaceDev := state.Phase == phaseWatching && (change.Action == Watch || change.Action == Restart)
 	if replaceDev {
 		opt.Services = state.DevServices

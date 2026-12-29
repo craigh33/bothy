@@ -84,6 +84,8 @@ type Workspace struct {
 	Approval   func() error
 	ApprovalID string
 
+	defaults            defaults
+	defaultsErr         error
 	reviewed            *configWatch
 	selection           launchSelection
 	ports               map[string]Binding
@@ -310,6 +312,8 @@ func (w *Workspace) read(environment string) error {
 	}
 	w.State = state
 	w.State.Environment = environment
+	// A damaged preset must never prevent stopping a workspace.
+	w.defaults, w.defaultsErr = w.readDefaults()
 	return nil
 }
 

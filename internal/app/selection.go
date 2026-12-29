@@ -20,8 +20,9 @@ type Selection struct {
 	w        workspace.Workspace
 }
 
-func serviceOptions(state workspace.State) config.Options {
-	opts := config.Options{Profile: state.Profile, Published: state.Published}
+func serviceOptions(w workspace.Workspace) config.Options {
+	state := w.State
+	opts := config.Options{Profile: w.Profile(), Published: state.Published}
 	switch state.Phase {
 	case phaseRunning, phaseWatching, phaseStarting:
 		opts.Services = state.DevServices
@@ -35,7 +36,7 @@ func OpenSelection(w workspace.Workspace) (*Selection, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := w.ServiceSelections(serviceOptions(w.State))
+	rows, err := w.ServiceSelections(serviceOptions(w))
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +100,7 @@ func (s *Selection) edit(index int, reset bool) error {
 
 // Save rechecks the launch and commits edited overrides under the workspace writer lock.
 func (s *Selection) Save() error {
-	rows, err := s.w.SaveServiceSelections(serviceOptions(s.w.State), s.original, s.Rows)
+	rows, err := s.w.SaveServiceSelections(serviceOptions(s.w), s.original, s.Rows)
 	if err != nil {
 		return err
 	}

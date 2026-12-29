@@ -53,6 +53,7 @@ func (w *Workspace) watchFiles(opt config.Options) *configWatch {
 		w.File,
 		strings.TrimSuffix(w.File, filepath.Ext(w.File)) + ".local.yaml",
 		filepath.Join(w.DataDir, ServicesFile),
+		filepath.Join(w.DataDir, defaultsFile),
 	}}
 	changes.seen = changes.digest()
 	return changes

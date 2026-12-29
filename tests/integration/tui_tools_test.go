@@ -82,3 +82,29 @@ func TestDashboardTools(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardSettings(t *testing.T) {
+	k := kindSuite{binary: filepath.Join(t.TempDir(), "bothy")}
+	runKind(t, "../..", "go", "build", "-o", k.binary, "./cmd")
+	dir := presetCheckout(t, "https://example.org/team/shop")
+	t.Setenv("BOTHY_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "bothy", "library.yaml")
+	runKind(t, dir, k.binary, "disable", "web")
+	k.dashboard(t, dir, 30*time.Second, func(d dashboardTerminal) {
+		d.wait(t, "Service switches")
+		d.tool(t, "settings export")
+		d.wait(t, "Enter review")
+		d.press(t, "team\r")
+		d.wait(t, "services.web")
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("saved before confirmation")
+		}
+		d.press(t, "y")
+		d.wait(t, "Success")
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+		d.closeResult(t)
+	})
+}

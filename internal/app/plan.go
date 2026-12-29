@@ -22,6 +22,7 @@ type Plan struct {
 	initDir           string
 	args              []string
 	change            *workspace.Transition
+	settings          *settingsPlan
 	file, environment string
 	port              int
 }
@@ -130,6 +131,8 @@ func (p *Plan) build(v map[string]string) error {
 		}
 	}
 	switch id {
+	case exportPreset, importPreset, undoPreset:
+		return p.prepareSettings(v)
 	case Up, Dev, doctor, render:
 		return p.launch(v)
 	case Seed, Restore, SnapshotDB, Snapshots, Connect:

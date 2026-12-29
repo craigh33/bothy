@@ -32,6 +32,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Command flags and output | [cli](../internal/cli) |
 | Project generation, Compose and discovery | [project](../internal/project) |
 | YAML fields, defaults and validation | [config](../internal/config) |
+| Portable preset files and diffs | [library](../internal/library), [workspace settings](../internal/workspace/settings.go) |
 | Workspace identity and port forwards | [workspace](../internal/workspace), [store](../internal/store), [proxy](../internal/proxy) |
 | Skaffold plans and Kubernetes resources | [stack](../internal/stack), [manifest](../internal/manifest), [helm](../internal/helm) |
 | Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |

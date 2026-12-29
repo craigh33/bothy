@@ -57,7 +57,7 @@ func (s *Snapshot) ExternalOwner(name string) config.ServiceOwner {
 }
 
 func (s *Snapshot) inventory(w *workspace.Workspace) {
-	rows, err := w.ServiceInventory(serviceOptions(w.State))
+	rows, err := w.ServiceInventory(serviceOptions(*w))
 	s.SelectionErr = err
 	for _, row := range rows {
 		if row.Owner == config.OwnerBothy {

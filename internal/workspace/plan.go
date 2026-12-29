@@ -80,7 +80,7 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	}
 	plan = LaunchPlan{
 		SchemaVersion: 1, Name: cfg.Name, ID: w.Owner, Namespace: w.Namespace,
-		Environment: cmp.Or(environment, defaultChoice), Profile: opt.Profile,
+		Environment: cmp.Or(environment, defaultChoice), Profile: cmp.Or(opt.Profile, w.defaults.Current.Profile),
 		Services: inventory(rows, cfg.External), External: cfg.External,
 		Addons: []string{}, Jobs: []string{}, Blockers: []string{},
 		Unknowns: []string{"cluster access and permissions", "image availability", "assigned local ports"},

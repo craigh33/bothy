@@ -226,6 +226,9 @@ func (d *frame) drawToolPage() {
 			top++
 		}
 		text = warning[shown:]
+		if diff := p.plan.SettingsDiff(fmt.Sprintf); diff != "" {
+			text = append(text, strings.Split(diff, "\n")...)
+		}
 		if runewidth.StringWidth(p.target) > d.width-2-len(toolTarget) {
 			text = append(text, toolTarget+p.target)
 		}

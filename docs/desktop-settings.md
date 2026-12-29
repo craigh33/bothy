@@ -1,5 +1,7 @@
 # Desktop settings
 
+For project profiles, service switches and image sources, use [workspace presets](cli.md#share-workspace-settings) in Tools.
+
 Open **Settings** in [Bothy Desktop](desktop-install.md) to choose light and dark themes, size the interface and terminal independently, or change language. Choices save immediately. **Reset settings** restores the defaults below.
 
 ## Sync with your dotfiles

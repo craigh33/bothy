@@ -22,6 +22,7 @@ type ServiceSelection struct {
 	Source   string              `json:"source"`
 	Image    string              `json:"image,omitempty"`
 	Default  bool                `json:"-"`
+	Preset   bool                `json:"preset,omitempty"`
 	Pinned   bool                `json:"-"`
 }
 
@@ -79,21 +80,30 @@ func (w *Workspace) serviceSelections(opt config.Options) ([]ServiceSelection, e
 }
 
 func (w *Workspace) resolveServices(cfg *config.Config, opt config.Options) ([]ServiceSelection, error) {
-	opt.File, opt.Sources = w.File, w.State.Sources
+	local := opt.Enabled
+	if err := w.applyDefaults(&opt); err != nil {
+		return nil, err
+	}
+	viaProfile := opt.Profile != "" && opt.Profile == w.defaults.Current.Profile
 	rows := make([]ServiceSelection, 0, len(cfg.Projects))
 	for _, name := range slices.Sorted(maps.Keys(cfg.Projects)) {
 		row := ServiceSelection{
-			Name:     name,
-			Owner:    config.OwnerBothy,
-			Default:  cfg.DefaultDeploy(name, opt),
-			Pinned:   slices.Contains(opt.Services, name),
-			Override: defaultChoice,
+			Name:    name,
+			Owner:   config.OwnerBothy,
+			Default: cfg.DefaultDeploy(name, opt),
+			Preset:  viaProfile,
+			Pinned:  slices.Contains(opt.Services, name),
 		}
-		if enabled, ok := opt.Enabled[name]; ok {
+		if enabled, ok := w.defaults.Current.Services[name]; ok {
+			row.Default, row.Preset = enabled, true
+		}
+		switch enabled, set := local[name]; {
+		case !set:
+			row.Override = defaultChoice
+		case enabled:
+			row.Override = "enabled"
+		default:
 			row.Override = "disabled"
-			if enabled {
-				row.Override = "enabled"
-			}
 		}
 		rows = append(rows, row)
 	}
@@ -149,6 +159,7 @@ func (w *Workspace) SaveServiceSelections(
 		}
 		latest := *w
 		latest.State = state
+		latest.defaults, latest.defaultsErr = latest.readDefaults()
 		opt.Enabled = next
 		current, err := latest.serviceSelections(opt)
 		if err != nil {

@@ -79,6 +79,9 @@ func (d *frame) drawSwitch(i, y, width int) {
 		mark, style = "›", d.focus
 	}
 	choice := "Default"
+	if row.Preset {
+		choice = "Preset"
+	}
 	if row.Override != "default" {
 		choice = "Override"
 	}
