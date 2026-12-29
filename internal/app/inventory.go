@@ -66,6 +66,11 @@ func Open(w workspace.Workspace) (workspace.Workspace, error) {
 	if s.Namespace != namespace || s.Path != w.File {
 		return w, errors.New("invalid saved workspace")
 	}
+	if s.CheckoutID != "" {
+		if err := w.CheckCheckout(); err != nil {
+			return w, err
+		}
+	}
 	err := selectTarget(&w)
 	return w, err
 }

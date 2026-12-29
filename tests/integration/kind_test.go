@@ -43,7 +43,7 @@ func TestKind(t *testing.T) {
 		binary: filepath.Join(os.Getenv("RUNNER_TEMP"), "bothy"),
 		client: &http.Client{Timeout: 3 * time.Second},
 	}
-	k.workspaces(t)
+	t.Run("workspaces", k.workspaces)
 	t.Run("existing", k.existing)
 	t.Run("profiles", k.profiles)
 	t.Run("watch-config", k.watchConfig)
@@ -84,9 +84,12 @@ func (k kindSuite) checkNginx(t *testing.T, address string) {
 }
 
 func (k kindSuite) workspaces(t *testing.T) {
-	dirs := []string{t.TempDir(), t.TempDir()}
+	dirs := []string{filepath.Join(t.TempDir(), "shop"), filepath.Join(t.TempDir(), "shop")}
 	var addresses []string
 	for _, dir := range dirs {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
 		runKind(t, dir, k.binary, "init")
 		runKind(t, dir, k.binary, "up", "--runtime", "kind")
 		fields := strings.Fields(runKind(t, dir, k.binary, "ports"))
@@ -101,12 +104,42 @@ func (k kindSuite) workspaces(t *testing.T) {
 	}
 	ids := k.workspaceIDs(t, dirs, addresses)
 	k.preview(t, dirs[0], addresses)
+	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
+	first := k.shopData(t, dirs[0], ids[dirs[0]], "first")
+	second := k.shopData(t, dirs[1], ids[dirs[1]], "second")
+	if first == second {
+		t.Fatal("same-name shops share credentials")
+	}
 	if err := os.Rename(filepath.Join(dirs[0], "bothy.yaml"), filepath.Join(dirs[0], "moved.yaml")); err != nil {
 		t.Fatal(err)
 	}
 	runKind(t, k.root, k.binary, "down", "-w", ids[dirs[0]])
 	k.checkNginx(t, addresses[1])
+	query := "SELECT value FROM proof"
+	data := runKind(t, dirs[1], "kubectl", "-n", "bothy-"+ids[dirs[1]], "exec",
+		"deployment/postgres", "--", "psql", "-U", "postgres", "-Atc", query)
+	if strings.TrimSpace(data) != "second" {
+		t.Fatal("stopping the first checkout changed the second database")
+	}
 	runKind(t, dirs[1], k.binary, "down")
+}
+
+func (k kindSuite) shopData(t *testing.T, dir, id, value string) string {
+	t.Helper()
+	const spec = "projects: {web: {connect: [postgres]}}\n"
+	if err := os.WriteFile(filepath.Join(dir, "bothy.local.yaml"), []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runKind(t, dir, k.binary, "up")
+	ns := "bothy-" + id
+	query := "CREATE TABLE proof (value text); INSERT INTO proof VALUES ('" + value + "')"
+	runKind(t, dir, "kubectl", "-n", ns, "exec", "deployment/postgres", "--",
+		"psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", query)
+	key := runKind(t, dir, "kubectl", "-n", ns, "get", "secret/bothy-database", "-o", "jsonpath={.data.PGPASSWORD}")
+	if key == "" {
+		t.Fatal("missing PostgreSQL credentials")
+	}
+	return key
 }
 
 func (k kindSuite) workspaceIDs(t *testing.T, dirs, addresses []string) map[string]string {
