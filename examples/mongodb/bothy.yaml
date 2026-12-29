@@ -1,0 +1,23 @@
+name: orders
+projects:
+  worker:
+    image: mongo:8.0@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+    connect: [mongodb]
+    container:
+      command: [mongosh, --nodb, --quiet, --norc, --eval]
+      args:
+        - |
+          const app = connect(process.env.MONGODB_URI)
+          const start = app.runCommand({ping: 1}).operationTime
+          const inserts = [{$match: {operationType: "insert"}}]
+          const orders = app.orders.watch(inserts, {startAtOperationTime: start})
+          require("fs").writeFileSync("/tmp/watching", "ready")
+          while (true) {
+            const event = orders.next()
+            if (!event) continue
+            const order = event.fullDocument
+            app.receipts.replaceOne({_id: order._id}, order, {upsert: true})
+          }
+      readinessProbe:
+        exec: {command: [test, -f, /tmp/watching]}
+        periodSeconds: 2

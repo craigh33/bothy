@@ -37,6 +37,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |
 | Standalone team pipelines | [skaffold](../internal/skaffold) |
 | Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
+| MongoDB credentials and storage | [mongodb](../internal/mongodb), [replica set configuration](../internal/config/mongodb.go) |
 | Service health and metrics | [status](../internal/status) |
 | Explicit read-only attachments to team deployments | [linked](../internal/linked) |
 | Interactive clients and workspace operations | [app](../internal/app) |

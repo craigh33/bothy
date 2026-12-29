@@ -82,6 +82,7 @@ The API can reach `postgres:5432` even with host forwarding disabled. The web se
 | --- | --- |
 | `postgres`, `postgis` | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`. PostGIS also sets `PGDATABASE`. |
 | `mysql` | `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` |
+| [`mongodb`](#local-mongodb) | `MONGODB_URI` for the workspace’s `app` database |
 | `rabbitmq` | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` |
 | `redis`, `valkey`, `mailpit` | `REDIS_HOST` and `REDIS_PORT`, `VALKEY_HOST` and `VALKEY_PORT`, or `SMTP_HOST` and `SMTP_PORT` |
 | `kafka`, `nats` | `KAFKA_BOOTSTRAP_SERVERS` or `NATS_URL` |
@@ -132,6 +133,36 @@ addons:
 ```
 
 For these four services, `ports: []` disables host access and keeps internal ports available. Supplying an explicit `image` switches to a custom add-on with its own configuration, credentials and storage.
+
+### Local MongoDB
+
+Add `connect: [mongodb]` to a project or job that reads `MONGODB_URI`. On a Bothy-managed Kind or Apple cluster, this starts an authenticated single-member replica set named `bothy`. The application user has read and write access to `app`. Bothy waits for a writable primary and an authenticated read.
+
+To try a change stream, run the following from [examples/mongodb](../examples/mongodb). The worker copies new orders into receipts. This example uses Kind, `jq`, `kubectl` and [mongosh](https://www.mongodb.com/docs/mongodb-shell/install/).
+
+```sh
+bothy up --runtime kind
+bothy wait
+ns=$(bothy plan --json | jq -r .namespace)
+address=$(bothy ports --json | jq -r '.["mongodb:27017"]')
+file="${BOTHY_HOME:-$HOME/.local/share/bothy}/clusters/kind-bothy-local.kubeconfig"
+kubectl --kubeconfig "$file" --context kind-bothy-local -n "$ns" \
+  get secret/bothy-mongodb -o jsonpath='{.data.MONGODB_URI}' |
+  ADDRESS="$address" mongosh --nodb --quiet --norc --eval '
+    const uri = Buffer.from(require("fs").readFileSync(0, "utf8"), "base64").toString()
+    const app = connect(uri.replace("mongodb:27017", process.env.ADDRESS) + "&directConnection=true")
+    const id = app.orders.insertOne({item: "tea"}).insertedId
+    for (let i = 0; i < 50; i++) {
+      if (app.receipts.findOne({_id: id})) { print("Receipt found"); quit(0) }
+      sleep(100)
+    }
+    quit(1)'
+bothy down
+```
+
+Expect `Receipt found`. The laptop uses the assigned loopback port and [direct connection](https://www.mongodb.com/docs/manual/reference/connection-string-options/#mongodb-urioption-urioption.directConnection). The worker uses the in-cluster hostname. Keep the URI private.
+
+Disabling the last dependent project stops MongoDB on the next launch unless it’s listed under `addons`. Restarts and `bothy down` preserve the `mongodb-data` claim and both Secrets, `bothy-mongodb` and `bothy-mongodb-bootstrap`. If storage is unavailable or credentials no longer match the claim, restore the original resources or choose a fresh environment with `bothy up -e fresh`. Bothy’s SQL seed, backup and restore commands do not apply to MongoDB.
 
 ### Custom add-ons
 

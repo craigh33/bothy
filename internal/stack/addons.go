@@ -18,6 +18,7 @@ import (
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/manifest"
 	"github.com/craigh33/bothy/internal/ministack"
+	"github.com/craigh33/bothy/internal/mongodb"
 	"github.com/craigh33/bothy/internal/postgres"
 	"github.com/craigh33/bothy/internal/unleash"
 )
@@ -237,6 +238,9 @@ func (s *Stack) ensureDatabases(dbs []string) error {
 }
 
 func (s *Stack) ensureServiceSecrets(name string) error {
+	if name == config.MongoDB {
+		return mongodb.Provision(&s.Target)
+	}
 	secretName := config.Services()[name].Secret
 	if secretName == "" {
 		return nil

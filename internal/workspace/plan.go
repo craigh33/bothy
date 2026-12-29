@@ -98,6 +98,12 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	if err = plan.target(&w, target); err != nil {
 		return LaunchPlan{}, err
 	}
+	if cfg.Addons[config.MongoDB].Preset {
+		plan.Permissions = append(plan.Permissions, "retain MongoDB data and credentials")
+		if w.Backend == cluster.Existing {
+			plan.Blockers = append(plan.Blockers, "the MongoDB preset requires a Bothy-managed local cluster")
+		}
+	}
 	plan.resources(&w, cfg)
 	return plan, nil
 }
