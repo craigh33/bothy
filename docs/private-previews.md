@@ -35,3 +35,16 @@ go test -race ./internal/preview...
 ```
 
 The tests cover handover, cancellation, revocation, lost write responses and expiry after runner exit. Validate authentication, TLS, admission restrictions and cleanup on an isolated platform before enabling sharing.
+
+## Qualify the shop preview
+
+Run [Qualify private previews](../.github/workflows/preview-gateways.yaml) from GitHub Actions. It also runs on pull requests changing the workflow, preview service, shop example or gateway fixtures. Each job gets a disposable [Kind v0.33.0 cluster](https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0) with Kubernetes 1.36.4 and the [Gateway API v1.6.1 standard channel](https://github.com/kubernetes-sigs/gateway-api/releases/tag/v1.6.1).
+
+| Controller under test | Listener |
+| --- | --- |
+| [Istio 1.32.2](https://istio.io/latest/docs/releases/supported-releases/) | `istio` class, [ClusterIP annotation](https://istio.io/latest/docs/setup/getting-started/) |
+| [NGINX Gateway Fabric 2.7.2](https://github.com/nginx/nginx-gateway-fabric/tree/v2.7.2/charts/nginx-gateway-fabric) | `nginx` class, `nginx.service.type=ClusterIP` |
+
+The job summary records each passing version. The same HTTPS URL serves two isolated shop orders. Tests reject stale cancellation, anonymous visitors, outsiders and revoked members. They kill the second caller, check that access expires while the route still exists, then repeat cleanup. The workflow deletes the cluster on exit.
+
+The test uses private DNS inside its client, a temporary certificate, fixture identities and an in-cluster proxy. It does not qualify public DNS, a team's identity provider, other controller versions or the retired community ingress-nginx controller. Where temporary routing is unavailable, use the [existing team URL](cli.md#view-a-team-preview). Opening that link requires no route writes.
