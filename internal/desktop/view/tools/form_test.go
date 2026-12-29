@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -38,17 +39,8 @@ func TestSnapshotReview(t *testing.T) {
 	p := Panel{Window: w, Model: &workspace.Workspace{Current: current, Selected: "postgres"}}
 	p.Show(app.SnapshotDB)
 	form := w.Canvas().Overlays().Top()
-	entries := map[string]*widget.Entry{}
-	buttons := map[string]*widget.Button{}
-	for _, obj := range test.LaidOutObjects(form) {
-		switch item := obj.(type) {
-		case *widget.Entry:
-			entries[item.PlaceHolder] = item
-		case *widget.Button:
-			buttons[item.Text] = item
-		}
-	}
-	archive, review := entries["backup.pgc"], buttons["Review"]
+	entries, review, _ := formControls(form)
+	archive := entries["backup.pgc"]
 	if archive == nil || review == nil {
 		t.Fatal("snapshot form missing output or review")
 	}
@@ -76,5 +68,48 @@ func TestSnapshotReview(t *testing.T) {
 	}
 	if _, err = os.Stat(want); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("review touched the snapshot destination")
+	}
+}
+
+func formControls(form fyne.CanvasObject) (map[string]*widget.Entry, *widget.Button, *widget.RadioGroup) {
+	var source *widget.RadioGroup
+	var review *widget.Button
+	entries := map[string]*widget.Entry{}
+	for _, obj := range test.LaidOutObjects(form) {
+		switch item := obj.(type) {
+		case *widget.RadioGroup:
+			source = item
+		case *widget.Entry:
+			entries[item.PlaceHolder] = item
+		case *widget.Button:
+			if item.Text == "Review" {
+				review = item
+			}
+		}
+	}
+	return entries, review, source
+}
+
+func TestShowForm(t *testing.T) {
+	gui := test.NewApp()
+	defer gui.Quit()
+	w := test.NewWindow(widget.NewLabel(""))
+	defer w.Close()
+	w.Resize(fyne.NewSize(760, 620))
+	panel := Panel{Window: w}
+	for _, tc := range []struct {
+		width float32
+		stack bool
+	}{{610, false}, {280, true}} {
+		form := dialog.NewCustomWithoutButtons("Review", widget.NewLabel("Change"), w)
+		submit := widget.NewButton("Projekt oder Umgebung öffnen", nil)
+		cancel := panel.showForm(form, submit, fyne.NewSize(tc.width, 360))
+		if cancel.Size() != submit.Size() || form.MinSize().Width > tc.width {
+			t.Errorf("actions must have equal sizes and fit: %v %v %v", cancel.Size(), submit.Size(), form.MinSize())
+		}
+		if stacked := submit.Position().Y > cancel.Position().Y; stacked != tc.stack {
+			t.Errorf("unexpected layout for %.0fpx: %v %v", tc.width, submit.Position(), cancel.Position())
+		}
+		form.Hide()
 	}
 }

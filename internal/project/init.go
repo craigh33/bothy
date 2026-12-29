@@ -4,6 +4,7 @@ package project
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,9 +35,12 @@ func Init(image, composeFile string, port int, addons, connect []string) error {
 	if err != nil {
 		return err
 	}
-	projects, err := initialProjects(image, composeFile, port)
+	projects, err := initialProjects(cwd, image, composeFile, port)
 	if err != nil {
 		return err
+	}
+	if composeFile != "" {
+		fmt.Fprintln(os.Stdout, "Review imported environment values before committing bothy.yaml.")
 	}
 	if err = configureAddons(projects, addons, connect); err != nil {
 		return err
@@ -74,20 +78,18 @@ func projectName(cwd string) string {
 	return name
 }
 
-func initialProjects(image, composeFile string, port int) (map[string]service, error) {
+func initialProjects(dir, image, composeFile string, port int) (map[string]service, error) {
 	if composeFile != "" {
 		if image != "" || port != 0 {
 			return nil, errors.New("choose --compose or --image/--port")
 		}
-		projects, err := compose(composeFile)
-		if err != nil {
-			return nil, err
+		if !filepath.IsAbs(composeFile) {
+			composeFile = filepath.Join(dir, composeFile)
 		}
-		fmt.Fprintln(os.Stdout, "Review imported environment values before committing bothy.yaml.")
-		return projects, nil
+		return compose(dir, composeFile)
 	}
 	if image == "" {
-		projects, err := dockerfileProjects(port)
+		projects, err := dockerfileProjects(dir, port)
 		if err != nil || len(projects) > 0 {
 			return projects, err
 		}
@@ -99,13 +101,14 @@ func initialProjects(image, composeFile string, port int) (map[string]service, e
 	return map[string]service{"web": {Image: image, Port: port}}, nil
 }
 
-func dockerfileProjects(port int) (map[string]service, error) {
+func dockerfileProjects(root string, port int) (map[string]service, error) {
 	projects := map[string]service{}
-	files, err := filepath.Glob("*/Dockerfile")
+	source := os.DirFS(root)
+	files, err := fs.Glob(source, "*/Dockerfile")
 	if err != nil {
 		return nil, err
 	}
-	if f, err := os.Stat("Dockerfile"); err == nil && f.Mode().IsRegular() {
+	if f, err := fs.Stat(source, "Dockerfile"); err == nil && f.Mode().IsRegular() {
 		files = []string{"Dockerfile"}
 	}
 	expose := regexp.MustCompile(`(?im)^\s*EXPOSE\s+([0-9]+)(?:/tcp)?(?:\s|$)`)
@@ -121,7 +124,7 @@ func dockerfileProjects(port int) (map[string]service, error) {
 		if !config.Name.MatchString(id) || projects[id].Context != "" {
 			return nil, fmt.Errorf("cannot infer a unique service name from %s", dir)
 		}
-		data, err := os.ReadFile(file)
+		data, err := fs.ReadFile(source, file)
 		if err != nil {
 			return nil, err
 		}

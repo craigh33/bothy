@@ -22,6 +22,10 @@ import (
 const outputFile = "output"
 
 func (p *Panel) form(w workspace.Workspace, t app.Tool) {
+	if t.ID == app.Init {
+		p.project(w, t)
+		return
+	}
 	values := map[string]string{}
 	if len(t.Fields) == 0 {
 		p.prepare(w, t, values, nil)
@@ -63,7 +67,7 @@ func (p *Panel) form(w workspace.Workspace, t app.Tool) {
 		)
 	}
 	title := i18n.T(t.Title)
-	if w.State.Name != "" && t.ID != app.OpenProject && t.ID != app.Init {
+	if w.State.Name != "" && t.ID != app.OpenProject {
 		title += " · " + w.State.String()
 	}
 	form := dialog.NewCustomWithoutButtons(title, content, p.Window)
@@ -72,13 +76,23 @@ func (p *Panel) form(w workspace.Workspace, t app.Tool) {
 		verb = i18n.T("Review")
 	}
 	submit := widget.NewButton(verb, func() { p.prepare(w, t, values, form) })
-	submit.Importance = widget.HighImportance
-	form.SetButtons([]fyne.CanvasObject{widget.NewButton(i18n.T("Cancel"), form.Hide), submit})
 	const fieldHeight, maxFormHeight, baseHeight = 70, 560, 210
 	const formWidth = 625
 	size := fyne.NewSize(formWidth, min(maxFormHeight, baseHeight+float32(len(t.Fields))*fieldHeight))
-	form.Resize(size.Min(p.Window.Canvas().Size()))
+	p.showForm(form, submit, size)
+}
+
+func (p *Panel) showForm(form *dialog.CustomDialog, submit *widget.Button, size fyne.Size) *widget.Button {
+	submit.Importance = widget.HighImportance
+	cancel := widget.NewButton(i18n.T("Cancel"), form.Hide)
+	size = ui.DialogSize(p.Window, size.Width, size.Height)
+	form.SetButtons([]fyne.CanvasObject{cancel, submit})
+	if form.MinSize().Width > size.Width {
+		form.SetButtons([]fyne.CanvasObject{container.NewGridWithColumns(1, cancel, submit)})
+	}
+	form.Resize(size)
 	form.Show()
+	return cancel
 }
 
 func (p *Panel) field(f app.Field, values map[string]string) fyne.CanvasObject {
@@ -109,8 +123,17 @@ func (p *Panel) field(f app.Field, values map[string]string) fyne.CanvasObject {
 		return pick
 	}
 	entry := widget.NewEntry()
-	if f.Key == outputFile {
+	switch f.Key {
+	case outputFile:
 		entry.SetPlaceHolder("backup.pgc")
+	case imageName:
+		entry.SetPlaceHolder("nginx:alpine")
+	case containerPort:
+		entry.SetPlaceHolder(i18n.T("Automatic"))
+	case composeFile:
+		entry.SetPlaceHolder("compose.yaml")
+	case "directory":
+		entry.SetPlaceHolder(i18n.T("Existing project directory"))
 	}
 	entry.OnChanged = func(s string) { values[f.Key] = s }
 	entry.SetText(f.Default)
@@ -144,7 +167,7 @@ func (p *Panel) pathInput(key string, entry *widget.Entry) fyne.CanvasObject {
 			func() { dialog.ShowFolderOpen(selectFolder, p.Window) },
 		)
 		return container.NewBorder(nil, nil, nil, browse, entry)
-	case "file", "compose", "kubeconfig", "input":
+	case "file", composeFile, "kubeconfig", "input":
 		selectFile := func(reader fyne.URIReadCloser, err error) {
 			if err != nil {
 				dialog.ShowError(err, p.Window)

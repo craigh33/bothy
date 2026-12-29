@@ -22,6 +22,10 @@ import (
 
 func (p *Panel) prepare(w workspace.Workspace, t app.Tool, values map[string]string, form dialog.Dialog) {
 	plan, err := viewmodel.Prepare(w, t, values)
+	var preview string
+	if err == nil && t.ID == app.Init {
+		preview, err = viewmodel.ProjectPreview(plan)
+	}
 	if err != nil {
 		message := i18n.T(err.Error())
 		for _, field := range t.Fields {
@@ -49,23 +53,16 @@ func (p *Panel) prepare(w workspace.Workspace, t app.Tool, values map[string]str
 		run(false)
 		return
 	}
-	review := widget.NewLabel(viewmodel.Review(w, t, plan))
-	review.Wrapping = fyne.TextWrapBreak
-	confirm := dialog.NewCustomConfirm(
-		i18n.T("Review changes"),
-		i18n.T(t.Title),
-		i18n.T("Cancel"),
-		container.NewVScroll(review),
-		func(ok bool) {
-			if ok {
-				run(true)
-			}
-		},
-		p.Window,
-	)
+	if preview == "" {
+		preview = viewmodel.Review(w, t, plan)
+	}
+	review := widget.NewLabel(preview)
+	review.Wrapping = fyne.TextWrapWord
+	confirm := dialog.NewCustomWithoutButtons(i18n.T("Review changes"), container.NewVScroll(review), p.Window)
+	submit := widget.NewButton(i18n.T(t.Title), func() { confirm.Hide(); run(true) })
 	const reviewWidth, reviewHeight = 560, 360
-	confirm.Resize(fyne.NewSize(reviewWidth, reviewHeight).Min(p.Window.Canvas().Size()))
-	confirm.Show()
+	cancel := p.showForm(confirm, submit, fyne.NewSize(reviewWidth, reviewHeight))
+	p.Window.Canvas().Focus(cancel)
 }
 
 func (p *Panel) execute(plan app.Plan, t app.Tool, confirmed bool) {
@@ -77,7 +74,7 @@ func (p *Panel) execute(plan app.Plan, t app.Tool, confirmed bool) {
 		progress.SetButtons([]fyne.CanvasObject{widget.NewButton(i18n.T("Stop proxy"), cancel)})
 	}
 	const progressWidth, progressHeight = 480, 230
-	progress.Resize(fyne.NewSize(progressWidth, progressHeight).Min(p.Window.Canvas().Size()))
+	progress.Resize(ui.DialogSize(p.Window, progressWidth, progressHeight))
 	progress.Show()
 	opt := app.RunOptions{Confirmed: confirmed, ProxyReady: func(info proxy.Info) {
 		fyne.Do(func() {

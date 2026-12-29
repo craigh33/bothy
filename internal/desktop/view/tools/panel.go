@@ -79,13 +79,16 @@ func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
 	search := &commandSearch{}
 	search.ExtendBaseWidget(search)
 	search.SetPlaceHolder(i18n.T("Find a command"))
-	hint := ui.Clipped("")
+	hint := widget.NewLabel("")
+	hint.Wrapping = fyne.TextWrapWord
 	hint.SizeName = theme.SizeNameCaptionText
 	list := ui.ItemList(func() int { return len(items) }, func() (fyne.CanvasObject, func(int)) {
 		marker, title, command := widget.NewLabel("›"), ui.Clipped(""), widget.NewLabel("")
 		command.TextStyle.Monospace = true
+		command.Alignment = fyne.TextAlignTrailing
 		command.SizeName = theme.SizeNameCaptionText
-		return container.NewBorder(nil, nil, marker, command, title), func(i int) {
+		row := container.NewBorder(nil, nil, marker, command, title)
+		return row, func(i int) {
 			t := items[i]
 			marker.SetText(" ")
 			title.TextStyle.Bold = i == highlight
@@ -94,14 +97,16 @@ func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
 			}
 			title.SetText(i18n.T(t.Title))
 			command.SetText(t.ID)
+			row.Refresh()
 		}
 	})
 	canvas := p.Window.Canvas()
 	previous := canvas.Focused()
+	body := container.NewBorder(search, hint, nil, nil, list)
 	show := dialog.NewCustom(
 		i18n.T("Commands"),
 		i18n.T("Close"),
-		container.NewBorder(search, hint, nil, nil, list),
+		body,
 		p.Window,
 	)
 	show.SetOnClosed(func() {
@@ -123,15 +128,15 @@ func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
 		}
 		highlight = (highlight + delta + len(items)) % len(items)
 		list.ScrollTo(highlight)
-		list.Refresh()
 		hint.SetText(i18n.T(items[highlight].Description))
+		body.Refresh()
 	}
 	search.OnChanged = func(query string) {
 		items = viewmodel.Search(catalog, query)
 		highlight = 0
 		if len(items) == 0 {
 			hint.SetText(i18n.T("No matches"))
-			list.Refresh()
+			body.Refresh()
 			return
 		}
 		search.move(0)
@@ -139,7 +144,7 @@ func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
 	search.OnSubmitted = func(string) { list.OnSelected(highlight) }
 	search.OnChanged("")
 	const dialogWidth, dialogHeight = 580, 510
-	show.Resize(fyne.NewSize(dialogWidth, dialogHeight).Min(canvas.Size()))
+	show.Resize(ui.DialogSize(p.Window, dialogWidth, dialogHeight))
 	show.Show()
 	canvas.Focus(search)
 }

@@ -59,7 +59,7 @@ func TestCompose(t *testing.T) {
 			if err := os.WriteFile(path, []byte("services:\n  web: {"+tc.spec+"}\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			services, err := compose(path)
+			services, err := compose(cwd, path)
 			if tc.want == nil {
 				if err == nil {
 					t.Fatalf("unexpected services: %v", services)
