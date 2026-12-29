@@ -12,7 +12,32 @@ import (
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace"
 )
+
+func TestExternalDetails(t *testing.T) {
+	gui := test.NewApp()
+	defer gui.Quit()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
+	d := dashboard{model: &viewmodel.Workspace{Selected: "payments"}}
+	d.model.Snapshot.External = []workspace.ServiceSelection{{Name: "payments", Owner: "linked"}}
+	w := test.NewWindow(d.detailContent())
+	defer w.Close()
+	d.updateDetails()
+	p := &d.details
+	if p.actions.Visible() || p.tabs[app.Logs].Visible() || p.tabs[app.Events].Visible() ||
+		!p.tabs[app.Overview].Visible() {
+		t.Fatal("external service should only offer its overview")
+	}
+	d.model.Selected = "api"
+	d.updateDetails()
+	if !p.actions.Visible() || !p.tabs[app.Logs].Visible() || !p.tabs[app.Events].Visible() {
+		t.Fatal("returning to a managed service did not restore controls")
+	}
+}
 
 func TestMetricsLayout(t *testing.T) {
 	gui := test.NewApp()

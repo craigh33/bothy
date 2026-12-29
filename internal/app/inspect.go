@@ -10,6 +10,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -36,12 +37,35 @@ type Snapshot struct {
 	Rows       []status.Service
 	Selected   int
 	Selections []workspace.ServiceSelection
+	External   []workspace.ServiceSelection
 	Logs       []string
 	Events     []string
 	Grafana    *GrafanaEndpoints
 	Updated    time.Time
 
 	Err, SelectionErr, DetailErr, UsageErr error
+}
+
+// ExternalOwner identifies read-only services without opening a team attachment.
+func (s *Snapshot) ExternalOwner(name string) config.ServiceOwner {
+	for _, row := range s.External {
+		if row.Name == name {
+			return row.Owner
+		}
+	}
+	return ""
+}
+
+func (s *Snapshot) inventory(w *workspace.Workspace) {
+	rows, err := w.ServiceInventory(serviceOptions(w.State))
+	s.SelectionErr = err
+	for _, row := range rows {
+		if row.Owner == config.OwnerBothy {
+			s.Selections = append(s.Selections, row)
+		} else {
+			s.External = append(s.External, row)
+		}
+	}
 }
 
 // GrafanaEndpoints reports the selected dashboard and exposed telemetry receivers.
@@ -70,7 +94,7 @@ func (q Inspection) Read(ctx context.Context, w workspace.Workspace) Snapshot {
 		return Snapshot{Err: err}
 	}
 	s := Snapshot{State: w.State, Updated: time.Now()}
-	s.Selections, s.SelectionErr = w.ServiceSelections(serviceOptions(w.State))
+	s.inventory(&w)
 	if w.State.Namespace == "" || w.State.Phase == "stopped" && view != Warnings {
 		return s
 	}
@@ -88,7 +112,7 @@ func (q Inspection) Read(ctx context.Context, w workspace.Workspace) Snapshot {
 			return s
 		}
 	}
-	if len(s.Rows) == 0 && view != Warnings {
+	if len(s.Rows) == 0 && view != Warnings || s.ExternalOwner(selected) != "" && view != Warnings && view != Metrics {
 		return s
 	}
 	var row status.Service

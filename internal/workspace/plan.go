@@ -85,24 +85,31 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 		Addons: []string{}, Jobs: []string{}, Blockers: []string{},
 		Unknowns: []string{"cluster access and permissions", "image availability", "assigned local ports"},
 	}
-	if target.Attempt != "" {
-		plan.Attempt = target.Attempt
-		plan.NamespaceUID = w.State.Attempt.NamespaceUID
-		if w.State.Namespace != "" {
-			plan.Blockers = append(plan.Blockers, "runner workspace already used, choose a fresh --attempt ID")
-		}
-		plan.Unknowns = append(plan.Unknowns, "new namespace UID and runner claim")
-	} else if w.State.Attempt.ID != "" {
-		plan.Blockers = append(plan.Blockers, "select this runner workspace with --attempt ID")
-	}
 	if err = plan.target(&w, target); err != nil {
 		return LaunchPlan{}, err
+	}
+	if cfg.Addons[config.MongoDB].Preset {
+		plan.Permissions = append(plan.Permissions, "retain MongoDB data and credentials")
+		if w.Backend == cluster.Existing {
+			plan.Blockers = append(plan.Blockers, "the MongoDB preset requires a Bothy-managed local cluster")
+		}
 	}
 	plan.resources(&w, cfg)
 	return plan, nil
 }
 
 func (p *LaunchPlan) target(w *Workspace, target cluster.Options) error {
+	if target.Attempt != "" {
+		p.Attempt = target.Attempt
+		p.NamespaceUID = w.State.Attempt.NamespaceUID
+		if w.State.Namespace != "" {
+			p.Blockers = append(p.Blockers, "runner workspace already used, choose a fresh --attempt ID")
+		}
+		p.Unknowns = append(p.Unknowns, "new namespace UID and runner claim")
+	} else if w.State.Attempt.ID != "" {
+		p.Blockers = append(p.Blockers, "select this runner workspace with --attempt ID")
+	}
+
 	// SelectRuntime normally probes Apple Container on a Mac without a saved target.
 	automatic := target.Runtime == "" && target.Context == "" && w.State.Runtime == ""
 	if automatic {

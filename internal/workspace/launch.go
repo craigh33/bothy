@@ -110,6 +110,9 @@ func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Conf
 	if err := w.CheckApproval(); err != nil {
 		return err
 	}
+	if c.Addons[config.MongoDB].Preset && w.Backend == cluster.Existing {
+		return errors.New("the MongoDB preset requires a Bothy-managed local cluster")
+	}
 	live := action == actionDev || action == "up"
 	configChanged := w.Backend == cluster.Existing && w.Kubeconfig != w.State.Kubeconfig
 	if live && w.State.needsCleanup() &&

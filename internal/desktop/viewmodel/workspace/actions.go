@@ -31,6 +31,9 @@ func Actions(s workspace.State) []Change {
 
 // ServiceActions lists commands that apply to the selected row.
 func (m *Workspace) ServiceActions() []app.Tool {
+	if m.Snapshot.ExternalOwner(m.Selected) != "" {
+		return nil
+	}
 	var actions []app.Tool
 	for _, tool := range app.Tools(m.Current, m.Selected) {
 		switch tool.ID {

@@ -80,6 +80,10 @@ func (r *renderer) workload(name string, p *config.Project, job, persistent bool
 	}
 	if persistent {
 		spec["strategy"] = object{"type": "Recreate"}
+		// MongoDB creates its claim once and binds its credentials to the claim UID.
+		if name == config.MongoDB {
+			return docs, nil
+		}
 		storage := object{
 			"accessModes": []string{"ReadWriteOnce"},
 			"resources":   object{"requests": object{"storage": "5Gi"}},

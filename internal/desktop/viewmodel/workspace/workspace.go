@@ -89,6 +89,9 @@ func (m *Workspace) Refresh() {
 
 // Select replaces any pending detail request and clears output belonging to the previous selection.
 func (m *Workspace) Select(name string, view app.View) {
+	if m.Snapshot.ExternalOwner(name) != "" && serviceDetails(view) {
+		view = app.Overview
+	}
 	if m.closed.Load() || m.Busy != "" || m.Current.File == "" || name == m.Selected && view == m.View {
 		return
 	}
@@ -185,6 +188,7 @@ func (m *Workspace) receive(w workspace.Workspace, s app.Snapshot, selection *ap
 	if s.Err != nil && !replace && !m.Snapshot.Updated.IsZero() && reflect.DeepEqual(m.Snapshot.State, s.State) {
 		m.Snapshot.Err = s.Err
 		m.Snapshot.Selections, m.Snapshot.SelectionErr = s.Selections, s.SelectionErr
+		m.Snapshot.External = s.External
 		return
 	}
 	m.LastObserved = time.Time{}

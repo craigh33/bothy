@@ -9,12 +9,15 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | I have… | Start here |
 | --- | --- |
 | A Dockerfile or published image | [Set up my project](getting-started.md#configure-your-own-project) |
+| MongoDB transactions or change streams | [Run a local replica set](dev-config.md#local-mongodb) |
+| A team MongoDB database | [Read it through an existing Secret](projects.md#existing-mongodb) |
 | Docker Desktop Kubernetes, OrbStack, Minikube or another cluster | [Choose a runtime and build images](providers.md) |
 | Several services or repositories | [Choose build contexts](getting-started.md#choose-the-build-context) and [switch between source and published images](getting-started.md#work-across-repositories) |
 | A Compose file | [Import supported services](dev-config.md#compose-import) |
 | Services another team runs | [Declare service ownership](projects.md#service-ownership) |
 | A Skaffold build result from CI | [Pin a worker while rebuilding the API](projects.md#use-a-skaffold-build-result) |
 | A team Skaffold configuration | [Preview, deploy or watch selected modules](skaffold.md) |
+| A monorepo with team dependencies | [Develop the shop API with a pinned worker and linked Payments](monorepo.md) |
 | A disposable CI cluster | [Run the shop in isolated jobs](ci.md) |
 | A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |
 | Kubernetes manifests | [Use a Kustomize overlay](manifests.md#kustomize) |

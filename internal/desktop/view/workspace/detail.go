@@ -151,14 +151,20 @@ func (d *dashboard) updateSources() {
 	if active == app.Previous {
 		active = app.Logs
 	}
+	external := m.Snapshot.ExternalOwner(m.Selected) != ""
 	for view, b := range p.tabs {
+		if external && view != app.Overview {
+			b.Hide()
+			continue
+		}
+		b.Show()
 		b.Importance = widget.LowImportance
 		if view == active {
 			b.Importance = widget.HighImportance
 		}
 		b.Refresh()
 	}
-	if m.View == app.Metrics || m.View == app.Warnings {
+	if m.View == app.Metrics || m.View == app.Warnings || external {
 		p.actions.Hide()
 	} else {
 		p.actions.Show()
@@ -168,7 +174,7 @@ func (d *dashboard) updateSources() {
 			p.actions.Enable()
 		}
 	}
-	available := m.Snapshot.Selected >= 0 && m.View != app.Metrics && m.View != app.Warnings
+	available := !external && m.Snapshot.Selected >= 0 && m.View != app.Metrics && m.View != app.Warnings
 	if available && slices.ContainsFunc(m.Snapshot.Rows, func(svc status.Service) bool {
 		return svc.Name == "lgtm" && svc.Source == "add-on"
 	}) {

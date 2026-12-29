@@ -1,0 +1,25 @@
+name: reports
+connections:
+  orders-db:
+    secret: orders-client
+    keys: {MONGODB_URI: uri}
+projects:
+  reporter:
+    image: mongo:8.0@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+    connect: [orders-db]
+    container:
+      command: [mongosh, --nodb, --quiet, --norc, --eval]
+      args:
+        - |
+          try {
+            const app = connect(process.env.MONGODB_URI)
+            app.orders.findOne({}, {_id: 1})
+            require("fs").writeFileSync("/tmp/ready", "ready")
+            print("Orders read permitted")
+          } catch (error) {
+            print([13, 18].includes(error.code) ? "Orders read denied" : "Orders unavailable")
+          }
+          while (true) sleep(60000)
+      readinessProbe:
+        exec: {command: [test, -f, /tmp/ready]}
+        periodSeconds: 2

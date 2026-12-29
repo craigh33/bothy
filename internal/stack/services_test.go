@@ -28,7 +28,9 @@ func TestConfigureServices(t *testing.T) {
 		name, spec string
 		wants      map[string][]string
 	}{
-		{"managed", "[mysql,postgis,kafka,rabbitmq]", map[string][]string{
+		{"managed", "[mysql,postgis,kafka,rabbitmq,mongodb]", map[string][]string{
+			"mongodb": {"mongodb-data", "Recreate", "bothy-mongodb-bootstrap", "mongod", "--replSet", "--keyFile",
+				"startupProbe", "isWritablePrimary", "replSetInitiate", "readWrite", "readinessProbe", "findOne"},
 			"mysql":    {"mysql-data", "PersistentVolumeClaim", "Recreate", "bothy-mysql-root", "--defaults-extra-file=/etc/bothy/client.cnf", "--execute=SELECT 1"},
 			"postgis":  {"postgis-data", "PersistentVolumeClaim", "bothy-postgis", "SELECT postgis_version()"},
 			"kafka":    {"INTERNAL://kafka:9092,HOST://127.0.0.1:19092", "CONTROLLER://127.0.0.1:9093"},
@@ -146,6 +148,10 @@ func checkServiceWorkload(t *testing.T, s Stack, scenario, name string, wants []
 	}
 	if strings.Contains(text, "MYSQL_PWD") || strings.Contains(text, "kind: Secret") {
 		t.Error("unexpected credentials in workload")
+	}
+	if name == config.MongoDB &&
+		(strings.Contains(text, "kind: PersistentVolumeClaim") || strings.Contains(text, "mongodb://")) {
+		t.Fatal("MongoDB credentials and claim creation must stay out of declarative apply")
 	}
 	if scenario == "ports" && name == "kafka" &&
 		(strings.Contains(text, "HOST://") || strings.Contains(text, "containerPort: 29092")) {

@@ -1,0 +1,29 @@
+name: shop
+external:
+  payments: {owner: linked, context: team-dev, namespace: billing, deployment: payments}
+projects:
+  api:
+    context: ../linked/api
+    port: 8080
+    httpPort: 8080
+  worker:
+    artifact: {file: builds.json, image: worker}
+    connect: [mongodb]
+    container:
+      command: [mongosh, --nodb, --quiet, --norc, --eval]
+      args:
+        - |
+          try {
+            const app = connect(process.env.MONGODB_URI)
+            while (true) {
+              app.orders.findOne({}, {_id: 1})
+              require("fs").writeFileSync("/tmp/ready", "ready")
+              sleep(5000)
+            }
+          } catch (error) {
+            print([13, 18].includes(error.code) ? "Orders read denied" : "Orders unavailable")
+            quit(1)
+          }
+      readinessProbe:
+        exec: {command: [test, -f, /tmp/ready]}
+        periodSeconds: 2

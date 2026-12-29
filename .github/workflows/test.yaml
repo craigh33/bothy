@@ -117,10 +117,14 @@ jobs:
             xvfb-run -a "$RUNNER_TEMP/desktop/bothy-desktop" --smoke-test -f examples/welcome/bothy.yaml -e preview
           fi
 
-  kind:
+  kind-suites:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [workspace, mongodb]
     env:
       CLUSTER_NAME: bothy-local
     steps:
@@ -130,12 +134,15 @@ jobs:
           go-version: stable
           cache: false
       - uses: golangci/golangci-lint-action@v9
+        if: matrix.suite == 'workspace'
         with:
           version: v2.16.0
           install-only: true
       - name: Lint Bothy and its integration tests
+        if: matrix.suite == 'workspace'
         run: make lint
       - name: Lint the example modules
+        if: matrix.suite == 'workspace'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libvips-dev
@@ -151,23 +158,41 @@ jobs:
           echo 'a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496  /tmp/helm.tar.gz' | sha256sum -c -
           tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm
           sudo install /tmp/linux-amd64/helm /usr/local/bin/helm
-      - name: Test Go packages and render examples
+      - name: Build Bothy
         run: |
-          go vet -tags integration ./...
           GITHUB_REF_NAME=v0.0.0-pre.1 go run ./tools/release package
           (cd dist && sha256sum -c checksums.txt)
           tar -xzf dist/bothy_linux_amd64.tar.gz -C "$RUNNER_TEMP" bothy
           "$RUNNER_TEMP/bothy" version
+      - name: Test Go packages and render examples
+        if: matrix.suite == 'workspace'
+        run: |
+          go vet -tags integration ./...
           make test
           make render
           make render DEV_CONFIG=examples/checkout/overlay.yaml
           make render DEV_CONFIG=examples/checkout/stack.yaml
       - name: Exercise workspaces, Docker builds, jobs and libvips on Kind
+        if: matrix.suite == 'workspace'
         env:
           BOTHY_HOME: ${{ runner.temp }}/bothy-state
-        run: go test -v -tags integration -timeout 21m ./tests/integration
+        run: go test -v -tags integration -timeout 21m ./tests/integration -skip '^TestKindMongo$'
+      - name: Verify MongoDB transactions, data retention and isolated credentials
+        if: matrix.suite == 'mongodb'
+        env:
+          BOTHY_HOME: ${{ runner.temp }}/bothy-state
+          BOTHY_TEST_MONGODB: "1"
+        run: go test -v -tags integration -timeout 12m ./tests/integration -run '^TestKindMongo$'
       - if: always()
         run: make delete-cluster
+
+  kind:
+    if: always() && github.event_name != 'schedule'
+    needs: kind-suites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every Kind suite to pass
+        run: test "${{ needs.kind-suites.result }}" = success
 
   release:
     needs: [kind, codeql, desktop]

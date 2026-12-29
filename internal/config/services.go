@@ -9,6 +9,7 @@ import (
 // Built-in service names used by configuration and deployment.
 const (
 	Postgres  = "postgres"
+	MongoDB   = "mongodb"
 	Valkey    = "valkey"
 	LGTM      = "lgtm"
 	Unleash   = "unleash"
@@ -16,21 +17,26 @@ const (
 )
 
 const (
-	mailpit       = "mailpit"
-	rabbitmq      = "rabbitmq"
-	mysql         = "mysql"
-	postgis       = "postgis"
-	kafka         = "kafka"
-	nameField     = "name"
-	keyField      = "key"
-	dataVolume    = "data"
-	pgUser        = "PGUSER"
-	pgPassword    = "PGPASSWORD"
-	mysqlUser     = "MYSQL_USER"
-	mysqlPassword = "MYSQL_PASSWORD"
-	mysqlDatabase = "MYSQL_DATABASE"
-	probeDelay    = "initialDelaySeconds"
-	probePeriod   = "periodSeconds"
+	mailpit        = "mailpit"
+	rabbitmq       = "rabbitmq"
+	mysql          = "mysql"
+	postgis        = "postgis"
+	kafka          = "kafka"
+	nameField      = "name"
+	keyField       = "key"
+	dataVolume     = "data"
+	pgUser         = "PGUSER"
+	pgPassword     = "PGPASSWORD"
+	mysqlUser      = "MYSQL_USER"
+	mysqlPassword  = "MYSQL_PASSWORD"
+	mysqlDatabase  = "MYSQL_DATABASE"
+	probeDelay     = "initialDelaySeconds"
+	probePeriod    = "periodSeconds"
+	probeTimeout   = "timeoutSeconds"
+	mountPathField = "mountPath"
+	execField      = "exec"
+	commandField   = "command"
+	secretField    = "secret"
 )
 
 const (
@@ -44,6 +50,7 @@ const (
 	inboxPort            = 8025
 	natsPort             = 4222
 	mysqlPort            = 3306
+	mongoPort            = 27017
 	amqpPort             = 5672
 	rabbitManagementPort = 15672
 	kafkaPort            = 9092
@@ -52,7 +59,10 @@ const (
 
 // Secret names and keys shared by add-on provisioning and workload references.
 const (
-	MySQLSecretName    = "bothy-mysql"       // #nosec G101 -- Kubernetes resource name. The password is generated at deployment.
+	MySQLSecretName    = "bothy-mysql"             // #nosec G101 -- Kubernetes resource name. The password is generated at deployment.
+	MongoSecretName    = "bothy-mongodb"           // #nosec G101 -- Kubernetes resource name.
+	MongoAdminSecret   = "bothy-mongodb-bootstrap" // #nosec G101 -- Kubernetes resource name.
+	MongoURI           = "MONGODB_URI"
 	PostGISPasswordKey = "POSTGRES_PASSWORD" // #nosec G101 -- Key in the generated PostGIS secret.
 )
 
@@ -130,6 +140,7 @@ func Services() map[string]Service {
 			Ports:       []Port{{Port: redisPort, Local: redisPort}},
 			Env:         map[string]string{"REDIS_HOST": "redis", "REDIS_PORT": "6379"},
 		},
+		MongoDB: mongoService(),
 		mysql: {
 			Description: "MySQL 8.4",
 			Image:       "mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
@@ -195,9 +206,9 @@ func (s Service) Configure(name string, p *Project) {
 		"readinessProbe": object{"tcpSocket": object{"port": s.Ports[0].Port}, probeDelay: 5, probePeriod: 2},
 	}
 	if len(s.command) > 0 {
-		p.Container["command"] = s.command
+		p.Container[commandField] = s.command
 	}
-	if s.Secret != "" && name != mysql {
+	if s.Secret != "" && name != mysql && name != MongoDB {
 		p.Container["envFrom"] = []object{{"secretRef": object{nameField: s.Secret}}}
 	}
 	var volumes, mounts []object
@@ -206,9 +217,11 @@ func (s Service) Configure(name string, p *Project) {
 			volumes,
 			object{nameField: dataVolume, "persistentVolumeClaim": object{"claimName": name + "-data"}},
 		)
-		mounts = append(mounts, object{nameField: dataVolume, "mountPath": s.DataDir, "subPath": dataVolume})
+		mounts = append(mounts, object{nameField: dataVolume, mountPathField: s.DataDir, "subPath": dataVolume})
 	}
 	switch name {
+	case MongoDB:
+		volumes, mounts = p.configureMongoDB(volumes, mounts)
 	case mysql:
 		var env []any
 		for _, key := range []string{mysqlDatabase, mysqlUser, mysqlPassword, "MYSQL_ROOT_PASSWORD"} {
@@ -225,18 +238,18 @@ func (s Service) Configure(name string, p *Project) {
 		volumes = append(volumes,
 			object{
 				nameField: "client",
-				"secret": object{
+				secretField: object{
 					"secretName": s.Secret,
 					"items":      []object{{keyField: "client.cnf", "path": "client.cnf"}},
 				},
 			},
 		)
 		mounts = append(mounts,
-			object{nameField: "client", "mountPath": "/etc/bothy", "readOnly": true},
+			object{nameField: "client", mountPathField: "/etc/bothy", "readOnly": true},
 		)
 		p.Container["readinessProbe"] = object{
-			"exec": object{
-				"command": []string{
+			execField: object{
+				commandField: []string{
 					mysql,
 					"--defaults-extra-file=/etc/bothy/client.cnf",
 					"--host=127.0.0.1",
@@ -244,16 +257,16 @@ func (s Service) Configure(name string, p *Project) {
 					"--execute=SELECT 1",
 				},
 			},
-			probeDelay:       5,
-			probePeriod:      5,
-			"timeoutSeconds": 3,
+			probeDelay:   5,
+			probePeriod:  5,
+			probeTimeout: 3,
 		}
 		p.Env = map[string]string{"MYSQL_ROOT_HOST": "localhost"}
 	case postgis:
 		p.Env = map[string]string{"PGDATA": s.DataDir + "/pgdata"}
 		p.Container["readinessProbe"] = object{
-			"exec": object{
-				"command": []string{
+			execField: object{
+				commandField: []string{
 					"psql",
 					"-h",
 					"127.0.0.1",
@@ -265,9 +278,9 @@ func (s Service) Configure(name string, p *Project) {
 					"SELECT postgis_version()",
 				},
 			},
-			probeDelay:       5,
-			probePeriod:      5,
-			"timeoutSeconds": 3,
+			probeDelay:   5,
+			probePeriod:  5,
+			probeTimeout: 3,
 		}
 	case kafka:
 		p.configureKafka()

@@ -56,8 +56,11 @@ func Details(s app.Snapshot, selected string, view app.View, filter string) []st
 }
 
 func overview(s app.Snapshot, name string) []string {
-	if name == "" {
+	switch owner := s.ExternalOwner(name); {
+	case name == "":
 		return nil
+	case owner != "":
+		return []string{strings.Join([]string{name, i18n.T(string(owner)), i18n.T("Read-only")}, "    ")}
 	}
 	var lines []string
 	i := slices.IndexFunc(s.Rows, func(r status.Service) bool { return r.Name == name })
@@ -135,6 +138,9 @@ func savedSettings(s app.Snapshot, name string) []string {
 			source = cmp.Or(source, c.Source)
 		}
 		lines = append(lines, i18n.T("Saved selection    %s (%s)", i18n.T(choice), from))
+		if c.Image != "" {
+			lines = append(lines, i18n.T("Configured image")+"    "+c.Image)
+		}
 		break
 	}
 	if source != "" && source != "none" {

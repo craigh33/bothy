@@ -15,6 +15,7 @@ const (
 	Ready      Health = "Ready"
 	NotRunning Health = "Not running"
 	Unknown    Health = "Unknown"
+	ReadOnly   Health = "Read-only"
 )
 
 // Row keeps the requested project state separate from the observed deployment.
@@ -26,7 +27,7 @@ type Row struct {
 	Enabled, Edited, Pinned    bool
 }
 
-// Rows includes disabled projects as well as deployments managed by add-ons.
+// Rows includes disabled projects, add-ons and read-only external services.
 func Rows(selection *app.Selection, snapshot app.Snapshot) []Row {
 	choices := snapshot.Selections
 	if selection != nil {
@@ -34,10 +35,15 @@ func Rows(selection *app.Selection, snapshot app.Snapshot) []Row {
 	}
 	live := make(map[string]status.Service, len(snapshot.Rows))
 	for _, svc := range snapshot.Rows {
-		live[svc.Name] = svc
+		if snapshot.ExternalOwner(svc.Name) == "" {
+			live[svc.Name] = svc
+		}
 	}
 	rows := make([]Row, 0, len(choices)+len(live))
 	for i, c := range choices {
+		if snapshot.ExternalOwner(c.Name) != "" {
+			continue
+		}
 		row := Row{Name: c.Name, Selection: -1, Enabled: c.Enabled, Pinned: c.Pinned, Source: c.Source}
 		if selection != nil {
 			row.Selection, row.Edited = i, selection.Edited(i)
@@ -63,6 +69,9 @@ func Rows(selection *app.Selection, snapshot app.Snapshot) []Row {
 			row.observe(svc, snapshot.Err)
 			rows = append(rows, row)
 		}
+	}
+	for _, ref := range snapshot.External {
+		rows = append(rows, Row{Name: ref.Name, Selection: -1, State: ReadOnly, Source: string(ref.Owner)})
 	}
 	return rows
 }

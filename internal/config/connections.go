@@ -35,7 +35,8 @@ func (r *addonResolver) registerConnections() error {
 	if r.checkout {
 		return errors.New("existing connections require a bothy.yaml workspace")
 	}
-	managed := map[string]bool{}
+	// Bootstrap Secrets belong to the servers and are absent from the client catalogue.
+	managed := map[string]bool{MongoAdminSecret: true, MySQLSecretName + "-root": true}
 	for _, svc := range r.services {
 		managed[svc.Secret] = svc.Secret != ""
 	}
