@@ -49,8 +49,15 @@ type Port struct {
 	Protocol string `json:"protocol,omitempty"  yaml:",omitempty"`
 }
 
+// DevPatch selects the container that receives development environment variables.
+type DevPatch struct {
+	Deployment string
+	Container  string
+}
+
 // Project describes an application or prerequisite job. Nil switches inherit defaults.
 type Project struct {
+	DevPatch                                           *DevPatch `yaml:"devPatch"`
 	Deploy, Build                                      *bool
 	Repo, Ref                                          string
 	HTTPPort                                           int `yaml:"httpPort"`
@@ -80,16 +87,18 @@ type Addon struct {
 
 // Config holds the projects and infrastructure declared by one configuration file.
 type Config struct {
-	Name      string
-	Projects  map[string]*Project
-	Profiles  map[string][]string
-	Jobs      map[string]*Project
-	JobOrder  []string `yaml:"-"`
-	Addons    map[string]Addon
-	Flags     map[string]bool
-	Secrets   map[string]string
-	Databases []string
-	AWS       AWSConfig
+	Name        string
+	Projects    map[string]*Project
+	External    ExternalWorkloads
+	Profiles    map[string][]string
+	Jobs        map[string]*Project
+	JobOrder    []string `yaml:"-"`
+	Addons      map[string]Addon
+	Flags       map[string]bool
+	Secrets     map[string]string
+	Databases   []string
+	AWS         AWSConfig
+	Connections map[string]Connection
 }
 
 // Options selects projects, profiles and image sources for a command.
@@ -220,6 +229,9 @@ func (c *Config) validateProjects(checkout bool) error {
 	if len(c.Projects) == 0 {
 		return errors.New("add at least one service under projects")
 	}
+	if err := c.validateExternal(checkout); err != nil {
+		return err
+	}
 	if err := c.validateSources(c.Projects, checkout); err != nil {
 		return err
 	}
@@ -263,6 +275,9 @@ func (c *Config) Resolve(o Options) error {
 		return err
 	}
 	addons := addonResolver{cfg: c, checkout: o.Checkout, services: Services(), connected: map[string]bool{}}
+	if err := addons.registerConnections(); err != nil {
+		return err
+	}
 	for _, n := range append(slices.Sorted(maps.Keys(c.Projects)), c.JobOrder...) {
 		p, job := c.Jobs[n]
 		if !job {
@@ -273,7 +288,7 @@ func (c *Config) Resolve(o Options) error {
 			return err
 		}
 		jobOrCheckout := job || o.Checkout
-		if err := p.resolveHelm(n, base, jobOrCheckout); err != nil {
+		if err := p.validateDeployment(n, base, jobOrCheckout); err != nil {
 			return err
 		}
 		p.Build, p.Deploy = &build, &deploy
@@ -281,10 +296,8 @@ func (c *Config) Resolve(o Options) error {
 		if err := p.resolvePorts(n, job); err != nil {
 			return err
 		}
-		if len(p.Connect) > 0 {
-			if err := addons.connect(n, p); err != nil {
-				return err
-			}
+		if err := addons.connect(n, p); err != nil {
+			return err
 		}
 	}
 	if err := c.resolveInputs(o.ReviewRoot, base); err != nil {
@@ -293,11 +306,36 @@ func (c *Config) Resolve(o Options) error {
 	return addons.resolve(base)
 }
 
+func (p *Project) validateDeployment(name, base string, jobOrCheckout bool) error {
+	if patch := p.DevPatch; patch != nil {
+		if jobOrCheckout || (p.Overlay == "") == (p.Helm == nil) || p.Lambda != nil {
+			return fmt.Errorf("%s: devPatch requires a Kustomize overlay or Helm chart", name)
+		}
+		deployment := name
+		if p.Helm != nil {
+			deployment = p.Helm.Deployment
+		}
+		if patch.Deployment != deployment || !Name.MatchString(deployment) || !Name.MatchString(patch.Container) {
+			return fmt.Errorf("%s: target the configured Deployment and a named container in devPatch", name)
+		}
+		if p.Container != nil || p.Pod != nil || len(p.Env)+len(p.Connect) == 0 {
+			return fmt.Errorf(
+				"%s: use env or connect with devPatch and keep pod and container settings in the overlay",
+				name,
+			)
+		}
+	}
+	return p.resolveHelm(name, base, jobOrCheckout)
+}
+
 func (c *Config) validateSelection(o Options) error {
 	if o.Published && len(o.Services) > 0 {
 		return errors.New("choose local services or --published")
 	}
 	for _, n := range o.Services {
+		if err := c.External.RequireManaged(n); err != nil {
+			return err
+		}
 		if c.Projects[n] == nil {
 			return fmt.Errorf("unknown service %s", n)
 		}
@@ -370,6 +408,9 @@ func (c *Config) selection(n string, p *Project, job bool, o Options) (bool, boo
 
 // ValidateSource checks a source preference before path and build defaults are applied.
 func (c *Config) ValidateSource(name, source string) error {
+	if err := c.External.RequireManaged(name); err != nil {
+		return err
+	}
 	p := c.Projects[name]
 	if p == nil {
 		return fmt.Errorf("unknown service %s", name)

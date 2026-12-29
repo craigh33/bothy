@@ -19,6 +19,9 @@ func (w *Workspace) Operate(action string, args []string) error {
 	if err := w.CheckApproval(); err != nil {
 		return err
 	}
+	if err := w.RequireManaged(args...); err != nil {
+		return err
+	}
 	if err := w.Verify(); err != nil {
 		return err
 	}

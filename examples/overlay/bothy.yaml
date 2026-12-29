@@ -1,0 +1,12 @@
+name: shop
+connections:
+  orders-db:
+    secret: orders-client
+    keys: {MONGODB_URI: uri}
+projects:
+  web:
+    image: nginx:stable-alpine
+    overlay: ./deploy
+    devPatch: {deployment: web, container: storefront}
+    env: {MODE: development}
+    connect: [orders-db]

@@ -138,3 +138,24 @@ func TestPreviewFresh(t *testing.T) {
 		t.Fatalf("invalid project should fail without exposing values: %v", err)
 	}
 }
+
+func TestPreviewSecretRefs(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "bothy.yaml")
+	const spec = `connections:
+  orders-db: {secret: orders-client, keys: {MONGODB_URI: uri}}
+  reports-db: {secret: reports-client, keys: {DATABASE_URL: db}}
+projects:
+  api: {image: api, connect: [orders-db]}
+  reports: {image: reports, deploy: false, connect: [reports-db]}
+jobs:
+  migrate: {image: migrate, connect: [orders-db], when: [api]}
+`
+	if err := os.WriteFile(file, []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Preview(dir, "", "", config.Options{File: file}, cluster.Options{Runtime: "kind"})
+	if err != nil || !slices.Equal(got.SecretRefs, []string{"orders-client/uri"}) || len(got.Addons) != 0 {
+		t.Fatal(got, err)
+	}
+}

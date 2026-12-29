@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+spec:
+  selector:
+    matchLabels: {app: payments}
+  template:
+    metadata:
+      labels: {app: payments}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: payments
+          image: nginx:stable-alpine
+          volumeMounts:
+            - {name: server, mountPath: /etc/nginx/conf.d, readOnly: true}
+          readinessProbe:
+            tcpSocket: {port: 443}
+            periodSeconds: 1
+      volumes:
+        - name: server
+          secret: {secretName: payments-server}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+spec:
+  selector: {app: payments}
+  ports:
+    - {port: 443, targetPort: 443}

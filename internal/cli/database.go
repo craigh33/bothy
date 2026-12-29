@@ -26,6 +26,11 @@ func (c databaseCommand) run(w *workspace.Workspace, args []string) error {
 	if c.service == "" {
 		c.service = postgresService
 	}
+	if op != dbSnapshots {
+		if err := w.RequireManaged(c.service); err != nil {
+			return err
+		}
+	}
 	db, err := c.database(args)
 	if err != nil {
 		return err

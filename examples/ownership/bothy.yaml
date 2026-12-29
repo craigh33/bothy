@@ -1,0 +1,6 @@
+name: shop
+projects:
+  web: {image: nginx:stable-alpine, port: 80}
+external:
+  worker: {owner: skaffold, context: team-dev, namespace: orders, deployment: worker}
+  payments: {owner: linked, context: team-dev, namespace: billing, deployment: payments}

@@ -23,29 +23,52 @@ func (s State) ProxyHost(service string) string {
 
 // Reachable checks the saved listener without following redirects or consulting an HTTP proxy.
 func (w *Workspace) Reachable(ctx context.Context, key string) bool {
-	b := w.State.Ports[key]
-	if b.Local < 1 || b.Local > 65535 || b.PID <= 0 {
-		return false
-	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	name, port, _ := strings.Cut(key, ":")
+	if w.State.HTTP[name] == 0 || strconv.Itoa(w.State.HTTP[name]) != port {
+		conn, _ := w.dialForward(ctx, key)
+		if conn == nil {
+			return false
+		}
+		_ = conn.Close()
+		return true
+	}
+	resp := w.probeHTTP(ctx, key, "/")
+	if resp == nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode < http.StatusInternalServerError
+}
+
+func (w *Workspace) dialForward(ctx context.Context, key string) (net.Conn, string) {
+	b := w.State.Ports[key]
+	if b.Local < 1 || b.Local > 65535 || b.PID <= 0 {
+		return nil, ""
+	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(b.Local))
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "tcp4", addr)
 	if err != nil {
-		return false
+		return nil, ""
 	}
-	defer func() { _ = conn.Close() }()
 	if !w.OwnsContext(ctx, key, b) {
-		return false
+		_ = conn.Close()
+		return nil, ""
 	}
-	name, port, _ := strings.Cut(key, ":")
-	if w.State.HTTP[name] == 0 || strconv.Itoa(w.State.HTTP[name]) != port {
-		return true
+	return conn, addr
+}
+
+func (w *Workspace) probeHTTP(ctx context.Context, key, path string) *http.Response {
+	conn, addr := w.dialForward(ctx, key)
+	if conn == nil {
+		return nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "http://"+addr+"/", nil)
-	if err != nil {
-		return false
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "http://"+addr+path, nil)
+	if err != nil || req.URL.Host != addr {
+		_ = conn.Close()
+		return nil
 	}
 	transport := http.Transport{
 		DisableKeepAlives: true,
@@ -53,10 +76,10 @@ func (w *Workspace) Reachable(ctx context.Context, key string) bool {
 	}
 	resp, err := transport.RoundTrip(req)
 	if err != nil {
-		return false
+		_ = conn.Close()
+		return nil
 	}
-	_ = resp.Body.Close()
-	return resp.StatusCode < http.StatusInternalServerError
+	return resp
 }
 
 func (w *Workspace) httpPorts(c config.Config) map[string]int {

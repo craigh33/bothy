@@ -76,6 +76,35 @@ func TestPrepare(t *testing.T) {
 	}
 }
 
+func TestPrepareExternal(t *testing.T) {
+	w := savedWorkspace(t, t.TempDir(), "test")
+	const spec = `projects: {api: {image: nginx}}
+external:
+  payments: {owner: linked, context: team, namespace: dev, deployment: payments}
+  worker: {owner: skaffold, context: team, namespace: dev, deployment: worker}
+  postgres: {owner: linked, context: team, namespace: dev, deployment: db}
+`
+	if err := os.WriteFile(w.File, []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	selection, err := OpenSelection(w)
+	if err != nil || len(selection.Rows) != 1 || selection.Rows[0].Name != "api" {
+		t.Fatal(selection, err)
+	}
+	for _, tc := range []struct{ id, key, name string }{
+		{Dev, servicesField, "worker"},
+		{Restart, Service, "payments"},
+		{Shell, Service, "worker"},
+		{Follow, Service, "payments"},
+		{Connect, Service, "postgres"},
+	} {
+		if _, err := Prepare(w, tc.id, map[string]string{tc.key: tc.name}); err == nil ||
+			!strings.Contains(err.Error(), "owned by") {
+			t.Errorf("%s failed to enforce ownership: %v", tc.id, err)
+		}
+	}
+}
+
 func TestPrepareLaunch(t *testing.T) {
 	w := savedWorkspace(t, t.TempDir(), "test")
 	p, err := Prepare(

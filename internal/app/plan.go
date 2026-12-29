@@ -174,6 +174,9 @@ func (p *Plan) launch(v map[string]string) error {
 	if err != nil {
 		return err
 	}
+	if err = p.target.RequireManaged(services...); err != nil {
+		return err
+	}
 	if len(services) > 0 && v[Published] == yes {
 		return errors.New("choose local projects or published images")
 	}
@@ -208,6 +211,9 @@ func (p *Plan) projects(v map[string]string) error {
 	if err != nil {
 		return err
 	}
+	if err = p.target.RequireManaged(names...); err != nil {
+		return err
+	}
 	switch p.tool.ID {
 	case Source:
 		p.args = append(p.args, v[Mode])
@@ -228,6 +234,11 @@ func (p *Plan) projects(v map[string]string) error {
 
 func (p *Plan) database(v map[string]string) error {
 	id, db := p.tool.ID, v["database"]
+	if id != Snapshots {
+		if err := p.target.RequireManaged(v[Service]); err != nil {
+			return err
+		}
+	}
 	if db == "" {
 		db = postgres.DefaultDatabase(v[Service])
 		v["database"] = db
@@ -257,6 +268,9 @@ func (p *Plan) inspect(v map[string]string) error {
 	if name := v[Service]; name != "" {
 		if !config.Name.MatchString(name) {
 			return errors.New("invalid service name")
+		}
+		if err := p.target.RequireManaged(name); err != nil {
+			return err
 		}
 		p.args = append(p.args, name)
 	}

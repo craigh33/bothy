@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/manifest"
 )
 
 // ReleaseStore lists and removes releases within one workspace namespace.
@@ -18,6 +19,7 @@ type ReleaseStore interface {
 }
 
 type client struct {
+	patch  *manifest.Environment
 	target *cluster.Target
 }
 

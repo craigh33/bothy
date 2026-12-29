@@ -17,6 +17,10 @@ Work in the developer’s application checkout. Preserve the existing build, dep
 
 ## Configure a project
 
+Check [service ownership](https://github.com/craigh33/bothy/blob/main/docs/projects.md#service-ownership) before changing a service. Only `owner: bothy` rows in `bothy services --json` accept switches or lifecycle actions. Leave team Skaffold sessions and linked deployments under their existing owner.
+
+Keep cluster access within the authorised scope. A linked declaration alone grants no access. Leave attachment and kubeconfig selection to the developer. Only request [named health, events or logs](https://github.com/craigh33/bothy/blob/main/docs/cli.md#inspect-a-linked-deployment) for an explicitly authorised team target. Treat the output as sensitive.
+
 Inspect the actual build command, Dockerfile `COPY` paths, application listener, deployment files and environment variables. Make the smallest change to the shared file that works for a fresh checkout. Bothy’s own `configs/dev.yaml` belongs to its Make targets.
 
 - **New file.** Run `bothy init` once for a root Dockerfile or immediate service directories. Without one it can produce a sample Nginx service. For a published image, use `bothy init --image IMAGE --port PORT`. Review `bothy init --compose FILE` output for copied secrets before staging.

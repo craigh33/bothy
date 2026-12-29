@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,7 +63,7 @@ func (r *renderer) project(name string, c config.Config) error {
 	if p.Helm != nil {
 		return r.addRelease(name, p, image, firstForward)
 	}
-	resource, err := r.resource(name, stage, p, job, persistent)
+	resource, err := r.resource(name, stage, p, job, persistent, k)
 	if err != nil {
 		return err
 	}
@@ -151,7 +152,17 @@ func publishedImage(name string, p *config.Project) (map[string]string, error) {
 }
 
 func (r *renderer) addRelease(name string, p *config.Project, image map[string]string, firstForward int) error {
-	release, target, err := helm.Chart(r.Target, name, p, image)
+	if patch := p.DevPatch; patch != nil {
+		r.plan.HelmPatch = &manifest.Environment{
+			Deployment: patch.Deployment,
+			Container:  patch.Container,
+			Variables:  projectEnvironment(p),
+		}
+	}
+	if r.plan.HelmPatch != nil && len(r.releases) > 0 {
+		return errors.New("development patches for Helm require exactly one enabled chart")
+	}
+	release, target, err := helm.Chart(r.Target, name, p, image, r.plan.HelmPatch)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
@@ -169,21 +180,36 @@ func (r *renderer) addRelease(name string, p *config.Project, image map[string]s
 	return nil
 }
 
-func (r *renderer) resource(name, stage string, p *config.Project, job, persistent bool) (string, error) {
-	if p.Overlay != "" {
-		source := config.ResolvePath(r.Root, p.Overlay)
-		if _, err := os.Stat(filepath.Join(source, "kustomization.yaml")); err != nil {
+func (r *renderer) resource(name, stage string, p *config.Project, job, persistent bool, k object) (string, error) {
+	if p.Overlay == "" {
+		docs, err := r.workload(name, p, job, persistent)
+		if err != nil {
 			return "", err
 		}
-
-		return filepath.Rel(stage, source)
+		const file = "workload.yaml"
+		return file, manifest.Write(filepath.Join(stage, file), docs...)
 	}
-	docs, err := r.workload(name, p, job, persistent)
+	source := config.ResolvePath(r.Root, p.Overlay)
+	if _, err := os.Stat(filepath.Join(source, "kustomization.yaml")); err != nil {
+		return "", err
+	}
+
+	if p.DevPatch != nil {
+		patches, err := r.developmentPatch(p)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", name, err)
+		}
+		k["patches"] = patches
+	}
+	// Kustomize resolves bases from the physical overlay path, including on macOS under /var.
+	if err := os.MkdirAll(stage, 0700); err != nil {
+		return "", err
+	}
+	dir, err := filepath.EvalSymlinks(stage)
 	if err != nil {
 		return "", err
 	}
-	const file = "workload.yaml"
-	return file, manifest.Write(filepath.Join(stage, file), docs...)
+	return filepath.Rel(dir, source)
 }
 
 func (r *renderer) jobStage(name, group, stage string) error {

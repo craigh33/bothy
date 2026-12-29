@@ -94,8 +94,10 @@ func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
 	if err != nil {
 		return cfg, err
 	}
-	err = cfg.Resolve(opt)
-	return cfg, err
+	if err = cfg.Resolve(opt); err != nil {
+		return cfg, err
+	}
+	return cfg, w.validateOwnership(cfg)
 }
 
 func (w *Workspace) launchOnce(ctx context.Context, action string, c config.Config, changes *configWatch) error {
@@ -236,10 +238,12 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	}
 	w.stop(w.State.Ports)
 	w.State = State{
-		ApprovalID:     w.ApprovalID,
-		CheckoutID:     w.CheckoutID,
-		CleanupPending: true,
-		ClusterID:      w.ClusterID,
+		ApprovalID:       w.ApprovalID,
+		ConnectionChecks: connectionChecks(c),
+		External:         c.External,
+		CheckoutID:       w.CheckoutID,
+		CleanupPending:   true,
+		ClusterID:        w.ClusterID,
 
 		Profile:     w.selection.profile,
 		DevServices: w.selection.devServices,

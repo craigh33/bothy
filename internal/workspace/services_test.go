@@ -9,7 +9,10 @@ import (
 )
 
 func TestSetServices(t *testing.T) {
-	w := Workspace{Home: t.TempDir(), File: "bothy.yaml"}
+	w := Workspace{Home: t.TempDir(), File: filepath.Join(t.TempDir(), "bothy.yaml")}
+	if err := os.WriteFile(w.File, []byte("projects: {web: {}, worker: {}}"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	launch, err := w.Open("preview", "", true)
 	if err != nil {
 		t.Fatal(err)

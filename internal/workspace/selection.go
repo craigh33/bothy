@@ -13,12 +13,13 @@ import (
 
 // ServiceSelection describes one project in a workspace launch preview.
 type ServiceSelection struct {
-	Name     string `json:"name"`
-	Enabled  bool   `json:"enabled"`
-	Override string `json:"override"`
-	Source   string `json:"source"`
-	Default  bool   `json:"-"`
-	Pinned   bool   `json:"-"`
+	Name     string              `json:"name"`
+	Owner    config.ServiceOwner `json:"owner"`
+	Enabled  bool                `json:"enabled"`
+	Override string              `json:"override"`
+	Source   string              `json:"source"`
+	Default  bool                `json:"-"`
+	Pinned   bool                `json:"-"`
 }
 
 // SaveSources saves a batch of source preferences while the caller holds the launch lock.
@@ -31,6 +32,9 @@ func (w *Workspace) SaveSources(names []string, mode string) error {
 	}
 	cfg, err := config.Read(w.File, false)
 	if err != nil {
+		return err
+	}
+	if err = w.validateOwnership(cfg); err != nil {
 		return err
 	}
 	next := w.State
@@ -77,6 +81,7 @@ func (w *Workspace) resolveServices(cfg *config.Config, opt config.Options) ([]S
 	for _, name := range slices.Sorted(maps.Keys(cfg.Projects)) {
 		row := ServiceSelection{
 			Name:     name,
+			Owner:    config.OwnerBothy,
 			Default:  cfg.DefaultDeploy(name, opt),
 			Pinned:   slices.Contains(opt.Services, name),
 			Override: defaultChoice,
@@ -90,6 +95,9 @@ func (w *Workspace) resolveServices(cfg *config.Config, opt config.Options) ([]S
 		rows = append(rows, row)
 	}
 	if err := cfg.Resolve(opt); err != nil {
+		return nil, err
+	}
+	if err := w.validateOwnership(*cfg); err != nil {
 		return nil, err
 	}
 	for i := range rows {

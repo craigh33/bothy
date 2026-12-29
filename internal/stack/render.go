@@ -164,6 +164,13 @@ func (r *renderer) write() error {
 	}
 	if len(r.releases) > 0 {
 		flags := []string{"--labels", "bothy.dev/workspace=" + r.Owner, "--hide-notes", "--skip-crds"}
+		if r.plan.HelmPatch != nil && r.live {
+			path, err := helm.PreparePatch(r.Target, *r.plan.HelmPatch)
+			if err != nil {
+				return err
+			}
+			flags = append(flags, "--post-renderer", path)
+		}
 		deploy["helm"] = object{"releases": r.releases, "flags": object{"install": flags, "upgrade": flags}}
 	}
 	r.app["deploy"] = deploy

@@ -23,6 +23,7 @@ import (
 	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
+	"github.com/craigh33/bothy/internal/manifest"
 	"github.com/craigh33/bothy/internal/stack"
 )
 
@@ -222,7 +223,12 @@ func (tc pullCase) pull(t *testing.T, root, pkg string) {
 	}
 	s := stack.Stack{Target: cluster.Target{
 		Commands: command.Executor{Stdout: os.Stdout, Stderr: os.Stderr}, Out: t.TempDir(), Namespace: "bothy-test"}}
-	release, target, err := helm.Chart(&s.Target, "web", c.Projects["web"], nil)
+	patch := &manifest.Environment{
+		Deployment: "web-site",
+		Container:  "storefront",
+		Variables:  []any{map[string]any{"name": "MODE", "value": "local"}},
+	}
+	release, target, err := helm.Chart(&s.Target, "web", c.Projects["web"], nil, patch)
 	if tc.name == "mismatch" {
 		if err == nil || !strings.Contains(err.Error(), "does not match helm.version") {
 			t.Fatal(err)
@@ -235,6 +241,18 @@ func (tc pullCase) pull(t *testing.T, root, pkg string) {
 	if target.Deployment != "web-site" || release["chartPath"] != filepath.Join(s.Out, "charts", "web", pkg) ||
 		!slices.Equal(release["valuesFiles"].([]string), h.Values) {
 		t.Fatal(target, release)
+	}
+	patch.Container = "unknown"
+	s.Out = t.TempDir()
+	if _, _, err = helm.Chart(
+		&s.Target,
+		"web",
+		c.Projects["web"],
+		nil,
+		patch,
+	); err == nil ||
+		!strings.Contains(err.Error(), "missing Deployment") {
+		t.Fatal("remote patch ignored", err)
 	}
 }
 
@@ -277,4 +295,102 @@ func chartServer(pkg string, archive []byte) *httptest.Server {
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		_, _ = w.Write(body)
 	}))
+}
+
+func TestHelmEnvironment(t *testing.T) {
+	for _, tool := range []string{"helm", "skaffold"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("requires Helm and Skaffold")
+		}
+	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := copyHelmExample(t, root)
+	bin := filepath.Join(t.TempDir(), "bothy")
+	runKind(t, root, "go", "build", "-o", bin, "./cmd")
+	t.Setenv("BOTHY_HOME", t.TempDir())
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "empty"))
+	const override = `projects:
+  web:
+    context: ./site
+    helm: {deployment: web-site}
+    devPatch: {deployment: web-site, container: storefront}
+    env: {MODE: development}
+`
+	if err := os.WriteFile(filepath.Join(dir, "bothy.local.yaml"), []byte(override), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rendered := runKind(t, dir, bin, "render", "--runtime", "kind")
+	if strings.Count(rendered, "value: development") != 1 || !strings.Contains(rendered, "image: nginx:stable-alpine") {
+		t.Fatal("offline rendering lost the environment or image", rendered)
+	}
+	file := filepath.Join(dir, "bothy.yaml")
+	cfg, err := config.Read(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cfg.Resolve(config.Options{File: file, Services: []string{"web"}}); err != nil {
+		t.Fatal(err)
+	}
+	s := stack.Stack{
+		Target: cluster.Target{
+			Root:      root,
+			Out:       t.TempDir(),
+			Binary:    bin,
+			Namespace: "bothy-test",
+			Owner:     "test",
+			Backend:   "kind",
+			Commands:  command.Executor{},
+		},
+	}
+	if err = s.Configure(cfg, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(s.Out, helm.Renderer)
+	pipeline, err := os.ReadFile(filepath.Join(s.Out, "skaffold.yaml"))
+	if err != nil || strings.Count(string(pipeline), path) != 2 {
+		t.Fatal("missing install and upgrade renderer", err)
+	}
+	artifacts := filepath.Join(dir, "builds.json")
+	if err = os.WriteFile(
+		artifacts,
+		[]byte(`{"builds":[{"imageName":"web","tag":"example.com/ci/web:proof"}]}`),
+		0600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	source := runKind(
+		t,
+		dir,
+		"helm",
+		"template",
+		"web",
+		"chart",
+		"--set-string",
+		"image.repository=web",
+		"--set-string",
+		"image.tag=dev",
+	)
+	cmd := exec.Command(
+		"skaffold",
+		"filter",
+		"--label=bothy.dev/workspace=test",
+		"--post-renderer",
+		path,
+		"--build-artifacts",
+		artifacts,
+	)
+	cmd.Dir = s.Out
+	cmd.Stdin = strings.NewReader(source)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s: %v", out, err)
+	}
+	for _, want := range []string{"value: development", "image: example.com/ci/web:proof", "bothy.dev/workspace: test"} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("missing %s in %s", want, out)
+		}
+	}
 }

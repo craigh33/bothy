@@ -20,21 +20,15 @@ type addonResolver struct {
 
 // Connect only enabled services, but validate disabled projects as well.
 func (r *addonResolver) connect(n string, p *Project) error {
-	if p.Overlay != "" {
+	if len(p.Connect) == 0 {
+		return nil
+	}
+	if p.Overlay != "" && p.DevPatch == nil {
 		return fmt.Errorf("%s: configure connections in the custom overlay", n)
 	}
-	existing, ok := p.Container["env"].([]any)
-	if !ok && p.Container["env"] != nil {
-		return fmt.Errorf("%s: container.env must be a list", n)
-	}
-	taken := map[string]bool{}
-	for key := range p.Env {
-		taken[key] = true
-	}
-	for _, entry := range existing {
-		item, _ := entry.(object)
-		key, _ := item[nameField].(string)
-		taken[key] = true
+	existing, taken, err := p.connectionVariables()
+	if err != nil {
+		return fmt.Errorf("%s: %w", n, err)
 	}
 	var env []any
 	for _, name := range p.Connect {
@@ -48,6 +42,9 @@ func (r *addonResolver) connect(n string, p *Project) error {
 			return err
 		}
 		env = append(env, values...)
+		if _, existing := r.cfg.Connections[name]; existing {
+			continue
+		}
 		a := r.cfg.Addons[name]
 		if !a.builtIn() {
 			return fmt.Errorf("%s: connect requires the built-in %s service", n, name)
@@ -66,6 +63,26 @@ func (r *addonResolver) connect(n string, p *Project) error {
 	}
 	p.Container["env"] = append(env, existing...)
 	return nil
+}
+
+func (p *Project) connectionVariables() ([]any, map[string]bool, error) {
+	existing, ok := p.Container["env"].([]any)
+	if !ok && p.Container["env"] != nil {
+		return nil, nil, errors.New("container.env must be a list")
+	}
+	taken := map[string]bool{}
+	for name := range p.Env {
+		taken[name] = true
+	}
+	for _, entry := range existing {
+		item, _ := entry.(object)
+		key, _ := item[nameField].(string)
+		if taken[key] {
+			return nil, nil, fmt.Errorf("duplicate environment variable %s", key)
+		}
+		taken[key] = true
+	}
+	return existing, taken, nil
 }
 
 func (service Service) connectionEnv(n, name string, taken map[string]bool) ([]any, error) {

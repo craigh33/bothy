@@ -22,9 +22,8 @@ func (r *renderer) workload(name string, p *config.Project, job, persistent bool
 	}
 	pod := object{"containers": []object{container}}
 	maps.Copy(pod, p.Pod)
-	for _, key := range slices.Sorted(maps.Keys(p.Env)) {
-		env, _ := container["env"].([]any)
-		container["env"] = append(env, object{nameField: key, "value": p.Env[key]})
+	if len(p.Env) > 0 {
+		container["env"] = projectEnvironment(p)
 	}
 	var ports, service []object
 	for i, v := range p.Ports {
@@ -129,4 +128,13 @@ func lambdaPod(name string, f *config.Function, pod, container object) {
 			"volumeMounts": []object{mount},
 		},
 	)
+}
+
+func projectEnvironment(p *config.Project) []any {
+	existing, _ := p.Container["env"].([]any)
+	env := slices.Clone(existing)
+	for _, key := range slices.Sorted(maps.Keys(p.Env)) {
+		env = append(env, object{nameField: key, "value": p.Env[key]})
+	}
+	return env
 }

@@ -37,7 +37,7 @@ func (p *Project) resolveHelm(n, base string, jobOrCheckout bool) error {
 	if p.Overlay != "" || p.Lambda != nil || p.Platform != "" {
 		return fmt.Errorf("%s: helm cannot be combined with overlay, lambda or platform", n)
 	}
-	if p.Env != nil || p.Pod != nil || p.Container != nil || len(p.Connect) > 0 {
+	if p.DevPatch == nil && (p.Env != nil || p.Pod != nil || p.Container != nil || len(p.Connect) > 0) {
 		return fmt.Errorf("%s: configure env, pod, container and connections in helm.values", n)
 	}
 	if p.Tag != "" && p.Image == "" {
@@ -117,14 +117,14 @@ func (h *Helm) validateRemote(n string) error {
 	}
 	switch {
 	case h.Repo != "":
-		if u.Scheme != "https" || u.Hostname() == "" {
+		if u.Scheme != httpsScheme || u.Hostname() == "" {
 			return fmt.Errorf("%s: helm.repo must be an HTTPS repository URL", n)
 		}
 	case u.Scheme == "oci":
 		if u.Hostname() == "" || !chartPath.MatchString(strings.TrimPrefix(u.Path, "/")) {
 			return fmt.Errorf("%s: use oci://registry/path/chart in helm.chart and put the version in helm.version", n)
 		}
-	case u.Scheme == "https":
+	case u.Scheme == httpsScheme:
 		if u.Hostname() == "" || !strings.HasSuffix(u.Path, ".tgz") {
 			return fmt.Errorf("%s: use an HTTPS chart .tgz URL or set helm.repo and a chart name", n)
 		}
