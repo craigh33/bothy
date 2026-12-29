@@ -1,0 +1,55 @@
+package app
+
+import (
+	"errors"
+	"time"
+
+	"github.com/craigh33/bothy/internal/config"
+)
+
+// ReadPreview reads only declared project metadata, including local overrides.
+func ReadPreview(file, project string) (config.Preview, error) {
+	cfg, err := config.Read(file, false)
+	if err != nil {
+		return config.Preview{}, errors.New("check the project configuration and local override")
+	}
+	item := cfg.Projects[project]
+	if item == nil || item.Preview == nil {
+		return config.Preview{}, errors.New("no team preview configured for this project")
+	}
+	return *item.Preview, nil
+}
+
+// Preview returns the declared link for a single managed service in this snapshot.
+func (s Snapshot) Preview(project string) config.Preview {
+	if s.SelectionErr == nil {
+		for _, item := range s.Selections {
+			if item.Name == project {
+				return item.Preview
+			}
+		}
+	}
+	return config.Preview{}
+}
+
+// PreviewLines keeps remote project information distinct from observed service health.
+func PreviewLines(p config.Preview, now time.Time, text func(string, ...any) string) []string {
+	if p.URL == "" {
+		return nil
+	}
+	unknown := text("Unknown")
+	revision, audience, expiry := p.Revision, p.Audience, p.ExpiresAt
+	if revision == "" {
+		revision = unknown
+	}
+	if audience == "" {
+		audience = unknown
+	}
+	if expiry == "" {
+		expiry = unknown
+	} else if p.Expired(now) {
+		expiry += " · " + text("Expired")
+	}
+	return []string{text("Team preview · Configured, unverified"), p.URL, text("Revision") + "  " + revision,
+		text("Audience") + "  " + audience, text("Expires") + "  " + expiry}
+}

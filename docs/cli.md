@@ -67,6 +67,21 @@ Agent mode excludes `dev`, watchers, port repair, external clusters and environm
 
 Only commands carrying `--agent` enforce approvals. Builds, hooks and external tools can run arbitrary code. Restrict the agent’s shell and filesystem privileges separately.
 
+## View a team preview
+
+From the checkout with a [configured team preview](projects.md#team-preview-links), run the following commands.
+
+```sh
+bothy preview api
+bothy preview api --json
+```
+
+The command reads the configured HTTPS address offline. Missing details appear as unknown. JSON marks the source as `configuration`, `verified` as false and `expired` as null when no expiry was supplied. The link cannot confirm which revision is deployed or who has access.
+
+Use **Show team preview** in either client’s tools or see the service overview. In Desktop, choose **Actions → Open team preview** and confirm the address. Expired links stay visible with a warning. Desktop checks the link again before opening it in your browser.
+
+To detach, remove the entry or set `preview: null`. Viewing, detaching and running `bothy down` leave the team’s route untouched. Opening the link uses your browser’s usual network and sign-in requirements.
+
 ## Start and check
 
 ```sh

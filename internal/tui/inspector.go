@@ -67,6 +67,7 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 				s.lines = append(s.lines, "Configured image: "+ref.Image)
 			}
 		}
+		s.lines = append(s.lines, app.PreviewLines(data.Preview(s.rows[s.index].Name), s.updated, fmt.Sprintf)...)
 	case logs, previous:
 		s.lines = data.Logs
 		if view == previous && s.rows[s.index].Restarts == 0 {

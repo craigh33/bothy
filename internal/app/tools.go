@@ -29,6 +29,7 @@ const (
 	Seed           = "seed"
 	Snapshots      = "snapshots"
 	Service        = "service"
+	serviceLabel   = "Service"
 	Mode           = "mode"
 	Local          = "local"
 	Published      = "published"
@@ -90,7 +91,56 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 	if file == "" {
 		file = "bothy.yaml"
 	}
-	tools := []Tool{
+	tools := projectTools(file, w.State.Environment)
+	if w.File == "" {
+		return tools
+	}
+	var names, profiles, previews []string
+	if cfg, err := config.Read(w.File, false); err == nil {
+		names = slices.Sorted(maps.Keys(cfg.Projects))
+		profiles = slices.Sorted(maps.Keys(cfg.Profiles))
+		for _, name := range names {
+			if cfg.Projects[name].Preview != nil {
+				previews = append(previews, name)
+			}
+		}
+	}
+	profile := Field{
+		Key: profileField, Label: "Profile", Default: w.State.Profile,
+		Hint: "Blank for project defaults",
+	}
+	if len(profiles) != 0 {
+		profile.Choices = append([]string{""}, profiles...)
+	}
+	tools = append(launchTools(w.State, profile), tools...)
+	tools = append(tools, serviceTools(names, selected, profile)...)
+	if len(previews) > 0 {
+		choice := previews[0]
+		if slices.Contains(previews, selected) {
+			choice = selected
+		}
+		tools = append(
+			tools,
+			Tool{
+				ID:          "preview",
+				Group:       inspectGroup,
+				Title:       "Show team preview",
+				Description: "Read the configured HTTPS link without contacting the preview.",
+				Fields: []Field{
+					{Key: Service, Label: serviceLabel, Default: choice, Required: true, Choices: previews},
+				},
+			},
+		)
+	}
+	if w.State.Namespace != "" {
+		tools = append(tools, liveTools(selected)...)
+		tools = append(tools, databaseTools(selected)...)
+	}
+	return tools
+}
+
+func projectTools(file, environment string) []Tool {
+	return []Tool{
 		{
 			ID:          OpenProject,
 			Group:       projectGroup,
@@ -101,7 +151,7 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 				{
 					Key:     "environment",
 					Label:   "Environment",
-					Default: w.State.Environment,
+					Default: environment,
 					Hint:    "Clear for the default workspace",
 				},
 			},
@@ -164,28 +214,6 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 		},
 		{ID: "version", Group: "Bothy", Title: "Version", Description: "Show the installed Bothy version."},
 	}
-	if w.File == "" {
-		return tools
-	}
-	var names, profiles []string
-	if cfg, err := config.Read(w.File, false); err == nil {
-		names = slices.Sorted(maps.Keys(cfg.Projects))
-		profiles = slices.Sorted(maps.Keys(cfg.Profiles))
-	}
-	profile := Field{
-		Key: profileField, Label: "Profile", Default: w.State.Profile,
-		Hint: "Blank for project defaults",
-	}
-	if len(profiles) != 0 {
-		profile.Choices = append([]string{""}, profiles...)
-	}
-	tools = append(launchTools(w.State, profile), tools...)
-	tools = append(tools, serviceTools(names, selected, profile)...)
-	if w.State.Namespace != "" {
-		tools = append(tools, liveTools(selected)...)
-		tools = append(tools, databaseTools(selected)...)
-	}
-	return tools
 }
 
 func launchTools(state workspace.State, profile Field) []Tool {
@@ -302,7 +330,7 @@ func serviceTools(names []string, selected string, profile Field) []Tool {
 func liveTools(selected string) []Tool {
 	service := Field{
 		Key:      Service,
-		Label:    "Service",
+		Label:    serviceLabel,
 		Default:  selected,
 		Required: true,
 		Hint:     "Deployment or project name",
@@ -366,7 +394,7 @@ func liveTools(selected string) []Tool {
 
 func databaseTools(selected string) []Tool {
 	engines := []string{"postgres", "postgis"}
-	service := Field{Key: Service, Label: "Service", Choices: engines}
+	service := Field{Key: Service, Label: serviceLabel, Choices: engines}
 	if slices.Contains(engines, selected) {
 		service.Default = selected
 	}

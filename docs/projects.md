@@ -12,7 +12,7 @@ Bothy looks in the current directory, then each parent, for `bothy.yaml`. Use `b
 | `bothy.local.yaml` | Personal paths and port preferences | No, add it to `.gitignore` |
 | `Dockerfile` and `.dockerignore` | Build steps and files excluded from the build context | Yes, for local Docker builds |
 
-For `team.yaml`, the override is `team.local.yaml`. Bothy merges mappings recursively and replaces lists. For example, if `api` uses `port: 8080`, the following local file builds a sibling checkout without changing the shared settings.
+For `team.yaml`, the override is `team.local.yaml`. Bothy merges mappings recursively and replaces lists and [team preview links](#team-preview-links). For example, if `api` uses `port: 8080`, the following local file builds a sibling checkout without changing the shared settings.
 
 ```yaml
 # bothy.local.yaml
@@ -150,6 +150,7 @@ Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and 
 | `port` | integer | One TCP container port, 1–65535. Bothy prefers the same loopback port, or 8080 for ports below 1024. |
 | `ports` | list | Use instead of `port`. Each entry needs `port`. Optional `protocol` is `TCP` (default), `UDP` or `SCTP`. Set `localPort` for a TCP forward. Without it, the port is internal. Omit both fields for a worker. |
 | `httpPort` | integer | Opt into [HTTP proxy routing](dev-config.md#finding-running-services). Must match a forwarded TCP **service** port. |
+| `preview` | map | Display an optional [team preview link](#team-preview-links) separately from local addresses. |
 | `connect` | list of names | Use existing connections or start [built-in dependencies](dev-config.md#connect-an-application-to-a-service) for this project and provide their client variables. Switching profiles stops dependencies that no selected project or job needs. Explicit add-ons, volumes and secrets are retained. Overlapping variable names cause an error. |
 | `env` | string map | Environment variables for the running app. For example, `env: {LOG_LEVEL: debug, FEATURE_X: "true"}`. |
 | `container` | map | Kubernetes container fields such as `command`, `args`, `envFrom`, `readinessProbe`, `resources` and `volumeMounts`. Bothy owns the name and image. |
@@ -234,6 +235,25 @@ Replace the example URL with your team's health endpoint. Provide the `payments-
 - `bothy check api billing --json` asks the running API to check its own access. Only this explicit command sends a HEAD request to the optional `checkPath` through the API's verified local HTTP forward.
 
 The [example handler](../examples/linked/api/main.go) returns 204 for access, 401 or 403 for denial, and 502 for a failed connection. Set `Bothy-Connection: dns` on a 502 to report a failed lookup. Other responses, missing checks and unavailable forwards give `unverified`. Only `ready` exits successfully. No response bodies are shown.
+
+## Team preview links
+
+Add an existing link to a project in `bothy.yaml` or `bothy.local.yaml`. The preview belongs to the team that published it. Bothy only displays the information you provide.
+
+```yaml
+projects:
+  api:
+    image: nginx:alpine
+    preview:
+      url: https://review.example.org/shop/pr-42
+      revision: "a6c480d"
+      audience: Team VPN
+      expiresAt: "2027-05-21T16:00:00Z"
+```
+
+Only `url` is required. Use a plain HTTPS address without credentials, query, fragment or encoded path segments. Keep sensitive data out of the path and metadata. Optional `revision` and `audience` are short labels. `expiresAt` uses RFC3339 with a time zone.
+
+A local `preview` replaces the whole entry so the new URL cannot inherit details from another deployment. Set `preview: null` locally to hide a shared link. [View the preview](cli.md#view-a-team-preview) without starting a workspace.
 
 ## Helm settings
 

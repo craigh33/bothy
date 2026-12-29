@@ -13,6 +13,7 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | A team MongoDB database | [Read it through an existing Secret](projects.md#existing-mongodb) |
 | Docker Desktop Kubernetes, OrbStack, Minikube or another cluster | [Choose a runtime and build images](providers.md) |
 | Several services or repositories | [Choose build contexts](getting-started.md#choose-the-build-context) and [switch between source and published images](getting-started.md#work-across-repositories) |
+| An existing team preview URL | [View the link without starting a workspace](cli.md#view-a-team-preview) |
 | A Compose file | [Import supported services](dev-config.md#compose-import) |
 | Services another team runs | [Declare service ownership](projects.md#service-ownership) |
 | A Skaffold build result from CI | [Pin a worker while rebuilding the API](projects.md#use-a-skaffold-build-result) |

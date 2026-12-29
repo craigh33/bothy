@@ -38,6 +38,7 @@ const (
 	actionCheck     = "check"
 	actionAttach    = "attach"
 	actionDetach    = "detach"
+	actionPreview   = "preview"
 	actionDoctor    = "doctor"
 	actionRender    = "render"
 	actionUp        = "up"
@@ -71,6 +72,7 @@ const usage = `Usage: bothy COMMAND [options]
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
   trust                Review, grant or revoke local agent approval
   skaffold ACTION NAME Preview or operate an independent team pipeline
+  preview SERVICE      Show a team preview link offline
   plan                 Preview the next up offline, without running tools
   doctor | render      Check dependencies or print manifests
   up                   Start a workspace
@@ -154,7 +156,7 @@ func (cmd *invocation) run(action string, args []string) error {
 		return project.Init(cmd.image, cmd.composeFile, cmd.port, cmd.addons, cmd.connect)
 	}
 	homePath := workspace.Home
-	if action == actionPlan || action == actionTrust || action == actionSkaffold || cmd.offline || cmd.agent {
+	if action == actionPreview || action == actionPlan || action == actionTrust || action == actionSkaffold || cmd.offline || cmd.agent {
 		homePath = workspace.HomePath
 	}
 	home, err := homePath()
@@ -247,6 +249,8 @@ func (cmd *invocation) open(home, namespace, action string, args []string) error
 		}
 	}
 	switch action {
+	case actionPreview:
+		return cmd.preview(args[0], os.Stdout)
 	case actionTrust:
 		return cmd.trust(home, namespace, args[0])
 	case actionSkaffold:
