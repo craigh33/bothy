@@ -156,7 +156,8 @@ func (cmd *invocation) run(action string, args []string) error {
 		return project.Init(cmd.image, cmd.composeFile, cmd.port, cmd.addons, cmd.connect)
 	}
 	homePath := workspace.Home
-	if action == actionPreview || action == actionPlan || action == actionTrust || action == actionSkaffold || cmd.offline || cmd.agent {
+	if cmd.offline || cmd.agent ||
+		slices.Contains([]string{actionPreview, actionPlan, actionTrust, actionSkaffold}, action) {
 		homePath = workspace.HomePath
 	}
 	home, err := homePath()

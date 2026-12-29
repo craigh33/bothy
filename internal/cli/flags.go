@@ -97,10 +97,8 @@ func (cmd *invocation) parse(action string, args []string) error {
 			return fmt.Errorf("provide a non-empty --%s", key)
 		}
 	}
-	if cmd.flags.Changed("attempt") {
-		if err := cmd.attemptFlags(action); err != nil {
-			return err
-		}
+	if err := cmd.attemptFlags(action); err != nil {
+		return err
 	}
 	if cmd.openPreview && (cmd.sharePreview || cmd.asJSON) {
 		return errors.New("use --open separately in an interactive terminal")

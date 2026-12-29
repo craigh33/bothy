@@ -21,7 +21,7 @@ func ReadPreview(file, project string) (config.Preview, error) {
 }
 
 // Preview returns the declared link for a single managed service in this snapshot.
-func (s Snapshot) Preview(project string) config.Preview {
+func (s *Snapshot) Preview(project string) config.Preview {
 	if s.SelectionErr == nil {
 		for _, item := range s.Selections {
 			if item.Name == project {
