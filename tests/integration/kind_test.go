@@ -49,7 +49,7 @@ func TestKind(t *testing.T) {
 	t.Run("watch-config", k.watchConfig)
 	t.Run("dashboard-lifecycle", k.dashboardLifecycle)
 	t.Run("cloud", k.cloud)
-	k.welcome(t)
+	t.Run("welcome", k.welcome)
 	t.Run("helm", k.helm)
 	t.Run("postgis", k.postgis)
 	k.checkout(t)
@@ -245,34 +245,6 @@ func (k kindSuite) previewStatus(t *testing.T, dir string) {
 		}
 		time.Sleep(time.Second)
 	}
-}
-
-func (k kindSuite) welcome(t *testing.T) {
-	welcome := filepath.Join(k.root, "examples", "welcome")
-	runKind(t, welcome, k.binary, "up", "--runtime", "kind")
-	var demo map[string]string
-	if err := json.Unmarshal([]byte(runKind(t, welcome, k.binary, "ports", "--json")), &demo); err != nil {
-		t.Fatal(err)
-	}
-	k.checkPrivateURL(t, "mailpit.welcome.localhost")
-	sent, err := k.client.Post("http://"+demo["api:8080"]+"/welcome", "text/plain", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = sent.Body.Close()
-	if sent.StatusCode != http.StatusOK {
-		t.Fatal(sent.Status)
-	}
-	inbox, err := k.client.Get("http://" + demo["mailpit:8025"] + "/api/v1/messages")
-	if err != nil {
-		t.Fatal(err)
-	}
-	messages, err := io.ReadAll(inbox.Body)
-	_ = inbox.Body.Close()
-	if err != nil || !strings.Contains(string(messages), "Welcome to Bothy") {
-		t.Fatalf("welcome inbox: %s, %v", messages, err)
-	}
-	runKind(t, welcome, k.binary, "down")
 }
 
 func (k kindSuite) namespace(t *testing.T, dir string) string {

@@ -109,7 +109,7 @@ jobs:
   kind:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 28
     env:
       CLUSTER_NAME: bothy-local
     steps:
@@ -143,7 +143,9 @@ jobs:
       - name: Test Go packages and render examples
         run: |
           go vet -tags integration ./...
-          go build -o "$RUNNER_TEMP/bothy" ./cmd
+          GITHUB_REF_NAME=v0.0.0-pre.1 go run ./tools/release package
+          (cd dist && sha256sum -c checksums.txt)
+          tar -xzf dist/bothy_linux_amd64.tar.gz -C "$RUNNER_TEMP" bothy
           "$RUNNER_TEMP/bothy" version
           make test
           make render
@@ -152,7 +154,7 @@ jobs:
       - name: Exercise workspaces, Docker builds, jobs and libvips on Kind
         env:
           BOTHY_HOME: ${{ runner.temp }}/bothy-state
-        run: go test -v -tags integration -timeout 18m ./tests/integration
+        run: go test -v -tags integration -timeout 21m ./tests/integration
       - if: always()
         run: make delete-cluster
 
