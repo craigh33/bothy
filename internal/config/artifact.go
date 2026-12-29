@@ -41,17 +41,8 @@ func (p *Project) resolveImage(base, reviewRoot string, results buildResults) er
 		if image != "" || p.Tag != "" {
 			return fmt.Errorf("%w: artifact cannot be combined with image or tag", ErrImage)
 		}
-		if reviewRoot != "" {
-			path := ResolvePath(base, a.File)
-			if err := reviewedInput(reviewRoot, path); err != nil {
-				return err
-			}
-			if resolved, err := filepath.EvalSymlinks(path); err != nil || resolved != filepath.Clean(path) {
-				return errors.New("agent artifacts require a reviewed file without symlinks")
-			}
-		}
 		var err error
-		image, err = results.lookup(base, *a)
+		image, err = results.lookup(base, reviewRoot, *a)
 		if err != nil {
 			return err
 		}
@@ -70,7 +61,16 @@ func (p *Project) resolveImage(base, reviewRoot string, results buildResults) er
 	return nil
 }
 
-func (results buildResults) lookup(base string, a ImageArtifact) (string, error) {
+func (results buildResults) lookup(base, reviewRoot string, a ImageArtifact) (string, error) {
+	if reviewRoot != "" {
+		path := ResolvePath(base, a.File)
+		if err := reviewedInput(reviewRoot, path); err != nil {
+			return "", err
+		}
+		if resolved, err := filepath.EvalSymlinks(path); err != nil || resolved != filepath.Clean(path) {
+			return "", errors.New("agent artifacts require a reviewed file without symlinks")
+		}
+	}
 	if a.Image == "" || !filepath.IsLocal(a.File) || strings.Contains(a.File, "://") {
 		return "", fmt.Errorf("%w: set artifact.image and a relative artifact.file", ErrImage)
 	}

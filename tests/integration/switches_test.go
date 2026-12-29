@@ -120,7 +120,7 @@ projects:
 		}
 	}
 	verify()
-	log, done := k.startWatch(t, dir, "--watch-config", "--published")
+	log, done := k.startWatch(t, dir, "--runtime", "kind", "--watch-config", "--published")
 	waitForWatch(t, log, done, "Watching for changes", 0)
 	k.switchAPI(t, dir, namespace, log, done)
 	verify()
@@ -128,7 +128,6 @@ projects:
 
 func (k kindSuite) startWatch(t *testing.T, dir string, args ...string) (string, <-chan struct{}) {
 	t.Helper()
-	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
 	log, err := os.Create(filepath.Join(t.TempDir(), "watch.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +137,7 @@ func (k kindSuite) startWatch(t *testing.T, dir string, args ...string) (string,
 			t.Error(err)
 		}
 	})
-	watch := exec.Command(k.binary, append([]string{"dev", "--runtime", "kind"}, args...)...)
+	watch := exec.Command(k.binary, append([]string{"dev"}, args...)...)
 	watch.Dir, watch.Stdout, watch.Stderr = dir, log, log
 	watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := watch.Start(); err != nil {

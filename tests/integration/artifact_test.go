@@ -46,7 +46,8 @@ func (k kindSuite) artifacts(t *testing.T) {
 	}
 	dir := filepath.Join(root, "artifacts")
 	t.Cleanup(func() { runKind(t, dir, k.binary, "down") })
-	log, done := k.startWatch(t, dir, "api")
+	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
+	log, done := k.startWatch(t, dir, "--runtime", "kind", "api")
 	offset := waitForWatch(t, log, done, "Watching for changes", 0)
 	namespace := k.namespace(t, dir)
 	image := func(name string) string {

@@ -137,7 +137,7 @@ func TestBuildResults(t *testing.T) {
 	}
 	results := buildResults{}
 	for _, name := range []string{"builds.json", "./builds.json"} {
-		got, err := results.lookup(dir, ImageArtifact{File: name, Image: "api"})
+		got, err := results.lookup(dir, "", ImageArtifact{File: name, Image: "api"})
 		if err != nil || got != want {
 			t.Fatalf("got %q, want %q, err = %v", got, want, err)
 		}
