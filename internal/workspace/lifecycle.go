@@ -70,7 +70,7 @@ func (s State) Allows(action string) bool {
 }
 
 func (s State) sameLaunch(other State) bool {
-	return s.Namespace == other.Namespace && s.Path == other.Path &&
+	return s.Namespace == other.Namespace && s.Path == other.Path && s.CheckoutID == other.CheckoutID &&
 		s.Environment == other.Environment && s.Runtime == other.Runtime &&
 		s.Cluster == other.Cluster && s.ClusterID == other.ClusterID && s.Kubeconfig == other.Kubeconfig &&
 		s.WatchID == other.WatchID && s.Profile == other.Profile && s.Published == other.Published &&
@@ -131,6 +131,9 @@ func (w *Workspace) openTransition(change Transition) error {
 		}
 		if file != w.File {
 			return errors.New("workspace path changed, reopen the project")
+		}
+		if err := w.CheckCheckout(); err != nil {
+			return err
 		}
 	}
 	return w.SelectRuntime(target)
