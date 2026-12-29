@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -375,37 +376,35 @@ func (k kindSuite) checkout(t *testing.T) {
 	t.Run("postgres", k.postgres)
 	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/checkout/smoke.yaml")
 	runKind(t, k.root, "kubectl", "-n", "bothy", "wait", "--for=condition=complete", "job/prepare", "--timeout=60s")
-	page := runKind(
-		t,
-		k.root,
-		"kubectl",
-		"-n",
-		"bothy",
-		"exec",
-		"deployment/web",
-		"--",
-		"wget",
-		"-qO-",
-		"http://site:80",
-	)
+	page := k.waitForService(t, "web", "site:80")
 	if !strings.Contains(page, "Hello from Bothy") {
 		t.Fatal(page)
 	}
 	runKind(t, k.root, "make", "run", "DEV_CONFIG=examples/checkout/cgo.yaml")
-	vips := runKind(
-		t,
-		k.root,
-		"kubectl",
-		"-n",
-		"bothy",
-		"exec",
-		"deployment/site",
-		"--",
-		"wget",
-		"-qO-",
-		"http://vips:8080",
-	)
+	vips := k.waitForService(t, "site", "vips:8080")
 	if !regexp.MustCompile(`^libvips [0-9]+\.[0-9]+\.[0-9]+$`).MatchString(strings.TrimSpace(vips)) {
 		t.Fatalf("unexpected CGO response %q", vips)
 	}
+}
+
+func (k kindSuite) waitForService(t *testing.T, source, address string) string {
+	t.Helper()
+	const attempts = 6
+	for i := range attempts {
+		if i > 0 {
+			time.Sleep(time.Second)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+		cmd := exec.CommandContext(ctx, "kubectl", "-n", "bothy", "exec", "deployment/"+source,
+			"--", "wget", "-T", "3", "-qO-", "http://"+address)
+		cmd.Dir = k.root
+		out, err := cmd.CombinedOutput()
+		cancel()
+		if err == nil {
+			return string(out)
+		}
+		t.Logf("%s to %s, attempt %d: %v: %s", source, address, i+1, err, out)
+	}
+	t.Fatalf("%s could not reach %s after %d attempts", source, address, attempts)
+	return ""
 }
