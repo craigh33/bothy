@@ -84,3 +84,39 @@ func TestConflictingConnections(t *testing.T) {
 		})
 	}
 }
+
+func TestTeamEndpoint(t *testing.T) {
+	ep := Endpoint{Variable: "PAYMENTS_URL", URL: "https://payments.dev.example.com", Service: "payments"}
+	ref := Connection{
+		Endpoint:  &ep,
+		CheckPath: "/health/payments",
+		Secret:    "payments-client",
+		Keys:      map[string]string{"PAYMENTS_TOKEN": "token"},
+	}
+	external := ExternalWorkloads{"payments": {Owner: OwnerLinked}}
+	svc, err := ref.resolve(external)
+	if err != nil || svc.Env[ep.Variable] != ep.URL || svc.SecretKeys["PAYMENTS_TOKEN"] != "token" {
+		t.Fatal(svc, err)
+	}
+	if _, err = ref.resolve(nil); err == nil {
+		t.Fatal("missing external service")
+	}
+	ref.Keys[ep.Variable] = "other"
+	if _, err = ref.resolve(external); err == nil {
+		t.Fatal("duplicate endpoint variable")
+	}
+	ref.Secret, ref.Keys = "", nil
+	if _, err = ref.resolve(external); err != nil {
+		t.Fatal(err)
+	}
+	ref.CheckPath = "//external.invalid"
+	if _, err = ref.resolve(external); err == nil {
+		t.Fatal("invalid check path")
+	}
+	for _, value := range []string{"http://internal", "https://", "https://user:pass@team", "https://team?a=b", "https://team#token", "https://team:99999"} {
+		ep.URL = value
+		if err := ep.validate(external); err == nil {
+			t.Fatalf("accepted %s", value)
+		}
+	}
+}

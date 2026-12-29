@@ -44,6 +44,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 	if slices.Contains(
 		[]string{
 			actionWait,
+			actionCheck,
 			actionList,
 			actionPorts,
 			actionAddons,
@@ -135,6 +136,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.BoolVar(&cmd.db.asJSON, "json", false, "list saved snapshots as JSON")
 		cmd.flags.BoolVar(&cmd.db.replace, "replace", false, "replace archived objects in the local database")
 	case actionEnable,
+		actionCheck,
 		actionDetach,
 		actionDisable,
 		actionProviders,
@@ -193,6 +195,10 @@ func (cmd *invocation) inspectionFlags(action string) {
 
 func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
+	case actionCheck:
+		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
+			return errors.New("usage: bothy check APP CONNECTION")
+		}
 	case actionTrust:
 		return cmd.trustArgs(args)
 	case actionStatus, actionEvents:

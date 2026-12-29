@@ -156,6 +156,35 @@ In [the example directory](../examples/existing-secret), run `bothy plan --json`
 
 Choose a connection name distinct from built-in services, add-ons, projects and jobs. Personal overrides in `bothy.local.yaml` can replace the Secret name or key. Conflicting variable names fail validation.
 
+### Team endpoints
+
+From [examples/linked](../examples/linked), run `bothy plan --json`. The API gets a team URL and a reference to a token in its own namespace. The optional `service` links the endpoint to an entry in `external`. The URL must use HTTPS and contain no credentials, query or fragment.
+
+```yaml
+name: shop
+external:
+  payments: {owner: linked, context: team-dev, namespace: billing, deployment: payments}
+connections:
+  billing:
+    endpoint: {service: payments, variable: PAYMENTS_URL, url: https://payments.dev.example.com/health}
+    secret: payments-client
+    keys: {PAYMENTS_TOKEN: token}
+    checkPath: /health/payments
+projects:
+  api:
+    context: ./api
+    port: 8080
+    httpPort: 8080
+    connect: [billing]
+```
+
+Replace the example URL with your team's health endpoint. Provide the `payments-client` Secret before running `bothy up`. The API must already have a network path to Payments. Bothy opens no tunnel.
+
+- `bothy status payments` shows deployment health after you [attach the service](#service-ownership).
+- `bothy check api billing --json` asks the running API to check its own access. Only this explicit command sends a HEAD request to the optional `checkPath` through the API's verified local HTTP forward.
+
+The [example handler](../examples/linked/api/main.go) returns 204 for access, 401 or 403 for denial, and 502 for a failed connection. Set `Bothy-Connection: dns` on a 502 to report a failed lookup. Other responses, missing checks and unavailable forwards give `unverified`. Only `ready` exits successfully. No response bodies are shown.
+
 ## Helm settings
 
 Put these fields under `projects.<name>.helm`. A chart supplies its own workload, so configure the pod, container, environment and service connections through chart values. Omit `overlay`, `lambda`, `platform`, `connect`, `container`, `pod` and `env` on the project. Use `port` or `ports` to forward existing Service ports.

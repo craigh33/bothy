@@ -46,3 +46,36 @@ func TestExternalWorkloads(t *testing.T) {
 		t.Fatalf("failed switch changed the managed workload: %+v", rows)
 	}
 }
+
+func TestLinkedEndpoint(t *testing.T) {
+	file, err := filepath.Abs("../../examples/linked/bothy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "bothy")
+	runKind(t, "../..", "go", "build", "-o", bin, "./cmd")
+	t.Setenv("BOTHY_HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	data := runKind(t, filepath.Dir(file), bin, "plan", "--json")
+	var plan workspace.LaunchPlan
+	if err = json.Unmarshal([]byte(data), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Endpoints) != 1 || plan.Endpoints[0] != "api PAYMENTS_URL via billing" ||
+		len(plan.SecretRefs) != 1 || plan.SecretRefs[0] != "payments-client/token" ||
+		strings.Contains(data, "payments.dev.example.com") || len(plan.Addons) != 0 {
+		t.Fatal(data)
+	}
+	cfg, err := config.Read(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cfg.Resolve(config.Options{File: file}); err != nil {
+		t.Fatal(err)
+	}
+	env, err := json.Marshal(cfg.Projects["api"].Container["env"])
+	if err != nil || !strings.Contains(string(env), "https://payments.dev.example.com/health") ||
+		!strings.Contains(string(env), "payments-client") || !strings.Contains(string(env), "secretKeyRef") {
+		t.Fatal("missing team endpoint or credential reference", err)
+	}
+}

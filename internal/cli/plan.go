@@ -45,6 +45,7 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 		items []string
 	}{
 		{"Add-ons", plan.Addons},
+		{"Team endpoints", plan.Endpoints},
 		{"Existing Secret keys", plan.SecretRefs},
 		{"Actions", plan.Actions},
 		{"Permissions", plan.Permissions},

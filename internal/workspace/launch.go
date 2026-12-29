@@ -238,11 +238,12 @@ func (w *Workspace) beginLaunch(c config.Config) error {
 	}
 	w.stop(w.State.Ports)
 	w.State = State{
-		ApprovalID:     w.ApprovalID,
-		External:       c.External,
-		CheckoutID:     w.CheckoutID,
-		CleanupPending: true,
-		ClusterID:      w.ClusterID,
+		ApprovalID:       w.ApprovalID,
+		ConnectionChecks: connectionChecks(c),
+		External:         c.External,
+		CheckoutID:       w.CheckoutID,
+		CleanupPending:   true,
+		ClusterID:        w.ClusterID,
 
 		Profile:     w.selection.profile,
 		DevServices: w.selection.devServices,

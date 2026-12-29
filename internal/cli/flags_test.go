@@ -7,6 +7,7 @@ import (
 
 func TestLinkedFlags(t *testing.T) {
 	for _, line := range []string{
+		"check", "check api", "check api payments --agent", "check api /billing",
 		"attach", "detach", "status payments --pods", "events payments other", "logs --tail=-2 payments",
 		"attach payments --agent", "status payments --agent", "status payments --context other",
 		"events payments --kubeconfig file",

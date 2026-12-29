@@ -144,6 +144,7 @@ bothy logs api --tail 50 --follow=false
 | Symptom | Next step |
 | --- | --- |
 | Container restarted | `bothy logs api --previous --tail 50 --follow=false` |
+| Can the API call Payments? | [Check application access](projects.md#team-endpoints) with `bothy check api billing --json`. |
 | Forward dropped after `up` | `bothy ports --repair`, then check the new address |
 | Service is slow | `bothy status --metrics` or [inspect resource usage](observability.md#read-cpu-and-memory) |
 | Need a shell | `bothy shell api` if the image contains `sh` |

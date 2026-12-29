@@ -33,6 +33,7 @@ const (
 	actionDiscover  = "discover"
 	actionTrust     = "trust"
 	actionPlan      = "plan"
+	actionCheck     = "check"
 	actionAttach    = "attach"
 	actionDetach    = "detach"
 	actionDoctor    = "doctor"
@@ -78,6 +79,7 @@ const usage = `Usage: bothy COMMAND [options]
   proxy                Serve opted-in HTTP projects on *.localhost
   ui                   Manage workspaces (a), services (t) and tools (:)
   wait                 Wait for deployed services and verified local forwards
+  check APP CONNECTION  Check access from an application
   attach SERVICE       Verify a linked deployment with --context and --kubeconfig
   detach SERVICE       Forget a local attachment without contacting its cluster
   status [SERVICE]     Inspect the workspace or a named linked deployment
@@ -348,6 +350,8 @@ func (cmd *invocation) operate(action string, args []string, w *workspace.Worksp
 		return cmd.db.run(w, args)
 	}
 	switch action {
+	case actionCheck:
+		return cmd.check(w, args[0], args[1])
 	case actionLogs:
 		opts := []string{actionLogs, fmt.Sprintf("--tail=%d", cmd.tail)}
 		if cmd.previous {

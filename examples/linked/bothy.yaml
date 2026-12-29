@@ -1,0 +1,15 @@
+name: shop
+external:
+  payments: {owner: linked, context: team-dev, namespace: billing, deployment: payments}
+connections:
+  billing:
+    endpoint: {service: payments, variable: PAYMENTS_URL, url: https://payments.dev.example.com/health}
+    secret: payments-client
+    keys: {PAYMENTS_TOKEN: token}
+    checkPath: /health/payments
+projects:
+  api:
+    context: ./api
+    port: 8080
+    httpPort: 8080
+    connect: [billing]

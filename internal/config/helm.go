@@ -117,14 +117,14 @@ func (h *Helm) validateRemote(n string) error {
 	}
 	switch {
 	case h.Repo != "":
-		if u.Scheme != "https" || u.Hostname() == "" {
+		if u.Scheme != httpsScheme || u.Hostname() == "" {
 			return fmt.Errorf("%s: helm.repo must be an HTTPS repository URL", n)
 		}
 	case u.Scheme == "oci":
 		if u.Hostname() == "" || !chartPath.MatchString(strings.TrimPrefix(u.Path, "/")) {
 			return fmt.Errorf("%s: use oci://registry/path/chart in helm.chart and put the version in helm.version", n)
 		}
-	case u.Scheme == "https":
+	case u.Scheme == httpsScheme:
 		if u.Hostname() == "" || !strings.HasSuffix(u.Path, ".tgz") {
 			return fmt.Errorf("%s: use an HTTPS chart .tgz URL or set helm.repo and a chart name", n)
 		}

@@ -19,6 +19,7 @@ const autoRuntime = "auto"
 // LaunchPlan is an allowlist of information safe to show before running any project tools.
 // Never embed the raw config, saved state or command arguments in this report.
 type LaunchPlan struct {
+	Endpoints     []string                 `json:"endpoints,omitempty"`
 	SchemaVersion int                      `json:"schemaVersion"`
 	Name          string                   `json:"name"`
 	ID            string                   `json:"id"`
@@ -155,6 +156,10 @@ func (p *LaunchPlan) existingConnections(cfg config.Config) {
 		}
 		for _, alias := range project.Connect {
 			ref := cfg.Connections[alias]
+			if ep := ref.Endpoint; ep != nil {
+				p.Endpoints = append(p.Endpoints, name+" "+ep.Variable+" via "+alias)
+				p.Unknowns = append(p.Unknowns, "access to "+alias+" from "+name)
+			}
 			for _, key := range ref.Keys {
 				p.SecretRefs = append(p.SecretRefs, ref.Secret+"/"+key)
 			}

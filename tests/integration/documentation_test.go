@@ -100,6 +100,7 @@ func TestDocumentedExamples(t *testing.T) {
 		{"welcome", "getting-started.md"},
 		{"cloud", "cloud-services.md"},
 		{"ownership", "projects.md"},
+		{"linked", "projects.md"},
 		{"existing-secret", "projects.md"},
 		{"overlay", "manifests.md"},
 		{"helm-remote", "manifests.md"},
