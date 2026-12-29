@@ -16,6 +16,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/manifest"
 )
 
 type object = map[string]any
@@ -33,11 +34,12 @@ func Chart(
 	name string,
 	p *config.Project,
 	image map[string]string,
+	patch *manifest.Environment,
 ) (map[string]any, Release, error) {
 	if _, err := exec.LookPath("helm"); err != nil {
 		return nil, Release{}, errors.New("install Helm to use helm.chart")
 	}
-	return client{target: s}.chart(name, p, image)
+	return client{target: s, patch: patch}.chart(name, p, image)
 }
 
 func (c client) chart(name string, p *config.Project, image map[string]string) (map[string]any, Release, error) {
@@ -69,6 +71,11 @@ func (c client) chart(name string, p *config.Project, image map[string]string) (
 	rendered, err := c.target.Commands.Output(exec.CommandContext(ctx, "helm", args...))
 	if err != nil {
 		return nil, target, err
+	}
+	if c.patch != nil {
+		if _, err = c.patch.Apply(strings.NewReader(rendered)); err != nil {
+			return nil, target, err
+		}
 	}
 	var resources chartResources
 	if err = resources.read(rendered, c.target.Namespace); err != nil {

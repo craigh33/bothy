@@ -121,7 +121,7 @@ Choose one builder. Bothy checks `cgoMain`, `ko` and `custom` in that order and 
 | `container` | map | Kubernetes container fields such as `command`, `args`, `envFrom`, `readinessProbe`, `resources` and `volumeMounts`. Bothy owns the name and image. |
 | `pod` | map | Kubernetes PodSpec fields such as `volumes`, `securityContext` or `imagePullSecrets`. Bothy supplies `containers`. |
 | `overlay` | path | Directory containing `kustomization.yaml`. [Use your own manifests](manifests.md#kustomize). Define runtime settings there. |
-| `devPatch` | object | [Add development variables](manifests.md#development-environment) from `env` and `connect` to the specified `deployment` and `container` in a Kustomize application overlay. |
+| `devPatch` | object | [Add development variables](manifests.md#development-environment) from `env` and `connect` to the specified `deployment` and `container` in a Kustomize overlay or [Helm chart](manifests.md#patch-a-development-release). |
 | `helm` | map | [Install a local or remote chart](manifests.md#helm) with ordered values files. [Fields below](#helm-settings). |
 | `lambda` | map | Register a [local Lambda](dev-config.md#local-aws-and-lambda). ZIP contents must fit the [250 MiB uncompressed limit](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html). Accepts `port` (8080), `timeout` (60 seconds), `architecture` (`arm64`), `bucket` (`bothy-lambda-artifacts`), `artifact`, `buckets`, `queues` and `routes`. |
 
@@ -187,7 +187,7 @@ The [example handler](../examples/linked/api/main.go) returns 204 for access, 40
 
 ## Helm settings
 
-Put these fields under `projects.<name>.helm`. A chart supplies its own workload, so configure the pod, container, environment and service connections through chart values. Omit `overlay`, `lambda`, `platform`, `connect`, `container`, `pod` and `env` on the project. Use `port` or `ports` to forward existing Service ports.
+Put these fields under `projects.<name>.helm`. A chart supplies its own workload, so configure the pod, container, environment and service connections through chart values. Omit `overlay`, `lambda`, `platform`, `container` and `pod`. Project-level `env` and `connect` require an explicit `devPatch`. Use `port` or `ports` to forward existing Service ports.
 
 | Field | Type | Behaviour when set or omitted |
 | --- | --- | --- |

@@ -267,7 +267,14 @@ func (k kindSuite) helm(t *testing.T) {
 	dir := copyHelmExample(t, k.root)
 	if err := os.WriteFile(
 		filepath.Join(dir, "bothy.local.yaml"),
-		[]byte("projects: {web: {context: ./site, httpPort: 80}}\n"),
+		[]byte(`projects:
+  web:
+    context: ./site
+    httpPort: 80
+    helm: {deployment: web-site}
+    devPatch: {deployment: web-site, container: storefront}
+    env: {MODE: development}
+`),
 		0600,
 	); err != nil {
 		t.Fatal(err)
@@ -281,6 +288,27 @@ func (k kindSuite) helm(t *testing.T) {
 	namespace := k.namespace(t, dir)
 	k.checkPrivateURL(t, "web.shop."+strings.TrimPrefix(namespace, "bothy-")+".localhost")
 	t.Setenv("KUBECONFIG", filepath.Join(os.Getenv("BOTHY_HOME"), "clusters", "kind-bothy-local.kubeconfig"))
+	checkPatch := func() {
+		t.Helper()
+		mode := runKind(
+			t,
+			dir,
+			"kubectl",
+			"-n",
+			namespace,
+			"exec",
+			"deployment/web-site",
+			"-c",
+			"storefront",
+			"--",
+			"printenv",
+			"MODE",
+		)
+		if strings.TrimSpace(mode) != "development" {
+			t.Fatal("Helm environment lost", mode)
+		}
+	}
+	checkPatch()
 	if names := runKind(t, dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "web" {
 		t.Fatal(names)
 	}
@@ -289,14 +317,15 @@ func (k kindSuite) helm(t *testing.T) {
 	if !strings.Contains(revision, `"revision":"2"`) {
 		t.Fatal(revision)
 	}
-	k.watchHelm(t, dir, namespace, ports["web:80"])
+	checkPatch()
+	k.watchHelm(t, dir, namespace, ports["web:80"], checkPatch)
 	runKind(t, dir, k.binary, "down")
 	if names := runKind(t, dir, "helm", "list", "-n", namespace, "-q"); strings.TrimSpace(names) != "" {
 		t.Fatal(names)
 	}
 }
 
-func (k kindSuite) watchHelm(t *testing.T, dir, namespace, address string) {
+func (k kindSuite) watchHelm(t *testing.T, dir, namespace, address string, checkPatch func()) {
 	watch := exec.Command(k.binary, "dev", "web")
 	watch.Dir = dir
 	watch.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -326,6 +355,7 @@ func (k kindSuite) watchHelm(t *testing.T, dir, namespace, address string) {
 		t.Fatal(err)
 	}
 	waitForScale(t, dir, namespace, log.Name())
+	checkPatch()
 	runKind(t, dir, k.binary, "wait", "--timeout", "60s", "--json")
 	k.checkPrivateURL(t, "web.shop."+strings.TrimPrefix(namespace, "bothy-")+".localhost")
 	if err := syscall.Kill(-watch.Process.Pid, syscall.SIGINT); err != nil {

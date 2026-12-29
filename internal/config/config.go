@@ -308,11 +308,15 @@ func (c *Config) Resolve(o Options) error {
 
 func (p *Project) validateDeployment(name, base string, jobOrCheckout bool) error {
 	if patch := p.DevPatch; patch != nil {
-		if jobOrCheckout || p.Overlay == "" || p.Helm != nil || p.Lambda != nil {
-			return fmt.Errorf("%s: devPatch requires a Kustomize application overlay", name)
+		if jobOrCheckout || (p.Overlay == "") == (p.Helm == nil) || p.Lambda != nil {
+			return fmt.Errorf("%s: devPatch requires a Kustomize overlay or Helm chart", name)
 		}
-		if patch.Deployment != name || !Name.MatchString(patch.Container) {
-			return fmt.Errorf("%s: target the project Deployment and a named container in devPatch", name)
+		deployment := name
+		if p.Helm != nil {
+			deployment = p.Helm.Deployment
+		}
+		if patch.Deployment != deployment || !Name.MatchString(deployment) || !Name.MatchString(patch.Container) {
+			return fmt.Errorf("%s: target the configured Deployment and a named container in devPatch", name)
 		}
 		if p.Container != nil || p.Pod != nil || len(p.Env)+len(p.Connect) == 0 {
 			return fmt.Errorf(

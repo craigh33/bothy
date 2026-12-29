@@ -49,3 +49,42 @@ spec:
 		}
 	}
 }
+
+func TestEnvironmentApply(t *testing.T) {
+	const docs = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-site
+  annotations: {helm.sh/hook: pre-install}
+spec: {template: {spec: {containers: [{name: app, image: hook}]}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web-site}
+spec:
+  template:
+    spec:
+      containers:
+        - {name: other, image: observer}
+        - {name: app, image: web}
+`
+	p := Environment{
+		Deployment: "web-site",
+		Container:  "app",
+		Variables:  []any{object{"name": "MODE", "value": "development"}},
+	}
+	out, err := p.Apply(strings.NewReader(docs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(out)
+	observer := strings.Index(text, "image: observer")
+	if strings.Count(text, "development") != 1 || observer < 0 || observer > strings.Index(text, "development") ||
+		!strings.Contains(text, "image: hook") ||
+		!strings.Contains(text, "image: web") {
+		t.Fatal(text)
+	}
+	if out, err = p.Apply(strings.NewReader(text)); err == nil || len(out) != 0 {
+		t.Fatal("accepted conflicting variable")
+	}
+}

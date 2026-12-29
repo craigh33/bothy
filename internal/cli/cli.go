@@ -16,6 +16,7 @@ import (
 	"github.com/craigh33/bothy/deployments"
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/project"
 	"github.com/craigh33/bothy/internal/proxy"
 	"github.com/craigh33/bothy/internal/stack"
@@ -101,6 +102,9 @@ type App struct {
 
 // Run dispatches the requested command and returns any error to the entry point.
 func (app App) Run(args []string) error {
+	if filepath.Base(os.Args[0]) == helm.Renderer && len(args) == 0 {
+		return helm.PostRender(os.Args[0], os.Stdin, os.Stdout)
+	}
 	if len(args) == 0 || slices.Contains([]string{"help", "--help", "-h"}, args[0]) {
 		fmt.Fprintln(os.Stdout, usage)
 		return nil

@@ -195,11 +195,11 @@ func (p *LaunchPlan) projects(w *Workspace, cfg config.Config) {
 		case project.Overlay != "":
 			p.Actions = append(p.Actions, "apply Kustomize overlay for "+row.Name)
 			p.Unknowns = append(p.Unknowns, "overlay resources for "+row.Name)
-			if patch := project.DevPatch; patch != nil {
-				p.Actions = append(p.Actions, "patch environment for "+patch.Deployment+"/"+patch.Container)
-			}
 		default:
 			p.Actions = append(p.Actions, "deploy "+row.Name)
+		}
+		if patch := project.DevPatch; patch != nil {
+			p.Actions = append(p.Actions, "patch environment for "+patch.Deployment+"/"+patch.Container)
 		}
 		if f := project.Lambda; f != nil && !*project.Build && f.Artifact != nil {
 			w.Plan.Functions[row.Name] = *f

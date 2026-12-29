@@ -190,3 +190,19 @@ Open the printed address before and after starting `dev`. The Nginx welcome page
 Bothy uses [Skaffold’s Helm deployer](https://skaffold.dev/docs/deployers/helm/) for local and downloaded charts. Each enabled project gets its own release. You can mix charts, overlays and generated services. Bothy checks the workspace label before upgrading or removing a release. A profile change removes chart releases that leave the selection. Stopping `dev` cleans up its releases. `bothy down` uninstalls remaining tracked releases, even if you have moved the config file and run `bothy down -w ID`.
 
 Use trusted, namespace-scoped charts with a Deployment and, for port forwarding, a Service. Avoid cluster-wide resources. Helm hooks can run code. Helm uninstall can remove chart-managed data, including PVCs and Secrets. Bothy’s retention of its own database volumes does not extend to chart resources.
+
+### Patch a development release
+
+Use chart values for environment settings where possible. If the chart lacks those values, set a matching `helm.deployment` and `devPatch.deployment`, then name the exact container. In [examples/helm](../examples/helm), save this override as `bothy.local.yaml`.
+
+```yaml
+projects:
+  web:
+    helm: {deployment: web-site}
+    devPatch: {deployment: web-site, container: storefront}
+    env: {MODE: development}
+```
+
+Run `bothy render` and check the `storefront` environment. `bothy up` and `bothy dev web` use the same target. [Existing Secret references](projects.md#existing-connections) work through `connect`. Missing containers and duplicate variables fail before deployment.
+
+This option requires one enabled chart, Helm 3.19 or later in the 3.x series and Skaffold 2.25 or later in the 2.x series. The renderer runs before Skaffold applies images and labels. Bothy leaves chart sources, sidecars and hooks unchanged.

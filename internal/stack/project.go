@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -151,7 +152,17 @@ func publishedImage(name string, p *config.Project) (map[string]string, error) {
 }
 
 func (r *renderer) addRelease(name string, p *config.Project, image map[string]string, firstForward int) error {
-	release, target, err := helm.Chart(r.Target, name, p, image)
+	if patch := p.DevPatch; patch != nil {
+		r.plan.HelmPatch = &manifest.Environment{
+			Deployment: patch.Deployment,
+			Container:  patch.Container,
+			Variables:  projectEnvironment(p),
+		}
+	}
+	if r.plan.HelmPatch != nil && len(r.releases) > 0 {
+		return errors.New("development patches for Helm require exactly one enabled chart")
+	}
+	release, target, err := helm.Chart(r.Target, name, p, image, r.plan.HelmPatch)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}

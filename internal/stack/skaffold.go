@@ -194,6 +194,12 @@ func (s *Stack) render(out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if patch := s.Plan.HelmPatch; patch != nil {
+		data, err = patch.Apply(bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+	}
 	_, err = out.Write(data)
 	return err
 }

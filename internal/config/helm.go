@@ -37,7 +37,7 @@ func (p *Project) resolveHelm(n, base string, jobOrCheckout bool) error {
 	if p.Overlay != "" || p.Lambda != nil || p.Platform != "" {
 		return fmt.Errorf("%s: helm cannot be combined with overlay, lambda or platform", n)
 	}
-	if p.Env != nil || p.Pod != nil || p.Container != nil || len(p.Connect) > 0 {
+	if p.DevPatch == nil && (p.Env != nil || p.Pod != nil || p.Container != nil || len(p.Connect) > 0) {
 		return fmt.Errorf("%s: configure env, pod, container and connections in helm.values", n)
 	}
 	if p.Tag != "" && p.Image == "" {
