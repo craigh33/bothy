@@ -85,6 +85,63 @@ profiles:
 	}
 }
 
+func TestLaunchReplacedCheckout(t *testing.T) {
+	w, _ := launchWorkspace(t)
+	dir := filepath.Join(w.Home, "shop")
+	w.File = filepath.Join(dir, "bothy.yaml")
+	checkout := func() {
+		t.Helper()
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(w.File, []byte("name: shop\nprojects: {web: {image: nginx}}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkout()
+	if _, err := w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SelectRuntime(cluster.Options{Runtime: "kind", Cluster: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	r := launchRunner{}
+	r.install(t, w)
+	if err := w.Launch("up", config.Options{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Operate("down", nil); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(w.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(dir, dir+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	checkout()
+	if _, err = w.Open("", "", false); err != nil {
+		t.Fatal(err)
+	}
+	w.Commands = &mocks.MockRunner{}
+	for _, action := range []string{"up", "dev"} {
+		err = w.Launch(action, config.Options{}, false)
+		if err == nil || !strings.Contains(err.Error(), "retained data") {
+			t.Fatalf("%s accepted a replacement checkout: %v", action, err)
+		}
+	}
+	if current, err := os.ReadFile(w.StatePath); err != nil || string(current) != string(saved) {
+		t.Fatalf("original workspace changed: %v", err)
+	}
+	if _, err = w.Open("review", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err = w.CheckCheckout(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLaunchWatchReady(t *testing.T) {
 	w, _ := launchWorkspace(t)
 	if _, err := w.Open("", "", false); err != nil {

@@ -32,6 +32,12 @@ From any directory use `-w shop@preview` or the ID from `bothy list`. For servic
 
 `bothy list` flags missing configs and lost port forwards. Run `bothy ports -w shop@preview --repair` to reconnect failed forwards from `bothy up`. A busy port gets a new assignment. Healthy forwards and pods keep running. After deleting a worktree, `bothy down -w ID` can still stop its workloads and retain its data.
 
+### Parallel checkouts
+
+From each checkout, run `bothy up --runtime kind --cluster review` to use a dedicated local cluster. Each config path gets its own workspace ID, namespace, ports, generated credentials and volumes. Use `bothy list` to match IDs to paths, then `bothy down -w ID` to stop just one.
+
+If a new checkout replaces a directory at the same path, Bothy blocks reuse of the old workspace. Use `bothy up -e fresh --runtime kind --cluster review` for separate data or restore the original directory. Older records start tracking the directory on their next launch. Editing `bothy.yaml` keeps the same workspace.
+
 ### PostgreSQL snapshots
 
 Copy a known database state into a preview using the PostgreSQL add-on. Start both environments with the same database configured.
