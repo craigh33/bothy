@@ -122,28 +122,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.composeFile, "compose", "", "import a Compose file")
 		cmd.flags.IntVar(&cmd.port, "port", 0, "container TCP port")
 	case actionUp, actionDev, actionRender, actionDoctor, actionPlan:
-		cmd.flags.StringVar(&cmd.target.Runtime, "runtime", "", "runtime name from bothy providers")
-		cmd.flags.StringVar(
-			&cmd.target.Context,
-			"context",
-			"",
-			"existing Kubernetes context (implies --runtime kubeconfig)",
-		)
-		cmd.flags.StringVar(
-			&cmd.target.Kubeconfig,
-			"kubeconfig",
-			"",
-			"trusted kubeconfig path (defaults to KUBECONFIG or ~/.kube/config)",
-		)
-		cmd.flags.StringVar(
-			&cmd.target.Registry,
-			"registry",
-			"",
-			"push builds to this registry prefix for this invocation",
-		)
-		cmd.flags.StringVar(&cmd.target.Cluster, "cluster", "", "dedicated Kind or Apple cluster name")
-		cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "select a group of projects")
-		cmd.flags.BoolVar(&cmd.opt.Published, "published", false, "use published images")
+		cmd.launchFlags()
 	case actionDB:
 		cmd.flags.StringVar(&cmd.db.service, "service", postgresService, "postgres, postgis or mysql (connect only)")
 		cmd.flags.StringVar(&cmd.db.input, "input", "", "SQL seed file or snapshot to restore")
@@ -164,6 +143,31 @@ func (cmd *invocation) commandFlags(action string) error {
 		return fmt.Errorf("unknown command %q, run bothy --help", action)
 	}
 	return nil
+}
+
+func (cmd *invocation) launchFlags() {
+	cmd.flags.StringVar(&cmd.target.Runtime, "runtime", "", "runtime name from bothy providers")
+	cmd.flags.StringVar(
+		&cmd.target.Context,
+		"context",
+		"",
+		"existing Kubernetes context (implies --runtime kubeconfig)",
+	)
+	cmd.flags.StringVar(
+		&cmd.target.Kubeconfig,
+		"kubeconfig",
+		"",
+		"trusted kubeconfig path (defaults to KUBECONFIG or ~/.kube/config)",
+	)
+	cmd.flags.StringVar(
+		&cmd.target.Registry,
+		"registry",
+		"",
+		"push builds to this registry prefix for this invocation",
+	)
+	cmd.flags.StringVar(&cmd.target.Cluster, "cluster", "", "dedicated Kind or Apple cluster name")
+	cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "select a group of projects")
+	cmd.flags.BoolVar(&cmd.opt.Published, "published", false, "use published images")
 }
 
 func (cmd *invocation) validateArgs(action string, args []string) error {
