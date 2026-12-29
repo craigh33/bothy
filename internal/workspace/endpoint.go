@@ -2,11 +2,15 @@ package workspace
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/craigh33/bothy/internal/config"
 )
 
 // Reachable checks the saved listener without following redirects or consulting an HTTP proxy.
@@ -45,4 +49,22 @@ func (w *Workspace) Reachable(ctx context.Context, key string) bool {
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode < http.StatusInternalServerError
+}
+
+func (w *Workspace) httpPorts(c config.Config) map[string]int {
+	ports := map[string]int{}
+	web := config.WebPorts()
+	for _, name := range slices.Concat(w.Plan.Addons, w.Plan.Presets) {
+		if port := web[name]; port > 0 && c.Addons[name].Overlay == "" && c.Addons[name].File == "" {
+			if _, ok := w.ports[fmt.Sprintf("%s:%d", name, port)]; ok {
+				ports[name] = port
+			}
+		}
+	}
+	for name, p := range c.Projects {
+		if *p.Deploy && p.HTTPPort != 0 {
+			ports[name] = p.HTTPPort
+		}
+	}
+	return ports
 }

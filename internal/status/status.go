@@ -18,7 +18,10 @@ import (
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
-const running = "running"
+const (
+	running  = "running"
+	watching = "watching"
+)
 
 type containerState struct {
 	Reason string `json:"reason"`
@@ -223,7 +226,8 @@ func addPorts(ctx context.Context, row *Service, w *workspace.Workspace) {
 		if strings.HasPrefix(key, row.Name+":") {
 			b := w.State.Ports[key]
 			row.Ports = append(row.Ports, strconv.Itoa(b.Local))
-			if row.Status == "Ready" && w.State.Phase == running && !w.OwnsContext(ctx, key, b) {
+			if row.Status == "Ready" && (w.State.Phase == running || w.State.Phase == watching) &&
+				!w.OwnsContext(ctx, key, b) {
 				row.Status = "PortOffline"
 			}
 		}

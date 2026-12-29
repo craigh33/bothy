@@ -276,12 +276,7 @@ func (w *Workspace) reconcile(c config.Config) error {
 	if err := w.reconcileAddons(); err != nil {
 		return err
 	}
-	w.State.HTTP = map[string]int{}
-	for name, p := range c.Projects {
-		if *p.Deploy && p.HTTPPort != 0 {
-			w.State.HTTP[name] = p.HTTPPort
-		}
-	}
+	w.State.HTTP = w.httpPorts(c)
 	w.State.Releases = w.Plan.Releases
 	w.State.Selected = selected
 	return store.Save(w.StatePath, w.State)
