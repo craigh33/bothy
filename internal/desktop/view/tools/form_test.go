@@ -48,7 +48,7 @@ func TestSnapshotReview(t *testing.T) {
 			buttons[item.Text] = item
 		}
 	}
-	archive, review := entries["Output file"], buttons["Review"]
+	archive, review := entries["backup.pgc"], buttons["Review"]
 	if archive == nil || review == nil {
 		t.Fatal("snapshot form missing output or review")
 	}

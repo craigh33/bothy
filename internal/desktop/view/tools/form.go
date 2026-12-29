@@ -3,8 +3,8 @@
 package tools
 
 import (
-	"cmp"
 	"path/filepath"
+	"slices"
 	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
@@ -14,9 +14,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	"github.com/craigh33/bothy/internal/workspace"
 )
+
+const outputFile = "output"
 
 func (p *Panel) form(w workspace.Workspace, t app.Tool) {
 	values := map[string]string{}
@@ -24,65 +27,91 @@ func (p *Panel) form(w workspace.Workspace, t app.Tool) {
 		p.prepare(w, t, values, nil)
 		return
 	}
-	info := widget.NewLabel(t.Description)
-	info.Wrapping = fyne.TextWrapWord
+
 	fields, runtime := widget.NewForm(), widget.NewForm()
+	const narrow = 700
+	if p.Window.Canvas().Size().Width < narrow || theme.TextSize() > theme.DefaultTheme().Size(theme.SizeNameText) {
+		fields.Orientation, runtime.Orientation = widget.Vertical, widget.Vertical
+	}
 	section := fields
 	for _, field := range t.Fields {
 		if field.Key == "runtime" {
 			section = runtime
 		}
-		label := field.Label
+		label := i18n.T(field.Label)
 		if field.Required {
 			label += " *"
 		}
-		item := widget.NewFormItem(label, p.field(field, values))
-		item.HintText = field.Hint
-		section.AppendItem(item)
+		input := p.field(field, values)
+		if field.Hint != "" && len(field.Choices) == 0 {
+			hint := field.Hint
+			if t.ID != app.Source {
+				hint = i18n.T(hint)
+			}
+			note := widget.NewLabel(hint)
+			note.SizeName = theme.SizeNameCaptionText
+			note.Wrapping = fyne.TextWrapWord
+			input = container.NewVBox(input, note)
+		}
+		section.Append(label, input)
 	}
 	var content fyne.CanvasObject = container.NewVScroll(fields)
 	if len(runtime.Items) > 0 {
 		content = container.NewAppTabs(
-			container.NewTabItem("Project", content),
-			container.NewTabItem("Runtime & cluster", container.NewVScroll(runtime)),
+			container.NewTabItem(i18n.T("Project"), content),
+			container.NewTabItem(i18n.T("Runtime & cluster"), container.NewVScroll(runtime)),
 		)
 	}
-	title := t.Title
+	title := i18n.T(t.Title)
 	if w.State.Name != "" && t.ID != app.OpenProject && t.ID != app.Init {
 		title += " · " + w.State.String()
 	}
-	form := dialog.NewCustomWithoutButtons(title, container.NewBorder(info, nil, nil, nil, content), p.Window)
-	verb := "Run"
+	form := dialog.NewCustomWithoutButtons(title, content, p.Window)
+	verb := i18n.T(t.Title)
 	if t.Confirm != "" {
-		verb = "Review"
+		verb = i18n.T("Review")
 	}
 	submit := widget.NewButton(verb, func() { p.prepare(w, t, values, form) })
 	submit.Importance = widget.HighImportance
-	form.SetButtons([]fyne.CanvasObject{widget.NewButton("Cancel", form.Hide), submit})
+	form.SetButtons([]fyne.CanvasObject{widget.NewButton(i18n.T("Cancel"), form.Hide), submit})
 	const fieldHeight, maxFormHeight, baseHeight = 70, 560, 210
 	const formWidth = 625
-	form.Resize(fyne.NewSize(formWidth, min(maxFormHeight, baseHeight+float32(len(t.Fields))*fieldHeight)))
+	size := fyne.NewSize(formWidth, min(maxFormHeight, baseHeight+float32(len(t.Fields))*fieldHeight))
+	form.Resize(size.Min(p.Window.Canvas().Size()))
 	form.Show()
 }
 
 func (p *Panel) field(f app.Field, values map[string]string) fyne.CanvasObject {
 	values[f.Key] = f.Default
 	if len(f.Choices) > 0 {
-		choices := append([]string{}, f.Choices...)
-		if choices[0] == "" {
+		choices := slices.Clone(f.Choices)
+		switch f.Key {
+		case "profile":
+			choices[0] = i18n.T("Project default")
+		case "runtime":
+			choices[0] = i18n.T("Automatic")
+		case "provider":
+			choices[0] = i18n.T("All providers")
+		case app.Mode, app.Published, "watch-config", "clone", "warnings", "previous":
+			for i, s := range choices {
+				choices[i] = i18n.T(s)
+			}
+		}
+		if f.Choices[0] == "" && slices.Contains(choices[1:], choices[0]) {
 			choices[0] = "—"
 		}
 		pick := widget.NewSelect(choices, func(s string) {
-			if s == "—" {
-				s = ""
+			if i := slices.Index(choices, s); i >= 0 {
+				values[f.Key] = f.Choices[i]
 			}
-			values[f.Key] = s
 		})
-		pick.SetSelected(cmp.Or(f.Default, choices[0]))
+		pick.SetSelectedIndex(max(0, slices.Index(f.Choices, f.Default)))
 		return pick
 	}
 	entry := widget.NewEntry()
-	entry.SetPlaceHolder(f.Label)
+	if f.Key == outputFile {
+		entry.SetPlaceHolder("backup.pgc")
+	}
 	entry.OnChanged = func(s string) { values[f.Key] = s }
 	entry.SetText(f.Default)
 	return p.pathInput(f.Key, entry)
@@ -90,7 +119,7 @@ func (p *Panel) field(f app.Field, values map[string]string) fyne.CanvasObject {
 
 func (p *Panel) pathInput(key string, entry *widget.Entry) fyne.CanvasObject {
 	switch key {
-	case "directory", "output":
+	case "directory", outputFile:
 		selectFolder := func(folder fyne.ListableURI, err error) {
 			if err != nil {
 				dialog.ShowError(err, p.Window)
@@ -100,7 +129,7 @@ func (p *Panel) pathInput(key string, entry *widget.Entry) fyne.CanvasObject {
 				return
 			}
 			path := folder.Path()
-			if key == "output" {
+			if key == outputFile {
 				// A file-save picker would create or truncate the archive before confirmation.
 				_, name := filepath.Split(entry.Text)
 				path = filepath.Clean(path) + string(filepath.Separator) + name
@@ -109,7 +138,11 @@ func (p *Panel) pathInput(key string, entry *widget.Entry) fyne.CanvasObject {
 			entry.CursorColumn = utf8.RuneCountInString(path)
 			p.Window.Canvas().Focus(entry)
 		}
-		browse := ui.Button("", theme.FolderOpenIcon(), func() { dialog.ShowFolderOpen(selectFolder, p.Window) })
+		browse := ui.Button(
+			i18n.T("Choose folder"),
+			theme.FolderOpenIcon(),
+			func() { dialog.ShowFolderOpen(selectFolder, p.Window) },
+		)
 		return container.NewBorder(nil, nil, nil, browse, entry)
 	case "file", "compose", "kubeconfig", "input":
 		selectFile := func(reader fyne.URIReadCloser, err error) {
@@ -125,7 +158,11 @@ func (p *Panel) pathInput(key string, entry *widget.Entry) fyne.CanvasObject {
 				dialog.ShowError(err, p.Window)
 			}
 		}
-		browse := ui.Button("", theme.FolderOpenIcon(), func() { dialog.ShowFileOpen(selectFile, p.Window) })
+		browse := ui.Button(
+			i18n.T("Choose file"),
+			theme.FolderOpenIcon(),
+			func() { dialog.ShowFileOpen(selectFile, p.Window) },
+		)
 		return container.NewBorder(nil, nil, nil, browse, entry)
 	}
 	return entry

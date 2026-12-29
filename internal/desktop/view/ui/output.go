@@ -5,6 +5,8 @@ package ui
 import (
 	"strings"
 
+	"github.com/craigh33/bothy/internal/desktop/i18n"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
@@ -24,39 +26,39 @@ func Transcript(window fyne.Window, title, body string) {
 		list.UnselectAll()
 		if i >= 0 && i < len(lines) {
 			if len(lines[i]) > maxSingleLine {
-				dialog.ShowConfirm("Long line", "Copy the full line to the clipboard?", func(ok bool) {
+				dialog.ShowConfirm(i18n.T("Long line"), i18n.T("Copy the full line to the clipboard?"), func(ok bool) {
 					if ok {
 						fyne.CurrentApp().Clipboard().SetContent(lines[i])
 					}
 				}, window)
 				return
 			}
-			Transcript(window, "Output", lines[i])
+			Transcript(window, i18n.T("Output"), lines[i])
 		}
 	}
 	if len(lines) == 1 && len(body) <= maxSingleLine {
 		l := widget.NewLabel(body)
 		l.Selectable = true
 		l.Wrapping = fyne.TextWrapBreak
-		show := dialog.NewCustom(title, "Close", container.NewVScroll(l), window)
+		show := dialog.NewCustom(title, i18n.T("Close"), container.NewVScroll(l), window)
 		const dialogWidth, dialogHeight = 640, 310
-		show.Resize(fyne.NewSize(dialogWidth, dialogHeight))
+		show.Resize(fyne.NewSize(dialogWidth, dialogHeight).Min(window.Canvas().Size()))
 		show.Show()
 		return
 	}
 	copyButton := Button(
-		"Copy output",
+		i18n.T("Copy output"),
 		theme.ContentCopyIcon(),
 		func() { fyne.CurrentApp().Clipboard().SetContent(body) },
 	)
 	show := dialog.NewCustom(
 		title,
-		"Close",
+		i18n.T("Close"),
 		container.NewBorder(container.NewHBox(layout.NewSpacer(), copyButton), nil, nil, nil, list),
 		window,
 	)
 	const dialogWidth, dialogHeight = 740, 470
-	show.Resize(fyne.NewSize(dialogWidth, dialogHeight))
+	show.Resize(fyne.NewSize(dialogWidth, dialogHeight).Min(window.Canvas().Size()))
 	show.Show()
 }
 

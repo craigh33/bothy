@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/status"
 )
 
@@ -32,26 +33,26 @@ func Details(s app.Snapshot, selected string, view app.View, filter string) []st
 		for _, r := range s.Rows {
 			if u := r.Usage; u != nil {
 				mib := float64(u.Memory) / bytesPerMiB
-				lines = append(lines, fmt.Sprintf("%-24s %7.1f mCPU    %8.1f MiB", r.Name, u.CPU, mib))
+				lines = append(lines, i18n.T("%-24s %7.1f mCPU    %8.1f MiB", r.Name, u.CPU, mib))
 			}
 		}
 	case app.Overview:
 		lines = overview(s, selected)
 	}
-	if s.DetailErr != nil {
-		lines = append(slices.Clone(lines), s.DetailErr.Error())
-	}
-	if filter == "" {
-		return lines
-	}
-	filter = strings.ToLower(filter)
-	var result []string
-	for _, line := range lines {
-		if strings.Contains(strings.ToLower(line), filter) {
-			result = append(result, line)
+	if filter != "" {
+		filter = strings.ToLower(filter)
+		var result []string
+		for _, line := range lines {
+			if strings.Contains(strings.ToLower(line), filter) {
+				result = append(result, line)
+			}
 		}
+		lines = result
 	}
-	return result
+	if s.DetailErr != nil {
+		lines = append(slices.Clip(lines), s.DetailErr.Error())
+	}
+	return lines
 }
 
 func overview(s app.Snapshot, name string) []string {
@@ -62,23 +63,31 @@ func overview(s app.Snapshot, name string) []string {
 	i := slices.IndexFunc(s.Rows, func(r status.Service) bool { return r.Name == name })
 	switch {
 	case s.Err != nil:
-		lines = append(lines, name+"    Live state unavailable")
+		lines = append(lines, name+"    "+i18n.T("Live state unavailable"))
 	case i < 0:
-		lines = append(lines, name+"    Not running")
+		lines = append(lines, name+"    "+i18n.T("Not running"))
 	default:
 		r := s.Rows[i]
 		lines = append(
 			lines,
-			fmt.Sprintf("%s    %s    %d/%d ready    %d restarts", name, r.Status, r.Ready, r.Desired, r.Restarts),
+			strings.Join(
+				[]string{
+					name,
+					i18n.T(r.Status),
+					i18n.T("%d/%d ready", r.Ready, r.Desired),
+					i18n.N("%d restart", "%d restarts", r.Restarts),
+				},
+				"    ",
+			),
 		)
 		if r.Source != "" {
-			lines = append(lines, "Live source    "+r.Source)
+			lines = append(lines, i18n.T("Live source")+"    "+i18n.T(r.Source))
 		}
 		for _, pod := range r.Pods {
 			lines = append(lines, fmt.Sprintf("%s    %s    %s", pod.Name, pod.Phase, pod.Node))
 		}
 		if r.Status == "PortOffline" {
-			lines = append(lines, "Port forward offline. Use Repair port forwards in Tools.")
+			lines = append(lines, i18n.T("Port forward offline. Use Repair port forwards in Tools."))
 		}
 	}
 	lines = append(lines, savedSettings(s, name)...)
@@ -104,41 +113,41 @@ func savedSettings(s app.Snapshot, name string) []string {
 			continue
 		}
 		enabled := c.Enabled
-		from := "project default"
+		from := i18n.T("project default")
 		if s.State.Profile != "" {
-			from = "profile " + s.State.Profile
+			from = i18n.T("profile %s", s.State.Profile)
 		}
 		if c.Pinned {
-			lines = append(lines, "Dev session    Enabled by name")
+			lines = append(lines, i18n.T("Dev session    Enabled by name"))
 			enabled = c.Default
 		}
 		if c.Override == "enabled" || c.Override == "disabled" {
-			from, enabled = "workspace override", c.Override == "enabled"
+			from, enabled = i18n.T("workspace override"), c.Override == "enabled"
 		}
 		choice := "Disabled"
 		if enabled {
 			choice = "Enabled"
 			source = cmp.Or(source, c.Source)
 		}
-		lines = append(lines, "Saved selection    "+choice+" ("+from+")")
+		lines = append(lines, i18n.T("Saved selection    %s (%s)", i18n.T(choice), from))
 		break
 	}
 	if source != "" && source != "none" {
-		lines = append(lines, "Next source    "+source)
+		lines = append(lines, i18n.T("Next source")+"    "+i18n.T(source))
 	}
 	return lines
 }
 
 func grafanaLines(g *app.GrafanaEndpoints) []string {
 	if g == nil {
-		return []string{"Connect the lgtm add-on to enable Grafana."}
+		return []string{i18n.T("Connect the lgtm add-on to enable Grafana.")}
 	}
 	var lines []string
 	switch {
 	case g.Offline:
-		lines = append(lines, "Grafana is offline. Use Repair port forwards in Tools.")
+		lines = append(lines, i18n.T("Grafana is offline. Use Repair port forwards in Tools."))
 	case g.URL == "":
-		lines = append(lines, "Enable a host forward for lgtm port 3000.")
+		lines = append(lines, i18n.T("Enable a host forward for lgtm port 3000."))
 	default:
 		lines = append(lines, g.URL)
 	}
