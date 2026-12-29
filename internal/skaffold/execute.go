@@ -29,6 +29,11 @@ type session struct {
 	Label string `json:"label"`
 }
 
+// Permissions records independent execution choices for a reviewed team pipeline.
+type Permissions struct {
+	Hooks, Build bool
+}
+
 // Execute delegates the selected lifecycle to Skaffold. No workspace launch,
 // connection, forward or teardown operation runs for a team pipeline.
 func (p *Plan) Execute(
@@ -36,11 +41,16 @@ func (p *Plan) Execute(
 	runner cluster.Runner,
 	home, action string,
 	opt cluster.Options,
-	allowHooks bool,
+	allow Permissions,
 ) error {
-	file, data, err := p.target(action, opt, allowHooks)
+	file, data, err := p.target(action, opt, allow)
 	if err != nil {
 		return err
+	}
+	if len(p.Builds) > 0 && action != deleteAction {
+		if err = p.localBuilder(ctx, runner, file); err != nil {
+			return err
+		}
 	}
 	key := sha256.Sum256([]byte(p.Context + "\x00" + p.Namespace))
 	dir := filepath.Join(home, "skaffold")
@@ -64,14 +74,13 @@ func (p *Plan) Execute(
 	if err = p.checkOwnership(ctx, runner, file, record.Label, action); err != nil {
 		return err
 	}
-	// Freeze the selected profile and host hooks while Skaffold watches the original manifests.
 	snapshot, err := os.MkdirTemp(dir, "session-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(snapshot)
-	pipeline := filepath.Join(snapshot, "skaffold.yaml")
-	if err = os.WriteFile(pipeline, p.raw, 0600); err != nil {
+	pipeline, err := p.freeze(snapshot)
+	if err != nil {
 		return err
 	}
 	if action == "run" {
@@ -90,6 +99,18 @@ func (p *Plan) Execute(
 		return os.Remove(path)
 	}
 	return nil
+}
+
+// Freeze the reviewed pipeline while Skaffold watches source and manifest files.
+func (p *Plan) freeze(snapshot string) (string, error) {
+	if len(p.Builds) > 0 {
+		// Keep user-wide registry remapping and cluster overrides out of no-push builds.
+		if err := os.WriteFile(filepath.Join(snapshot, "config"), []byte("{}\n"), 0600); err != nil {
+			return "", err
+		}
+	}
+	pipeline := filepath.Join(snapshot, "skaffold.yaml")
+	return pipeline, os.WriteFile(pipeline, p.raw, 0600)
 }
 
 func sessionFor(path, action, scope string) (session, error) {
@@ -169,6 +190,9 @@ func (p *Plan) command(ctx context.Context, action, file, label, pipeline string
 	)
 	cmd.Dir = p.dir
 	cmd.Env = append(cmd.Environ(), "KUBECONFIG="+file)
+	if len(p.Builds) > 0 {
+		cmd.Args = append(cmd.Args, "--config", filepath.Join(filepath.Dir(pipeline), "config"))
+	}
 	for _, name := range p.Modules {
 		cmd.Args = append(cmd.Args, "--module", name)
 	}
@@ -188,14 +212,17 @@ func (p *Plan) command(ctx context.Context, action, file, label, pipeline string
 	return cmd
 }
 
-func (p *Plan) target(action string, opt cluster.Options, allowHooks bool) (string, []byte, error) {
+func (p *Plan) target(action string, opt cluster.Options, allow Permissions) (string, []byte, error) {
 	if !slices.Contains([]string{"run", devAction, deleteAction}, action) || opt.Context != p.Context ||
 		opt.Kubeconfig == "" ||
 		len(filepath.SplitList(opt.Kubeconfig)) != 1 {
 		return "", nil, errors.New("supply a matching --context and a single trusted --kubeconfig")
 	}
-	if len(p.Hooks) > 0 && !allowHooks {
+	if len(p.Hooks) > 0 && !allow.Hooks {
 		return "", nil, errors.New("review the team host hooks before passing --allow-hooks")
+	}
+	if len(p.Builds) > 0 && action != deleteAction && !allow.Build {
+		return "", nil, errors.New("review the team Dockerfiles and build contexts before passing --allow-build")
 	}
 	for _, key := range os.Environ() {
 		if strings.HasPrefix(key, "SKAFFOLD_") {

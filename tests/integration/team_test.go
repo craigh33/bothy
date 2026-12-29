@@ -9,9 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/craigh33/bothy/internal/skaffold"
 )
@@ -34,6 +37,9 @@ func TestTeamPreview(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"dev", "catalog", "--agent"},
+		{"plan", "catalog-build", "--allow-build"},
+		{"dev", "catalog-build", "--context", shopContext, "--kubeconfig", "missing", "--allow-build", "--agent"},
+		{"run", "catalog-build", "--context", shopContext, "--kubeconfig", "missing", "--allow-hooks"},
 		{"run", "catalog"},
 		{"run", "catalog", "--context", "other", "--kubeconfig", "missing", "--allow-hooks"},
 		{"run", "catalog", "--context", "kind-bothy-local", "--kubeconfig", "missing"},
@@ -46,8 +52,68 @@ func TestTeamPreview(t *testing.T) {
 			t.Fatalf("unexpected invocation %v: %s", args, out)
 		}
 	}
+	data = runKind(t, dir, bin, "skaffold", "plan", "catalog-build", "--json")
+	var buildPlan skaffold.Plan
+	if err := json.Unmarshal([]byte(data), &buildPlan); err != nil || len(buildPlan.Builds) != 1 ||
+		buildPlan.Builds[0].Image != "team-catalog" || !strings.Contains(data, `"push":false`) {
+		t.Fatal(data, err)
+	}
 	if _, err := os.Stat(home); !os.IsNotExist(err) {
 		t.Fatal("preview or rejected launch created state")
+	}
+}
+
+func TestTeamBuildPaths(t *testing.T) {
+	if _, err := exec.LookPath("skaffold"); err != nil {
+		t.Skip("requires Skaffold")
+	}
+	dir, err := filepath.Abs("../../examples/team-skaffold")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the config copy outside the source tree, as in a live session.
+	session := t.TempDir()
+	t.Setenv("HOME", session)
+	t.Setenv("KUBECONFIG", filepath.Join(session, "empty"))
+	t.Setenv("DOCKER_HOST", "unix://"+filepath.Join(session, "no-engine"))
+	raw, err := os.ReadFile(filepath.Join(dir, "local.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen := filepath.Join(session, "skaffold.yaml")
+	if err = os.WriteFile(frozen, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "skaffold", "diagnose", "--yaml-only", "--filename", frozen,
+		"--module", "catalog", "--profile-auto-activation=false", "--update-check=false")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rendered struct {
+		Build struct {
+			Artifacts []struct {
+				Image, Context string
+				Docker         struct{ Dockerfile string }
+			}
+			Local struct{ Push *bool }
+		}
+		Manifests struct {
+			Raw []string `yaml:"rawYaml"`
+		}
+	}
+	if err = yaml.Unmarshal(out, &rendered); err != nil || len(rendered.Build.Artifacts) != 1 ||
+		rendered.Build.Local.Push == nil || *rendered.Build.Local.Push {
+		t.Fatal(string(out), err)
+	}
+	a := rendered.Build.Artifacts[0]
+	if a.Context != filepath.Join(dir, "site") || a.Docker.Dockerfile != "Dockerfile" || a.Image != "team-catalog" ||
+		!slices.Equal(
+			rendered.Manifests.Raw,
+			[]string{filepath.Join(dir, "network.yaml"), filepath.Join(dir, "local-web.yaml")},
+		) {
+		t.Fatal("Skaffold resolved unexpected source inputs", string(out))
 	}
 }
 
@@ -116,6 +182,27 @@ func (k kindSuite) team(t *testing.T) {
 		}
 		waitForWatch(t, log, done, "Watching for changes", offset)
 		k.checkCatalog(t, "Updated team catalog")
+	})
+	empty()
+	build := []string{"catalog-build", "--context", shopContext, "--kubeconfig", file}
+	live := append(slices.Clone(build), "--allow-build")
+	runKind(t, dir, append([]string{k.binary, "skaffold", "run"}, live...)...)
+	body := runKind(t, dir, "kubectl", "--context", shopContext, "-n", "team-catalog",
+		"exec", "deployment/catalog", "--", "cat", "/tmp/index.html")
+	if strings.TrimSpace(body) != "Local team catalog" {
+		t.Fatal("did not deploy the locally built catalog", body)
+	}
+	runKind(t, dir, append([]string{k.binary, "skaffold", "delete"}, build...)...)
+	empty()
+	t.Run("rebuild", func(t *testing.T) {
+		log, done := k.startWatch(t, dir, append([]string{"skaffold", "dev"}, live...)...)
+		offset := waitForWatch(t, log, done, "Watching for changes", 0)
+		k.checkCatalog(t, "Local team catalog")
+		if err := os.WriteFile(filepath.Join(dir, "site/index.html"), []byte("Rebuilt catalog"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		waitForWatch(t, log, done, "Watching for changes", offset)
+		k.checkCatalog(t, "Rebuilt catalog")
 	})
 	empty()
 }

@@ -46,13 +46,16 @@ func TestExecute(t *testing.T) {
 			return nil
 		},
 	}
-	launch := func(action string) error { return p.Execute(t.Context(), commands, dir, action, opt, true) }
-	if p.Execute(t.Context(), commands, dir, "run", opt, false) == nil || launch("delete") == nil {
+	launch := func(action string) error {
+		return p.Execute(t.Context(), commands, dir, action, opt, Permissions{Hooks: true})
+	}
+	if p.Execute(t.Context(), commands, dir, "run", opt, Permissions{}) == nil || launch("delete") == nil {
 		t.Fatal("unreviewed hooks or unmatched delete")
 	}
 	wrong := opt
 	wrong.Context = "different"
-	if p.Execute(t.Context(), commands, dir, "dev", wrong, true) == nil || len(commands.OutputCalls()) != 0 {
+	if p.Execute(t.Context(), commands, dir, "dev", wrong, Permissions{Hooks: true}) == nil ||
+		len(commands.OutputCalls()) != 0 {
 		t.Fatal("contacted an unintended target")
 	}
 	if err = launch("run"); err != nil || label == "" {
