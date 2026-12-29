@@ -81,6 +81,7 @@ type Workspace struct {
 	Approval   func() error
 	ApprovalID string
 
+	reviewed            *configWatch
 	selection           launchSelection
 	ports               map[string]Binding
 	reserved            map[int]bool
@@ -247,8 +248,11 @@ func (w *Workspace) Inspect(environment, namespace string) error {
 	return nil
 }
 
-// CheckApproval revalidates an agent request before taking another step.
+// CheckApproval revalidates the confirmed inputs and any agent grant before another step.
 func (w *Workspace) CheckApproval() error {
+	if w.reviewed != nil && w.reviewed.digest() != w.reviewed.seen {
+		return errReviewChanged
+	}
 	if w.Approval != nil {
 		return w.Approval()
 	}

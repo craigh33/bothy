@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,8 @@ import (
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 )
+
+var errReviewChanged = errors.New("configuration or service selection changed, review the action again")
 
 // Transition identifies the workspace and launch the user confirmed.
 type Transition struct {
@@ -82,6 +85,9 @@ func (s State) sameLaunch(other State) bool {
 // LockForChange asks a development session to finish before taking its launch lock.
 // Check again under the lock in case someone else started a different workspace session.
 func (w *Workspace) LockForChange(ctx context.Context) (*os.File, error) {
+	if err := w.CheckApproval(); err != nil {
+		return nil, err
+	}
 	before := w.State
 	if before.Phase == phaseWatching {
 		if err := w.StopWatch(ctx); err != nil {
@@ -91,6 +97,9 @@ func (w *Workspace) LockForChange(ctx context.Context) (*os.File, error) {
 	lock, err := w.Open(before.Environment, w.Namespace, true)
 	if err != nil {
 		return nil, err
+	}
+	if w.reviewed != nil && !maps.Equal(before.Sources, w.State.Sources) {
+		return nil, errors.Join(errReviewChanged, lock.Close())
 	}
 	ended := before.Phase == phaseWatching && w.State.Phase == phaseWatchEnded
 	if !before.sameLaunch(w.State) || before.Phase != w.State.Phase && !ended {
@@ -115,8 +124,11 @@ func (w *Workspace) openTransition(change Transition) error {
 		return err
 	}
 	state := w.State
-	if change.ReviewID != "" && change.ReviewID != w.ReviewID() {
-		return errors.New("configuration or service selection changed, review the action again")
+	if change.ReviewID != "" {
+		w.reviewed = w.watchFiles(config.Options{})
+		if change.ReviewID != w.reviewID(w.reviewed) {
+			return errReviewChanged
+		}
 	}
 	if !state.sameLaunch(change.State) || state.Phase != change.State.Phase ||
 		change.Launch == nil && !state.Allows(change.Action) {
@@ -148,6 +160,7 @@ func (w *Workspace) openTransition(change Transition) error {
 // Apply runs a confirmed action with the same launch lock, configuration and
 // Kubernetes ownership checks as up, dev and down.
 func (w *Workspace) Apply(ctx context.Context, change Transition) (err error) {
+	defer func() { w.reviewed = nil }()
 	if err = w.openTransition(change); err != nil {
 		return err
 	}

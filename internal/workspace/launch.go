@@ -160,6 +160,9 @@ func (w *Workspace) launchLive(ctx context.Context, action string, c config.Conf
 	if err = w.check(false); err != nil {
 		return err
 	}
+	if err = w.CheckApproval(); err != nil {
+		return err
+	}
 	if err = w.SetupNamespace(); err != nil {
 		return err
 	}
@@ -308,7 +311,12 @@ func (w *Workspace) deploy(ctx context.Context, action string, changes *configWa
 	if err := w.Prepare(); err != nil {
 		return err
 	}
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	if action == actionDev {
+		// Later saves belong to the interactive watcher after the reviewed launch.
+		w.reviewed = nil
 		return w.runDev(ctx, changes)
 	}
 	if err := w.Skaffold("run"); err != nil {

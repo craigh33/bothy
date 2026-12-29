@@ -55,6 +55,9 @@ func (w *Workspace) Operate(action string, args []string) error {
 }
 
 func (w *Workspace) teardown() error {
+	if err := w.CheckApproval(); err != nil {
+		return err
+	}
 	if err := helm.Reconcile(&w.Target, w.Plan.Releases, w.State.Releases); err != nil {
 		return err
 	}

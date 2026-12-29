@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -80,5 +81,17 @@ func TestReservePorts(t *testing.T) {
 	}
 	if port, err := w.allocate("api", 80, 8080); err != nil || port == 8080 {
 		t.Fatalf("port after state recovery: %d, %v", port, err)
+	}
+}
+
+func TestStartForwardApproval(t *testing.T) {
+	denied := errors.New("approval revoked")
+	w := Workspace{DataDir: t.TempDir(), Approval: func() error { return denied }}
+	t.Setenv("PATH", t.TempDir())
+	if _, _, err := w.startForward(t.Context(), "web:80", Binding{Local: 8080}); !errors.Is(err, denied) {
+		t.Fatal("forward started or wrote a log before review", err)
+	}
+	if entries, err := os.ReadDir(w.DataDir); err != nil || len(entries) > 0 {
+		t.Fatal(entries, err)
 	}
 }

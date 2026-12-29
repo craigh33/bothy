@@ -32,7 +32,10 @@ type configWatch struct {
 
 // ReviewID binds a confirmation to the observed state, configuration and service switches.
 func (w *Workspace) ReviewID() string {
-	inputs := w.watchFiles(config.Options{})
+	return w.reviewID(w.watchFiles(config.Options{}))
+}
+
+func (w *Workspace) reviewID(inputs *configWatch) string {
 	state := w.State
 	if state.Namespace == "" {
 		state.Name = ""
@@ -60,6 +63,11 @@ func (c *configWatch) digest() [sha256.Size]byte {
 	for _, file := range c.paths {
 		data, err := os.ReadFile(file)
 		if err != nil {
+			// The UI and its worker may use different spellings of the same state directory.
+			var pathErr *os.PathError
+			if errors.As(err, &pathErr) {
+				err = pathErr.Err
+			}
 			fmt.Fprintf(hash, "error:%v\x00", err)
 			continue
 		}
