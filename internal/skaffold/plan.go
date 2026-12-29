@@ -28,6 +28,7 @@ type Plan struct {
 	Hooks        []string `json:"hooks"`
 	Resources    []string `json:"resources"`
 	Forwards     []string `json:"forwards"`
+	Builds       []Build  `json:"builds,omitempty"`
 	dir          string
 	raw          []byte
 	digest       [sha256.Size]byte
@@ -38,6 +39,7 @@ type module struct {
 	Kind      string
 	Metadata  struct{ Name string }
 	Requires  []struct{ Configs []string }
+	Build     *buildSpec
 	Manifests struct {
 		Raw []string `yaml:"rawYaml"`
 	}
@@ -294,6 +296,11 @@ func (p *Plan) resolve(modules map[string]module, sum io.Writer) error {
 		m := modules[n]
 		if !slices.Contains(p.Modules, n) {
 			p.Dependencies = append(p.Dependencies, n)
+		}
+		if m.Build != nil {
+			if err := p.builds(n, m.Build, sum); err != nil {
+				return err
+			}
 		}
 		if err := p.manifests(m, sum); err != nil {
 			return err
