@@ -36,6 +36,8 @@ func (e Engine) Resolve(ctx context.Context, dir string, s Spec, p Plan, owner s
 	if err != nil {
 		return nil, err
 	}
+	// Compose config escapes literal dollars. Decode those before adding raw links and emulator settings.
+	out = strings.ReplaceAll(out, "$$", "$")
 	var resolved model
 	decoder := json.NewDecoder(strings.NewReader(out))
 	decoder.DisallowUnknownFields()

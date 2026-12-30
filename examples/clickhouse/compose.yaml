@@ -1,0 +1,11 @@
+services:
+  warehouse:
+    image: clickhouse/clickhouse-server:26.8-alpine@sha256:94e82e53dadcbab65706c2cb8105a307e6b4c2422c36c5edec9598e199e71095
+    healthcheck:
+      test: [CMD, clickhouse-client, --query, "SELECT 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes: [sales:/var/lib/clickhouse]
+volumes:
+  sales: {}

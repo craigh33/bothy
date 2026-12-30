@@ -98,6 +98,26 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestResolveDollars(t *testing.T) {
+	r := &mocks.MockRunner{OutputFunc: func(*exec.Cmd) (string, error) {
+		return `{"name":"bothy-test","services":{"api":{"image":"busybox",
+        "command":["echo $$HOME $$$$"],"environment":{"VALUE":"a$$b"},
+        "healthcheck":{"test":["CMD-SHELL","test -n $$READY"]}}}}`, nil
+	}}
+	p := Plan{Project: "bothy-test", Services: []Service{{Name: "api", Enabled: true}}}
+	s := Spec{Links: map[string][]Link{"api": {{Variable: "URL", URL: "https://example.org/$value/$$"}}}}
+	e := Engine{Runner: r}
+	data, err := e.Resolve(t.Context(), ".", s, p, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"echo $$HOME $$$$"`, `"a$$b"`, `"test -n $$READY"`, `"https://example.org/$$value/$$$$"`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("missing %s in %s", want, data)
+		}
+	}
+}
+
 func TestApplyLinks(t *testing.T) {
 	fields := map[string]json.RawMessage{"environment": json.RawMessage(`{"URL":"original"}`)}
 	m := model{Services: map[string]map[string]json.RawMessage{"api": fields}}

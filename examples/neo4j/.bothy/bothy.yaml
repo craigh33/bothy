@@ -1,0 +1,3 @@
+name: recommendations
+compose:
+  files: [compose.yaml]

@@ -1,0 +1,3 @@
+name: sales
+compose:
+  files: [compose.yaml]
