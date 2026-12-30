@@ -6,7 +6,7 @@ Use `bothy ui` to start a workspace, check a service and change what runs next. 
 
 ## Open and start
 
-[Build the CLI from the checkout](../tutorials/getting-started.md#install-with-go) and start your container engine. Run this command from the repository root.
+[Install the CLI](../tutorials/getting-started.md#install) and start your container engine. Run this command from the repository root.
 
 ```sh
 bothy ui -f examples/shop/bothy.yaml -e preview

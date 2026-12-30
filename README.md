@@ -20,7 +20,7 @@ Run a project and its dependencies in a local Kubernetes cluster. Build the serv
 
 ## Quick start
 
-Install [v0.8.0](https://github.com/craigh33/bothy/blob/v0.8.0/docs/getting-started.md) on macOS or Linux with Homebrew, or [build `main`](docs/tutorials/getting-started.md#install-with-go) for the latest features.
+Install [v0.9.0](https://github.com/craigh33/bothy/releases/tag/v0.9.0) on macOS or Linux with Homebrew, or [build from source](docs/tutorials/getting-started.md#install-with-go).
 
 ```sh
 brew tap craigh33/bothy https://github.com/craigh33/bothy

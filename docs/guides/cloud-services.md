@@ -8,7 +8,7 @@ To route local SNS messages to SQS, [import a topic and subscription](infrastruc
 
 ## Try it
 
-[Build Bothy from `main`](../tutorials/getting-started.md#install-with-go) and open [examples/cloud](../../examples/cloud/bothy.yaml) in the checkout. Its `bothy.yaml` connects a sample web container to all three emulators.
+[Install Bothy](../tutorials/getting-started.md#install) and open [examples/cloud](../../examples/cloud/bothy.yaml) in the checkout. Its `bothy.yaml` connects a sample web container to all three emulators.
 
 ```yaml
 name: cloud

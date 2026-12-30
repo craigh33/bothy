@@ -16,9 +16,9 @@ brew install craigh33/bothy/bothy
 bothy version
 ```
 
-The [Homebrew formula](../../Formula/bothy.rb) installs [v0.8.0](https://github.com/craigh33/bothy/blob/v0.8.0/docs/getting-started.md). Start a Docker-compatible engine for the default Kind setup or use [Apple Container](#apple-container). Bothy leaves the engine and Docker configuration to you. Run `bothy doctor` in your project to check for optional tools such as the AWS CLI or kubeseal. The [welcome API](#run-the-welcome-api) works with this release.
+The [Homebrew formula](../../Formula/bothy.rb) installs [v0.9.0](https://github.com/craigh33/bothy/releases/tag/v0.9.0). To upgrade an existing installation, run `brew update` followed by `brew upgrade craigh33/bothy/bothy`. Run `bothy version` to confirm the upgrade.
 
-These guides follow `main`. For [existing clusters](../reference/providers.md), [service switches and config watching](../reference/cli.md#watch-service-changes), [Google and Azure emulators](../guides/cloud-services.md) or the [agent skill](../guides/agents.md), [build from source](#install-with-go). Check `bothy --help` and `bothy up --help` for the commands and flags in your build.
+Start a Docker-compatible engine for the default Kind setup or use [Apple Container](#apple-container). Run `bothy doctor` in your project to check for optional tools such as the AWS CLI or kubeseal.
 
 ### Apple Container
 

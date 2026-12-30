@@ -2,7 +2,7 @@
 
 [All docs](../README.md)
 
-Use [Bothy built from main](getting-started.md#install-with-go), Docker, Kind, kubectl, Skaffold and jq. The [example](../../examples/monorepo/bothy.yaml) starts locally without team credentials.
+Use [Bothy](getting-started.md#install), Docker, Kind, kubectl, Skaffold and jq. The [example](../../examples/monorepo/bothy.yaml) starts locally without team credentials.
 
 | Service | Source | What runs |
 | --- | --- | --- |
