@@ -2,15 +2,18 @@ package config
 
 // AWSConfig declares the resources managed in the local AWS emulator.
 type AWSConfig struct {
-	Buckets       []string `json:"Buckets"`
-	Topics        []string `json:"Topics"`
-	Queues        []string `json:"Queues"`
-	Subscriptions []struct {
-		Topic  string `json:"Topic"`
-		Queue  string `json:"Queue"`
-		Filter object `json:"Filter"`
-	} `json:"Subscriptions"`
-	Secrets map[string]string `json:"Secrets"`
+	Buckets       []string          `json:"Buckets"`
+	Topics        []string          `json:"Topics"`
+	Queues        []string          `json:"Queues"`
+	Subscriptions []SNSSubscription `json:"Subscriptions"`
+	Secrets       map[string]string `json:"Secrets"`
+}
+
+// SNSSubscription routes a local topic to a local queue in MiniStack.
+type SNSSubscription struct {
+	Topic  string `json:"Topic"`
+	Queue  string `json:"Queue"`
+	Filter object `json:"Filter"`
 }
 
 // Configured reports whether any emulated resources were requested.

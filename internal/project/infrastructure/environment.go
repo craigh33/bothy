@@ -18,21 +18,23 @@ import (
 )
 
 const (
-	StorageBucket = "gcp.storage.bucket"
-	Topic         = "gcp.pubsub.topic"
-	Subscription  = "gcp.pubsub.subscription"
-	BlobContainer = "azure.storage.container"
-	StorageQueue  = "azure.storage.queue"
-	Database      = "postgres.database"
-	Bucket        = "aws.s3.bucket"
-	Queue         = "aws.sqs.queue"
-	Function      = "aws.lambda.function"
-	HTTPS         = "https"
-	Local         = "local"
-	Linked        = "linked"
-	Project       = "project"
-	Omit          = "omit"
-	maxExport     = 1 << 20
+	StorageBucket   = "gcp.storage.bucket"
+	Topic           = "gcp.pubsub.topic"
+	Subscription    = "gcp.pubsub.subscription"
+	BlobContainer   = "azure.storage.container"
+	StorageQueue    = "azure.storage.queue"
+	Database        = "postgres.database"
+	Bucket          = "aws.s3.bucket"
+	Queue           = "aws.sqs.queue"
+	SNSTopic        = "aws.sns.topic"
+	SNSSubscription = "aws.sns.subscription"
+	Function        = "aws.lambda.function"
+	HTTPS           = "https"
+	Local           = "local"
+	Linked          = "linked"
+	Project         = "project"
+	Omit            = "omit"
+	maxExport       = 1 << 20
 )
 
 // Policy belongs to the checkout. An export cannot select its own targets.
@@ -71,6 +73,7 @@ type Resource struct {
 	Type        string `json:"type"`
 	Name        string `json:"name,omitempty"`
 	Topic       string `json:"topic,omitempty"`
+	Queue       string `json:"queue,omitempty"`
 	SecretRef   string `json:"secretRef,omitempty"   yaml:"secretRef"`
 	ArtifactRef string `json:"artifactRef,omitempty" yaml:"artifactRef"`
 	URL         string `json:"url,omitempty"`
@@ -80,6 +83,7 @@ var (
 	identifier = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")
 	alias      = regexp.MustCompile("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$")
 	bucket     = regexp.MustCompile("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+	topic      = regexp.MustCompile("^[a-zA-Z0-9_-]{1,256}$")
 	queue      = regexp.MustCompile("^[a-zA-Z0-9_-]{1,80}$")
 	secret     = regexp.MustCompile("^[a-z0-9][a-z0-9.-]{0,252}/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,252}$")
 	ErrExport  = errors.New(
@@ -151,6 +155,14 @@ func (r Resource) valid() bool {
 		return r == (Resource{Type: Bucket, Name: r.Name}) && bucket.MatchString(r.Name)
 	case Queue:
 		return r == (Resource{Type: Queue, Name: r.Name}) && queue.MatchString(r.Name)
+	case SNSTopic:
+		return r == (Resource{Type: SNSTopic, Name: r.Name}) && (r.Name == "" || topic.MatchString(r.Name))
+	case SNSSubscription:
+		if r == (Resource{Type: SNSSubscription}) {
+			return true // Previously unsupported subscriptions could be explicitly omitted.
+		}
+		return r == (Resource{Type: SNSSubscription, Topic: r.Topic, Queue: r.Queue}) &&
+			alias.MatchString(r.Topic) && alias.MatchString(r.Queue)
 	case Function:
 		return r == (Resource{Type: Function, ArtifactRef: r.ArtifactRef}) && identifier.MatchString(r.ArtifactRef)
 	case HTTPS:
