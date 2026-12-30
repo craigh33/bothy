@@ -20,7 +20,8 @@ func TestCaskDefinition(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := caskDefinition("1.2.3", tc.sums)
 			const prefix = "github.com/craigh33/bothy/releases/download/v#{version}/bothy-desktop_darwin_"
-			for _, want := range append(tc.entries, `version "1.2.3"`, `app "Bothy.app"`, "depends_on :macos", prefix+tc.target+".zip") {
+			for _, want := range append(tc.entries, `version "1.2.3"`, `app "Bothy.app"`, "depends_on :macos",
+				"depends_on formula: %w[docker docker-buildx docker-compose helm@3 kind kubernetes-cli kustomize skaffold]", prefix+tc.target+".zip") {
 				if !strings.Contains(got, want) {
 					t.Errorf("missing %q in generated cask\n%s", want, got)
 				}

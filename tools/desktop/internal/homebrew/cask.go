@@ -44,7 +44,7 @@ func caskDefinition(version string, sums map[string]string) string {
   desc "Manage local Kubernetes development workspaces"
   homepage "https://github.com/craigh33/bothy"
 
-%s  depends_on formula: %%w[kind kubernetes-cli kustomize skaffold]
+%s  depends_on formula: %%w[docker docker-buildx docker-compose helm@3 kind kubernetes-cli kustomize skaffold]
   depends_on :macos
 
   app "Bothy.app"

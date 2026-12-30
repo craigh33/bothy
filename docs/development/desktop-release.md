@@ -56,4 +56,4 @@ brew install --cask craigh33/bothy/bothy-desktop
 open -a Bothy
 ```
 
-After quitting Bothy, check that `brew uninstall --cask bothy-desktop` leaves workspace data and a separately installed CLI intact.
+Check that the cask installs the same [runtime tools](../tutorials/getting-started.md#install) as the CLI formula. Start a Docker engine and open a Helm project from Finder. After quitting Bothy, check that `brew uninstall --cask bothy-desktop` leaves workspace data and a separately installed CLI intact.
