@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,7 +70,11 @@ func (tc volumeCase) run(t *testing.T) {
 					strings.Contains(args, `"readOnly":true`) != (tc.claim != "") {
 					t.Fatalf("unsafe probe %s", args)
 				}
-				return tc.output, nil
+				return "", nil
+			case strings.Contains(args, " wait pod/bothy-pg-"):
+				return "0\n" + tc.output, nil
+			case strings.Contains(args, " delete pod/bothy-pg-"):
+				return "", nil
 			default:
 				t.Fatalf("unexpected command %s", args)
 				return "", nil
@@ -99,7 +104,9 @@ func (tc volumeCase) run(t *testing.T) {
 }
 func TestVolumeFailure(t *testing.T) {
 	failed := errors.New("kubectl failed")
-	for failAt := 1; failAt <= 4; failAt++ {
+	// A failed wait still requires deleting the probe.
+	for _, tc := range []struct{ failAt, wantCalls int }{{1, 1}, {2, 2}, {3, 3}, {4, 5}, {5, 5}, {6, 6}} {
+		failAt := tc.failAt
 		calls := 0
 		commands := &mocks.MockRunner{
 			OutputFunc: func(*exec.Cmd) (string, error) {
@@ -113,7 +120,7 @@ func TestVolumeFailure(t *testing.T) {
 				case 2:
 					return "kind: Deployment\nmetadata: {name: postgres}\nspec: {template: {spec: {containers: [{name: postgres, image: postgres:19}]}}}", nil
 				default:
-					return "postgres (PostgreSQL) 19.1\nempty", nil
+					return "0\n" + server19 + "empty", nil
 				}
 			},
 			RunFunc: func(*exec.Cmd) error { calls++; return failed },
@@ -124,8 +131,72 @@ func TestVolumeFailure(t *testing.T) {
 			"postgres",
 			".postgres-16",
 		); got != "" || !errors.Is(err, failed) ||
-			calls != failAt {
+			calls != tc.wantCalls {
 			t.Fatalf("step %d: %s, %v after %d calls", failAt, got, err, calls)
 		}
+	}
+}
+
+func TestVersionProbeLifecycle(t *testing.T) {
+	var calls [][]string
+	failed := errors.New("wait failed")
+	commands := &mocks.MockRunner{OutputFunc: func(cmd *exec.Cmd) (string, error) {
+		args := cmd.Args[5:]
+		calls = append(calls, args)
+		if args[0] == "wait" {
+			return "", failed
+		}
+		return "", nil
+	}}
+	target := cluster.Target{Commands: commands, Context: "kind-test", Namespace: "bothy-test"}
+	if _, _, err := versions(&target, newImage, true); !errors.Is(err, failed) {
+		t.Fatal(err)
+	}
+	if len(calls) != 3 {
+		t.Fatal(calls)
+	}
+	run, wait, cleanup := calls[0], calls[1], calls[2]
+	pod := "pod/" + run[1]
+	if run[0] != "run" || slices.Contains(run, "--attach") || slices.Contains(run, "--rm") ||
+		!strings.Contains(strings.Join(run, " "), "/dev/termination-log") {
+		t.Fatal(run)
+	}
+	if wait[0] != "wait" || wait[1] != pod ||
+		!strings.Contains(strings.Join(wait, " "), "state.terminated.exitCode") ||
+		cleanup[0] != "delete" ||
+		cleanup[1] != pod {
+		t.Fatal(calls)
+	}
+}
+
+func TestVersions(t *testing.T) {
+	for _, tc := range []struct {
+		name, out string
+		want      string
+	}{
+		{"already exited", "0\n" + server19 + "16", ""},
+		{"nonzero", "1\n" + server19 + "16", "failed"},
+		{"missing", "0\n", "missing"},
+		{"partial", "0\n" + server19, "cannot verify"},
+		{"ambiguous", "0\n" + server19 + "16\nempty", "cannot verify"},
+		{"malformed", "0\n" + server19 + "PRIVATE", "cannot verify"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			commands := &mocks.MockRunner{OutputFunc: func(cmd *exec.Cmd) (string, error) {
+				if cmd.Args[5] == "wait" {
+					return tc.out, nil
+				}
+				return "", nil
+			}}
+			target := cluster.Target{Commands: commands, Context: "kind-test", Namespace: "bothy-test"}
+			server, disk, err := versions(&target, newImage, true)
+			if tc.want == "" {
+				if err != nil || server != "19" || disk != "16" {
+					t.Fatal(server, disk, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "PRIVATE") {
+				t.Fatal(err)
+			}
+		})
 	}
 }

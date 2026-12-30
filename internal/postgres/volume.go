@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -129,12 +128,15 @@ func serverImage(target *cluster.Target, overlay string) (string, error) {
 func versions(target *cluster.Target, image string, existing bool) (string, string, error) {
 	const nameKey = "name"
 	name := "bothy-pg-" + strings.ToLower(rand.Text()[:10])
-	script := `postgres --version
-echo empty`
+	// Capture the result in the Pod status even if the command finishes before kubectl can attach.
+	script := `exec > /dev/termination-log
+postgres --version
+`
 	if existing {
-		script = `postgres --version
-cd /volume
+		script += `cd /volume
 if [ -e pgdata ]; then cat pgdata/PG_VERSION; else echo empty; fi`
+	} else {
+		script += "echo empty"
 	}
 	container := map[string]any{nameKey: name, "image": image, "command": []string{"sh", "-ec", script}}
 	spec := map[string]any{"automountServiceAccountToken": false, "containers": []any{container}}
@@ -148,13 +150,30 @@ if [ -e pgdata ]; then cat pgdata/PG_VERSION; else echo empty; fi`
 	if err != nil {
 		return "", "", err
 	}
-	out, err := target.Commands.Output(target.Kube("run", name, "--image="+image, "--overrides="+string(overrides),
-		"--restart=Never", "--attach", "--rm", "--quiet", "--pod-running-timeout=180s"))
-	if err != nil {
+	if _, err = target.Commands.Output(target.Kube("run", name, "--image="+image, "--overrides="+string(overrides),
+		"--restart=Never")); err != nil {
 		return "", "", err
 	}
-	match := regexp.MustCompile(`(?m)^postgres \(PostgreSQL\) ([1-9][0-9]+)[^\n]*\n(empty|[1-9][0-9]+)$`).
-		FindStringSubmatch(out)
+	pod := "pod/" + name
+	terminated := fmt.Sprintf(`.status.containerStatuses[?(@.name=="%s")].state.terminated`, name)
+	exitCode := "{" + terminated + ".exitCode}"
+	format := "jsonpath=" + exitCode + `{"\n"}{` + terminated + ".message}"
+	out, waitErr := target.Commands.Output(
+		target.Kube("wait", pod, "--for=jsonpath="+exitCode, "--timeout=180s", "-o", format),
+	)
+	_, deleteErr := target.Commands.Output(target.Kube("delete", pod, "--ignore-not-found", "--timeout=60s"))
+	if err = errors.Join(waitErr, deleteErr); err != nil {
+		return "", "", err
+	}
+	code, message, _ := strings.Cut(out, "\n")
+	if code != "0" {
+		return "", "", errors.New("PostgreSQL version probe failed")
+	}
+	if message == "" {
+		return "", "", errors.New("missing PostgreSQL version probe result")
+	}
+	match := regexp.MustCompile(`^postgres \(PostgreSQL\) ([1-9][0-9]+)[^\n]*\n(empty|[1-9][0-9]+)$`).
+		FindStringSubmatch(message)
 	if match == nil {
 		return "", "", errors.New("cannot verify server version or PG_VERSION")
 	}

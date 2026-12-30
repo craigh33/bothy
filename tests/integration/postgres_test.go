@@ -76,15 +76,21 @@ addons:
 	}
 	const insert = "CREATE TABLE proof (value text); INSERT INTO proof VALUES ('preserved')"
 	runKind(t, k.root, append(psql, "-c", insert)...)
-	runKind(t, k.root, "kubectl", "-n", ns, "delete", "deployment/postgres", "--cascade=foreground", "--wait=true")
-	if scenario == "override" {
-		k.checkRemovedOverride(t, ns)
-	}
-	runKind(t, k.root, setup...)
 	const query = "SELECT current_setting('server_version_num')::int / 10000, value FROM proof"
-	out := runKind(t, k.root, append(psql, "-Atc", query)...)
-	if strings.TrimSpace(out) != major+"|preserved" {
-		t.Fatalf("PostgreSQL %s after restart: %s", major, out)
+	for attempt := range 2 {
+		runKind(t, k.root, "kubectl", "-n", ns, "delete", "deployment/postgres", "--cascade=foreground", "--wait=true")
+		if scenario == "override" && attempt == 0 {
+			k.checkRemovedOverride(t, ns)
+		}
+		runKind(t, k.root, setup...)
+		out := runKind(t, k.root, append(psql, "-Atc", query)...)
+		if strings.TrimSpace(out) != major+"|preserved" {
+			t.Fatalf("PostgreSQL %s after restart %d: %s", major, attempt+1, out)
+		}
+	}
+	pods := runKind(t, k.root, "kubectl", "-n", ns, "get", "pods", "-o", "name")
+	if strings.Contains(pods, "pod/bothy-pg-") {
+		t.Fatalf("version probe left behind: %s", pods)
 	}
 }
 
