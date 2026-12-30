@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func TestCompose(t *testing.T) {

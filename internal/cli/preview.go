@@ -13,39 +13,39 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/app/sharing"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 type previewReport struct {
 	config.Preview
 
-	SchemaVersion int                `json:"schemaVersion"`
-	Project       string             `json:"project"`
-	Source        string             `json:"source"`
-	Verified      bool               `json:"verified"`
-	Expired       *bool              `json:"expired"`
-	Actions       app.PreviewActions `json:"actions"`
-	Outcome       string             `json:"outcome"`
+	SchemaVersion int             `json:"schemaVersion"`
+	Project       string          `json:"project"`
+	Source        string          `json:"source"`
+	Verified      bool            `json:"verified"`
+	Expired       *bool           `json:"expired"`
+	Actions       sharing.Actions `json:"actions"`
+	Outcome       string          `json:"outcome"`
 }
 
 func (cmd *invocation) preview(project string, out io.Writer) error {
 	if cmd.sharePreview {
-		broker := app.PlatformPreviews()
+		broker := sharing.Platform()
 		if !cmd.asJSON &&
 			(!term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd()))) {
 			return errors.New("sharing requires an interactive terminal, use --share --json for review only")
 		}
 		return cmd.share(context.Background(), broker, project, os.Stdin, out)
 	}
-	p, err := app.ReadPreview(cmd.opt.File, project)
+	p, err := sharing.Read(cmd.opt.File, project)
 	now := time.Now()
 	report := previewReport{
 		Preview:       p,
 		SchemaVersion: 1,
 		Project:       project,
 		Source:        "configuration",
-		Actions:       app.PreviewActionsFor(p, now),
+		Actions:       sharing.ActionsFor(p, now),
 		Outcome:       "configured",
 	}
 	if p.ExpiresAt != "" {
@@ -54,7 +54,7 @@ func (cmd *invocation) preview(project string, out io.Writer) error {
 	}
 	if err != nil {
 		report.Outcome = "unavailable"
-		if !errors.Is(err, app.ErrPreviewMissing) {
+		if !errors.Is(err, sharing.ErrMissing) {
 			report.Actions.Share = false
 			report.Actions.ShareReason = "invalid_project"
 		}
@@ -65,7 +65,7 @@ func (cmd *invocation) preview(project string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err = fmt.Fprintln(out, strings.Join(app.PreviewLines(p, now, fmt.Sprintf), "\n")); err != nil {
+	if _, err = fmt.Fprintln(out, strings.Join(sharing.Lines(p, now, fmt.Sprintf), "\n")); err != nil {
 		return err
 	}
 	if !cmd.openPreview {
@@ -80,7 +80,7 @@ func (cmd *invocation) preview(project string, out io.Writer) error {
 	if err = confirmPreview(os.Stdin, out); err != nil {
 		return err
 	}
-	return app.OpenPreview(context.Background(), cmd.opt.File, project, p)
+	return sharing.Open(context.Background(), cmd.opt.File, project, p)
 }
 
 func confirmPreview(in io.Reader, out io.Writer) error {
@@ -96,7 +96,7 @@ func confirmPreview(in io.Reader, out io.Writer) error {
 
 func (cmd *invocation) share(
 	ctx context.Context,
-	broker app.PreviewBroker,
+	broker sharing.Broker,
 	project string,
 	in io.Reader,
 	out io.Writer,
@@ -104,14 +104,14 @@ func (cmd *invocation) share(
 	intent, err := broker.Request(ctx, cmd.opt.File, project)
 	if cmd.asJSON {
 		report := struct {
-			app.ShareDetails
+			sharing.ShareDetails
 
-			SchemaVersion        int                `json:"schemaVersion"`
-			Source               string             `json:"source"`
-			Outcome              string             `json:"outcome"`
-			ConfirmationRequired bool               `json:"confirmationRequired"`
-			Published            bool               `json:"published"`
-			Actions              app.PreviewActions `json:"actions"`
+			SchemaVersion        int             `json:"schemaVersion"`
+			Source               string          `json:"source"`
+			Outcome              string          `json:"outcome"`
+			ConfirmationRequired bool            `json:"confirmationRequired"`
+			Published            bool            `json:"published"`
+			Actions              sharing.Actions `json:"actions"`
 		}{SchemaVersion: 1, Source: "platform", Outcome: "denied"}
 		report.Project = project
 		switch {
@@ -120,7 +120,7 @@ func (cmd *invocation) share(
 			report.Outcome = "review"
 			report.Actions.Share = true
 			report.ConfirmationRequired = true
-		case errors.Is(err, app.ErrShareCancelled):
+		case errors.Is(err, sharing.ErrCancelled):
 			report.Outcome = "cancelled"
 		case !broker.Enabled():
 			report.Actions.ShareReason = "platform_unavailable"

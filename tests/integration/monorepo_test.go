@@ -14,9 +14,9 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
 	desktop "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 

@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/cli"
-	"github.com/craigh33/bothy/internal/command"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/command"
+	"github.com/craigh33/bothy/internal/host/store"
 )
 
 // Fail before cluster setup and check that the next launch can take both locks.

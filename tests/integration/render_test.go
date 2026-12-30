@@ -12,10 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/command"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/stack"
+	"github.com/craigh33/bothy/deployments"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/stack"
+	"github.com/craigh33/bothy/internal/host/command"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func TestBuildSelection(t *testing.T) {
@@ -219,5 +220,44 @@ func TestRenderDevelopmentPatch(t *testing.T) {
 	}
 	if after, err := os.ReadFile(source); err != nil || !bytes.Equal(before, after) {
 		t.Fatal("overlay changed", err)
+	}
+}
+
+func TestRenderServiceCatalog(t *testing.T) {
+	if _, err := exec.LookPath("kubectl"); err != nil {
+		t.Skip("kubectl required for Kustomize builds")
+	}
+	root, err := deployments.Install(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range config.Services() {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, "bothy.yaml")
+			c := config.Config{
+				Projects: map[string]*config.Project{"api": {Image: "nginx"}},
+				Addons:   map[string]config.Addon{name: {}},
+			}
+			if err := c.Resolve(config.Options{File: file}); err != nil {
+				t.Fatal(err)
+			}
+			s := stack.Stack{Target: cluster.Target{
+				Root: root, Dir: dir, Out: filepath.Join(dir, "out"),
+				Namespace: "catalog", Owner: "sample", Context: "kind-catalog",
+			}}
+			if err := s.Configure(c, false, nil); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(s.Plan.Addons, name) && !slices.Contains(s.Plan.Extensions, name) {
+				t.Fatal("missing from deployment plan")
+			}
+			data, err := exec.Command("kubectl", "kustomize", filepath.Join(s.Out, "addons", name)).CombinedOutput()
+			if err != nil || !bytes.Contains(data, []byte("kind: Service\n")) ||
+				!bytes.Contains(data, []byte("name: "+name+"\n")) ||
+				!bytes.Contains(data, []byte("bothy.dev/workspace: sample")) {
+				t.Fatalf("render %s: %v\n%s", name, err, data)
+			}
+		})
 	}
 }

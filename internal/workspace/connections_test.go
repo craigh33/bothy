@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func TestConnectionChecks(t *testing.T) {

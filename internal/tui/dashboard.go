@@ -14,8 +14,9 @@ import (
 	"golang.org/x/term"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 type dashboard struct {
@@ -68,7 +69,7 @@ func Run(w workspace.Workspace) error {
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
 	session := dashboardSession{
-		broker: app.PlatformPreviews(),
+		broker: sharing.Platform(),
 		client: app.Client{Binary: exe, Home: w.Home},
 		dashboard: dashboard{
 			snapshot: snapshot{state: w.State},
@@ -89,7 +90,7 @@ func Run(w workspace.Workspace) error {
 type dashboardSession struct {
 	dashboard
 
-	broker                 app.PreviewBroker
+	broker                 sharing.Broker
 	client                 app.Client
 	toolDone               <-chan toolResult
 	stopTool               context.CancelFunc

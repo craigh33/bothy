@@ -11,12 +11,13 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/compose"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/helm"
-	"github.com/craigh33/bothy/internal/stack"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/deploy/helm"
+	"github.com/craigh33/bothy/internal/deploy/stack"
+	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/checkout"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // Binding records the requested port, actual listener and owning forward process.
@@ -213,7 +214,7 @@ func ID(file, environment string) string {
 // CheckCheckout guards retained resources when a new checkout replaces an old
 // one at the same path. Editors can replace the config file on an ordinary save.
 func (w *Workspace) CheckCheckout() error {
-	identity, err := directoryIdentity(config.ProjectDir(w.File))
+	identity, err := checkout.Identity(w.File)
 	if err != nil {
 		return fmt.Errorf("identify checkout for %s: %w", w.File, err)
 	}
@@ -272,7 +273,7 @@ func (w *Workspace) Inspect(environment, namespace string) error {
 
 // CheckApproval revalidates the confirmed inputs and any agent grant before another step.
 func (w *Workspace) CheckApproval() error {
-	if w.reviewed != nil && w.reviewed.digest() != w.reviewed.seen {
+	if w.reviewed != nil && !w.reviewed.files.Current() {
 		return errReviewChanged
 	}
 	if w.Attempt.NamespaceUID != "" {

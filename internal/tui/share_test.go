@@ -11,7 +11,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/previewbroker"
+	"github.com/craigh33/bothy/internal/app/sharing"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 )
 
 func TestSharePreview(t *testing.T) {
@@ -27,7 +28,7 @@ func TestSharePreview(t *testing.T) {
 	}
 	var reviews, published int
 	enabled := true
-	d.broker = app.PreviewBroker{
+	d.broker = sharing.Broker{
 		Available: func() bool { return enabled },
 		Review:    func(context.Context, string, string) (previewbroker.Offer, error) { reviews++; return offer, nil },
 		Publish: func(_ context.Context, _, _ string, reviewed previewbroker.Offer) (previewbroker.Offer, error) {

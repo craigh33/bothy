@@ -4,7 +4,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func TestHTTPPorts(t *testing.T) {

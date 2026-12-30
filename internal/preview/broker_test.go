@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/preview"
-	"github.com/craigh33/bothy/internal/previewbroker"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 )
 
 func TestBrokerServe(t *testing.T) {

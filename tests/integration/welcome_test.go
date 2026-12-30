@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/approval"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/approval"
 )
 
 // Only the fixture binaries see a different account directory. The packaged
@@ -29,7 +29,7 @@ func welcomeBinaries(t *testing.T, dir string) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkg := filepath.Join(root, "internal", "approval")
+	pkg := filepath.Join(root, "internal", "workspace", "approval")
 	store := filepath.Join(pkg, "store.go")
 	src, err := os.ReadFile(store)
 	if err != nil {
@@ -58,7 +58,18 @@ func welcomeBinaries(t *testing.T, dir string) (string, string) {
 	bin, grant := filepath.Join(dir, "agent"), filepath.Join(dir, "grant.test")
 	t.Setenv("CGO_ENABLED", "0")
 	runKind(t, root, "go", "build", "-trimpath", "-buildvcs=false", "-overlay", overlay, "-o", bin, "./cmd")
-	runKind(t, root, "go", "test", "-c", "-tags=integration", "-overlay="+overlay, "-o", grant, "./internal/approval")
+	runKind(
+		t,
+		root,
+		"go",
+		"test",
+		"-c",
+		"-tags=integration",
+		"-overlay="+overlay,
+		"-o",
+		grant,
+		"./internal/workspace/approval",
+	)
 	return bin, grant
 }
 

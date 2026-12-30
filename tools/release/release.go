@@ -19,7 +19,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/host/command"
 )
 
 func main() {

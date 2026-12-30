@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/craigh33/bothy/internal/previewbroker"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 )
 
 // Broker binds an authenticated local peer to a platform-approved checkout,

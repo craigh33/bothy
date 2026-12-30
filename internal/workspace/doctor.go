@@ -13,7 +13,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
 )
 
 func (w *Workspace) check(diagnostics bool) error {

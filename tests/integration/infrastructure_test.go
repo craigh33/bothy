@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/infrastructure"
+	"github.com/craigh33/bothy/internal/project/checkout"
+	"github.com/craigh33/bothy/internal/project/infrastructure"
 )
 
 func TestInfrastructure(t *testing.T) {
@@ -34,7 +34,7 @@ func exportFixture(t *testing.T, tool string) string {
 		t.Fatal(err)
 	}
 	input := filepath.Join(dir, "environment.yaml")
-	file := filepath.Join(dir, config.ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func exportFixture(t *testing.T, tool string) string {
 func verifyInfrastructure(t *testing.T, dir, tool, bin string) {
 	t.Helper()
 	input := filepath.Join(dir, "environment.yaml")
-	file := filepath.Join(dir, config.ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	var err error
 	out := runKind(t, dir, bin, "infra", "import", input, "--json")
 	var review infrastructure.Review

@@ -10,14 +10,15 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
-	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 // Workspace belongs to the UI thread. Workers receive copies and publish their results through dispatch.
 type Workspace struct {
-	broker                app.PreviewBroker
+	broker                sharing.Broker
 	Current               workspace.Workspace
 	Snapshot              app.Snapshot
 	Selection             *app.Selection
@@ -52,7 +53,7 @@ type Workspace struct {
 // NewWorkspace connects a client to a serial UI event loop.
 func NewWorkspace(client app.Client, dispatch func(func()), changed func()) *Workspace {
 	return &Workspace{
-		broker:        app.PlatformPreviews(),
+		broker:        sharing.Platform(),
 		home:          client.Home,
 		transition:    client.Transition,
 		dispatch:      dispatch,

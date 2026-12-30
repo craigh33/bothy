@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/helm"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/deploy/helm"
+	"github.com/craigh33/bothy/internal/host/store"
 )
 
 // Operate performs an action against the previously deployed workspace.

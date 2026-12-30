@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
 )
 
 func (w *Workspace) watchPipe(id string) string {

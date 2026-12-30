@@ -7,7 +7,7 @@ import (
 	"syscall"
 
 	"github.com/craigh33/bothy/internal/cli"
-	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/host/command"
 )
 
 var version = "dev"

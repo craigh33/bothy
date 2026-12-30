@@ -9,6 +9,7 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 )
 
 const (
@@ -39,9 +40,9 @@ func (d *frame) drawTools() {
 	case p.result != nil:
 		badge, style = "Success", d.good
 		switch {
-		case errors.Is(p.resultErr, app.ErrSharePending):
+		case errors.Is(p.resultErr, sharing.ErrPending):
 			badge, style = "Pending", d.warn
-		case errors.Is(p.resultErr, app.ErrShareUnknown):
+		case errors.Is(p.resultErr, sharing.ErrUnknown):
 			badge, style = "Unknown", d.warn
 		case p.resultErr != nil:
 			badge, style = "Failed", d.warn

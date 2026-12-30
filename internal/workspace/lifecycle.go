@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/compose"
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 var errReviewChanged = errors.New("configuration or service selection changed, review the action again")

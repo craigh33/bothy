@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/desktop/viewmodel/settings"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
 )
 
 func TestOpen(t *testing.T) {

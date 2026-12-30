@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/function"
+	"github.com/craigh33/bothy/internal/cloud/function"
+	"github.com/craigh33/bothy/internal/project/checkout"
 )
 
 // Invoke uses the launch snapshot and the current binding of the recorded Docker container.
@@ -20,7 +20,7 @@ func (w *Workspace) Invoke(ctx context.Context, service, fixture string) (functi
 	if !ok || !slices.Contains(state.Selected, service) {
 		return function.Result{}, errors.New("select a function enabled at launch")
 	}
-	data, err := target.Fixture(config.ProjectDir(w.File), fixture)
+	data, err := target.Fixture(checkout.Root(w.File), fixture)
 	if err != nil {
 		return function.Result{}, err
 	}

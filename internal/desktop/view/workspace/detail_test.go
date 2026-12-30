@@ -11,8 +11,8 @@ import (
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
-	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func TestExternalDetails(t *testing.T) {

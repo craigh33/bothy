@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/approval"
+	"github.com/craigh33/bothy/internal/workspace/approval"
 )
 
 func TestTrustWorktrees(t *testing.T) {

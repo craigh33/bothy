@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 

@@ -9,7 +9,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/app/sharing"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 type previewReview struct {
@@ -21,13 +22,13 @@ func (d *dashboardSession) reviewPreview(project string) {
 	if project == "" {
 		return
 	}
-	p, err := app.ReadPreview(d.w.File, project)
+	p, err := sharing.Read(d.w.File, project)
 	if err != nil {
 		d.message = err.Error()
 		return
 	}
 	now := time.Now()
-	if !app.PreviewActionsFor(p, now).Open {
+	if !sharing.ActionsFor(p, now).Open {
 		d.message = "This team preview has expired."
 		return
 	}
@@ -38,7 +39,7 @@ func (d *dashboardSession) reviewPreview(project string) {
 		target:  project + " · " + d.w.File, confirm: true,
 		form: &app.Tool{
 			Title: "Open team preview", Description: "Opening in your browser…",
-			Confirm: strings.Join(app.PreviewLines(p, now, fmt.Sprintf), "\n"),
+			Confirm: strings.Join(sharing.Lines(p, now, fmt.Sprintf), "\n"),
 		},
 	}
 }
@@ -56,7 +57,7 @@ func (d *dashboardSession) confirmPreview(ctx context.Context, e *tcell.EventKey
 		done := make(chan toolResult, 1)
 		d.toolDone = done
 		go func() {
-			done <- toolResult{err: app.OpenPreview(ctx, review.file, review.project, review.link)}
+			done <- toolResult{err: sharing.Open(ctx, review.file, review.project, review.link)}
 		}()
 	default:
 		p.scrollPage(e)

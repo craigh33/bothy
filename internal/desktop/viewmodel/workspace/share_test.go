@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/previewbroker"
+	"github.com/craigh33/bothy/internal/app/sharing"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 )
 
 func TestReviewShare(t *testing.T) {
@@ -25,7 +25,7 @@ func TestReviewShare(t *testing.T) {
 	}
 	var requests, published int
 	enabled := false
-	m.broker = app.PreviewBroker{
+	m.broker = sharing.Broker{
 		Available: func() bool { return enabled },
 		Review:    func(context.Context, string, string) (previewbroker.Offer, error) { requests++; return offer, nil },
 		Publish: func(_ context.Context, _, _ string, reviewed previewbroker.Offer) (previewbroker.Offer, error) {
@@ -72,7 +72,7 @@ func TestReviewShare(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
 		want string
-	}{{app.ErrSharePending, "confirm"}, {app.ErrShareUnknown, "unknown"}} {
+	}{{sharing.ErrPending, "confirm"}, {sharing.ErrUnknown, "unknown"}} {
 		address = ""
 		m.broker.Publish = func(context.Context, string, string, previewbroker.Offer) (previewbroker.Offer, error) {
 			return previewbroker.Offer{}, tc.err

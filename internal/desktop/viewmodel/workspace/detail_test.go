@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
-	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func TestOverview(t *testing.T) {
@@ -132,7 +133,7 @@ func TestCanOpenPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := time.Date(2027, 12, 31, 23, 59, 59, 0, time.UTC)
-	p, err := app.ReadPreview(file, "api")
+	p, err := sharing.Read(file, "api")
 	if err != nil {
 		t.Fatal(err)
 	}

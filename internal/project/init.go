@@ -14,7 +14,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/checkout"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 type service struct {
@@ -53,7 +54,7 @@ func Init(image, composeFile string, port int, addons, connect []string) error {
 	if err != nil {
 		return err
 	}
-	existing, err := config.InDirectory(cwd)
+	existing, err := checkout.InDirectory(cwd)
 	if err != nil {
 		return err
 	}
@@ -85,7 +86,7 @@ func Init(image, composeFile string, port int, addons, connect []string) error {
 	} else if !errors.Is(err, os.ErrExist) {
 		return err
 	}
-	f, err := root.OpenFile(config.ProjectFile, os.O_CREATE|os.O_WRONLY|os.O_EXCL, fileMode)
+	f, err := root.OpenFile(checkout.DefaultFile, os.O_CREATE|os.O_WRONLY|os.O_EXCL, fileMode)
 	if err != nil {
 		return err
 	}

@@ -11,10 +11,13 @@ import (
 	"path/filepath"
 )
 
-// LocalOverlay contains the built-in Kubernetes resources relative to the bundle root.
+// AddonBase contains the reusable Kustomize bases for workspace services.
+const AddonBase = "deployments/k8s/base"
+
+// LocalOverlay contains bootstrap resources for clusters created by Bothy.
 const LocalOverlay = "deployments/k8s/overlays/local"
 
-//go:embed assets k8s/overlays/local skaffold.yaml
+//go:embed assets k8s/base k8s/overlays/local skaffold.yaml
 var assets embed.FS
 
 func bundleName() (string, error) {

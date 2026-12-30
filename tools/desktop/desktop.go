@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/host/command"
 	"github.com/craigh33/bothy/tools/desktop/internal/homebrew"
 	"github.com/craigh33/bothy/tools/desktop/internal/macos"
 )

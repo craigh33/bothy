@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/craigh33/bothy/internal/approval"
+	"github.com/craigh33/bothy/internal/workspace/approval"
 )
 
 func (cmd *invocation) trustArgs(args []string) error {

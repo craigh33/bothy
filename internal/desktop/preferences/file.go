@@ -10,7 +10,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/craigh33/bothy/internal/desktop/viewmodel/settings"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
 )
 
 // File retains the source reviewed by the user, including a symlink's target.

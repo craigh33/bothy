@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/compose"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/function"
+	"github.com/craigh33/bothy/internal/cloud/function"
+	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/tests/mocks"
 )
 
@@ -26,7 +26,7 @@ func TestInvoke(t *testing.T) {
 	}))
 	defer srv.Close()
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
-	w := Workspace{File: filepath.Join("../../examples/function", config.ProjectFile)}
+	w := Workspace{File: filepath.Join("../../examples/function", checkout.DefaultFile)}
 	w.Namespace = "bothy-demo"
 	w.State = State{
 		Namespace: w.Namespace, Runtime: compose.Runtime, ClusterID: "engine", Cluster: "local",

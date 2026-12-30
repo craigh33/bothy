@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/emulator"
-	"github.com/craigh33/bothy/internal/queue"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/cloud/emulator"
+	"github.com/craigh33/bothy/internal/cloud/queue"
+	"github.com/craigh33/bothy/internal/host/store"
 )
 
 func TestComposeQueues(t *testing.T) {

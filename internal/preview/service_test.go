@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
 	"github.com/craigh33/bothy/internal/preview"
 	mocks "github.com/craigh33/bothy/tests/mocks/preview"
 )

@@ -16,8 +16,8 @@ import (
 	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/tools"
-	"github.com/craigh33/bothy/internal/proxy"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/proxy"
 )
 
 func (p *Panel) prepare(w workspace.Workspace, t app.Tool, values map[string]string, form dialog.Dialog) {

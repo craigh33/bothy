@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/command"
-	"github.com/craigh33/bothy/internal/images"
-	"github.com/craigh33/bothy/internal/ministack"
-	"github.com/craigh33/bothy/internal/stack"
+	"github.com/craigh33/bothy/internal/cloud/ministack"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/images"
+	"github.com/craigh33/bothy/internal/deploy/stack"
+	"github.com/craigh33/bothy/internal/host/command"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 

@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // ServicesFile holds project switches independently of the running launch.

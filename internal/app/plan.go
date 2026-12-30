@@ -9,10 +9,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/infrastructure"
-	"github.com/craigh33/bothy/internal/postgres"
+	"github.com/craigh33/bothy/internal/addons/postgres"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/project/checkout"
+	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/project/infrastructure"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -44,7 +45,7 @@ func Project(home, file, environment string) (workspace.Workspace, error) {
 		return w, err
 	}
 	if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
-		path, err = config.InDirectory(path)
+		path, err = checkout.InDirectory(path)
 		if err != nil {
 			return w, err
 		}
@@ -113,7 +114,7 @@ func (p *Plan) build(v map[string]string) error {
 		if err != nil {
 			return err
 		}
-		p.initDir, p.file = dir, filepath.Join(dir, config.ProjectFile)
+		p.initDir, p.file = dir, filepath.Join(dir, checkout.DefaultFile)
 		p.args = []string{Init}
 		p.flags(v, imageField, portField, "compose", addons, "connect")
 		return nil

@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/craigh33/bothy/internal/linked"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/linked"
 )
 
 func (cmd *invocation) linked(action, name string, w *workspace.Workspace) error {

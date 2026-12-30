@@ -31,7 +31,13 @@ func TestInstall(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"deployments/skaffold.yaml", "deployments/assets/zot/config.json", "deployments/k8s/overlays/local/postgres/kustomization.yaml"} {
+	for _, path := range []string{
+		"deployments/skaffold.yaml",
+		"deployments/assets/zot/config.json",
+		"deployments/k8s/base/postgres/kustomization.yaml",
+		"deployments/k8s/overlays/local/kind/config.yaml",
+		"deployments/k8s/overlays/local/apple/kustomization.yaml",
+	} {
 		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
 			t.Error(err)
 		}

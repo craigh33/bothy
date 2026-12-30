@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/craigh33/bothy/internal/previewbroker"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 
 	"bytes"
 	"encoding/json"
@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 )
 
 func TestPreview(t *testing.T) {
@@ -76,7 +76,7 @@ func TestPreviewActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	if err := cmd.share(t.Context(), app.PreviewBroker{}, "api", strings.NewReader(""), &output); err == nil {
+	if err := cmd.share(t.Context(), sharing.Broker{}, "api", strings.NewReader(""), &output); err == nil {
 		t.Fatal("publishing enabled")
 	}
 	var report previewReport
@@ -129,7 +129,7 @@ func TestShare(t *testing.T) {
 		ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
 	}
 	published := 0
-	broker := app.PreviewBroker{
+	broker := sharing.Broker{
 		Available: func() bool { return true },
 		Review:    func(context.Context, string, string) (previewbroker.Offer, error) { return offer, nil },
 		Publish: func(_ context.Context, _, _ string, reviewed previewbroker.Offer) (previewbroker.Offer, error) {
@@ -158,7 +158,7 @@ func TestShare(t *testing.T) {
 		"api",
 		strings.NewReader("y\n"),
 		&out,
-	); !errors.Is(err, app.ErrShareCancelled) ||
+	); !errors.Is(err, sharing.ErrCancelled) ||
 		published != 0 {
 		t.Fatal(err)
 	}

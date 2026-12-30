@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/command"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/host/command"
+	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 // View selects additional data to fetch alongside service health.
@@ -198,4 +198,16 @@ func eventLines(ctx context.Context, w *workspace.Workspace, row status.Service,
 		return nil, err
 	}
 	return row.Events(data, warningsOnly)
+}
+
+// Preview returns the declared link for a single managed service in this snapshot.
+func (s *Snapshot) Preview(project string) config.Preview {
+	if s.SelectionErr == nil {
+		for _, item := range s.Selections {
+			if item.Name == project {
+				return item.Preview
+			}
+		}
+	}
+	return config.Preview{}
 }

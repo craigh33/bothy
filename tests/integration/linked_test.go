@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craigh33/bothy/internal/linked"
+	"github.com/craigh33/bothy/internal/workspace/linked"
 )
 
 func (k kindSuite) linked(t *testing.T) {

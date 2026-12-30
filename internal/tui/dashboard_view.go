@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"math"
 	"os"
 	"strings"
 	"unicode"
@@ -10,7 +9,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/mattn/go-runewidth"
 
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/tui/detail"
 )
 
 const (
@@ -291,49 +290,11 @@ func (d *frame) drawTabs(y int) int {
 	return y
 }
 
-func (d *frame) metricLines() []string {
-	const legendWidth = 25
-	r := d.rows[d.index]
-	u := r.Usage
-	if u == nil {
-		return []string{"Waiting for a sample from every current pod."}
-	}
-	h := d.history[r.Name]
-	h = h[max(0, len(h)-d.width+legendWidth):]
-	return []string{
-		fmt.Sprintf("%.1f mCPU    %.1f MiB working set    %d pods", u.CPU, float64(u.Memory)/bytesPerMiB, len(r.Pods)),
-		sparkline("CPU", h),
-		sparkline("RAM", h),
-	}
-}
-
-func sparkline(key string, history []status.Usage) string {
-	var vals []float64
-	peak := 0.0
-	for _, point := range history {
-		value := point.CPU
-		if key == "RAM" {
-			value = float64(point.Memory) / bytesPerMiB
-		}
-		vals = append(vals, value)
-		peak = max(peak, value)
-	}
-	var bar strings.Builder
-	levels := []rune("▁▂▃▄▅▆▇█")
-	for _, v := range vals {
-		level := 0
-		if peak > 0 {
-			level = int(math.Round(float64(len(levels)-1) * v / peak))
-		}
-		bar.WriteRune(levels[level])
-	}
-	return fmt.Sprintf("%s  %s   peak %.1f", key, bar.String(), peak)
-}
-
 func (d *frame) visibleLines() []string {
 	lines := d.lines
 	if d.view == metrics && len(d.rows) > 0 {
-		lines = d.metricLines()
+		row := d.rows[d.index]
+		lines = detail.Metrics(row, d.history[row.Name], d.width)
 	}
 	if d.detailErr != nil {
 		lines = []string{d.detailErr.Error()}

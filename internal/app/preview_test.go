@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/craigh33/bothy/internal/app/sharing"
 )
 
 func TestPreview(t *testing.T) {
@@ -23,7 +25,7 @@ func TestPreview(t *testing.T) {
 	snap := Inspect(t.Context(), w, "api", Overview)
 	p := snap.Preview("api")
 	if p.URL == "" || snap.Preview("other").URL != "" ||
-		!slices.Contains(PreviewLines(p, time.Now(), fmt.Sprintf), "Expires  2020-01-01T00:00:00Z · Expired") {
+		!slices.Contains(sharing.Lines(p, time.Now(), fmt.Sprintf), "Expires  2020-01-01T00:00:00Z · Expired") {
 		t.Fatal(snap)
 	}
 	tool, err := Prepare(w, "preview", map[string]string{Service: "api"})

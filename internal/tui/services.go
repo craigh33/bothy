@@ -2,9 +2,7 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/workspace"
@@ -15,28 +13,6 @@ type serviceEditor struct {
 
 	index   int
 	problem string
-}
-
-func serviceSummary(data app.Snapshot) string {
-	if data.SelectionErr != nil {
-		return "Service settings unavailable · t details"
-	}
-	var external, disabled, groups []string
-	for _, row := range data.External {
-		external = append(external, row.Name+" ("+string(row.Owner)+")")
-	}
-	if len(external) > 0 {
-		groups = append(groups, "Read-only   "+strings.Join(external, ", "))
-	}
-	for _, row := range data.Selections {
-		if !row.Enabled {
-			disabled = append(disabled, row.Name)
-		}
-	}
-	if len(disabled) > 0 {
-		groups = append(groups, fmt.Sprintf("Disabled (%d)   %s", len(disabled), strings.Join(disabled, ", ")))
-	}
-	return strings.Join(groups, "   ·   ")
 }
 
 func (d *dashboardSession) openServices() {
