@@ -77,3 +77,49 @@ func TestFunctionModel(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueModel(t *testing.T) {
+	if exec.Command("docker", "compose", "version").Run() != nil {
+		t.Skip("Compose CLI unavailable")
+	}
+	dir, err := filepath.Abs("../../examples/function")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Read(filepath.Join(dir, ".bothy", "queues.yaml"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := compose.Engine{Runner: command.Executor{}}
+	plan, err := cfg.Compose.Preview(dir, "fixture", "")
+	if err != nil || len(plan.Services) != 6 || len(plan.Findings) > 0 {
+		t.Fatal(plan, err)
+	}
+	cfg.Compose.AzureKey = []byte("local-test")
+	resolved, err := engine.Resolve(t.Context(), dir, *cfg.Compose, plan, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(
+		"docker",
+		"compose",
+		"--project-name",
+		plan.Project,
+		"--profile",
+		"lambda",
+		"--file",
+		"-",
+		"config",
+		"--services",
+	)
+	cmd.Stdin = bytes.NewReader(resolved)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(string(out), err)
+	}
+	for _, svc := range plan.Services {
+		if !bytes.Contains(out, []byte(svc.Name)) {
+			t.Error("missing service", svc.Name)
+		}
+	}
+}

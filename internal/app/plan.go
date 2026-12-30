@@ -287,7 +287,11 @@ func (p *Plan) database(v map[string]string) error {
 }
 
 func (p *Plan) inspect(v map[string]string) error {
-	if p.tool.ID == Invoke {
+	if p.tool.ID == Listen {
+		p.args = append(p.args, "--once", "--", v[Service])
+		return nil
+	}
+	if p.tool.ID == Invoke || p.tool.ID == Publish {
 		if !filepath.IsLocal(v[inputField]) {
 			return errors.New("choose a fixture inside the project")
 		}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/function"
+	"github.com/craigh33/bothy/internal/queue"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -188,5 +189,41 @@ func TestPrepareInvoke(t *testing.T) {
 	values[inputField] = "../secret"
 	if _, err = Prepare(w, Invoke, values); err == nil {
 		t.Fatal("accepted an external file")
+	}
+}
+
+func TestPrepareQueues(t *testing.T) {
+	w, err := Project(t.TempDir(), "../../examples/function/.bothy/queues.yaml", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.State.Namespace = w.Namespace
+	w.State.Phase = phaseRunning
+	w.State.Compose = &compose.Instance{Functions: map[string]function.Target{
+		"echo":     {Protocol: "lambda", Port: 8080, Trigger: &queue.Trigger{Provider: queue.SQS, Queue: "orders"}},
+		"receipts": {Protocol: "http", Port: 8080},
+	}}
+	for _, tc := range []struct {
+		action string
+		args   []string
+	}{
+		{Publish, []string{"--", "echo", "events/order.json"}},
+		{Listen, []string{"--once", "--", "echo"}},
+	} {
+		values := map[string]string{Service: "echo", inputField: "events/order.json"}
+		p, err := Prepare(w, tc.action, values)
+		if err != nil || p.Confirmation() == "" ||
+			!slices.Equal(p.args, append([]string{tc.action, "-w", w.Owner}, tc.args...)) {
+			t.Error(err, p.args)
+		}
+		values[Service] = "receipts"
+		if _, err = Prepare(w, tc.action, values); err == nil {
+			t.Error("accepted a function without a trigger")
+		}
+		w.State.CleanupPending = true
+		if _, err = Prepare(w, tc.action, nil); err == nil {
+			t.Error("allowed consumption during cleanup")
+		}
+		w.State.CleanupPending = false
 	}
 }

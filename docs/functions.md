@@ -2,6 +2,8 @@
 
 Send one JSON file to a running [Compose service](compose.md). Bothy checks the Docker context, container identity and current loopback port before sending the request. You don’t need a cluster, a cloud account or a queue.
 
+To exercise delivery, retries and acknowledgement, [attach a local queue trigger](queue-triggers.md).
+
 ## Try the example
 
 From a Bothy checkout, build the [Go order handler](../examples/function/cmd/receipts) on your local Docker engine.

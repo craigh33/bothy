@@ -84,7 +84,7 @@ func (c client) ensure(service string, port int, r config.CloudResources) error 
 	switch service {
 	case config.GCS:
 		for _, bucket := range r.Buckets {
-			if err := c.create(
+			if err := c.create(context.Background(),
 				bucketPath+"/"+bucket,
 				bucketPath+"?project="+config.CloudProject,
 				`{"name":"`+bucket+`"}`,
@@ -96,14 +96,14 @@ func (c client) ensure(service string, port int, r config.CloudResources) error 
 	case config.PubSub:
 		for _, topic := range r.Topics {
 			path := "/v1/" + topics + topic
-			if err := c.create(path, path, "{}", ""); err != nil {
+			if err := c.create(context.Background(), path, path, "{}", ""); err != nil {
 				return fmt.Errorf("topic %s: %w", topic, err)
 			}
 		}
 		for _, sub := range slices.Sorted(maps.Keys(r.Subscriptions)) {
 			path := "/v1/" + subscriptions + sub
 			topic := topics + r.Subscriptions[sub]
-			if err := c.create(path, path, `{"topic":"`+topic+`"}`, topic); err != nil {
+			if err := c.create(context.Background(), path, path, `{"topic":"`+topic+`"}`, topic); err != nil {
 				return fmt.Errorf("subscription %s: %w", sub, err)
 			}
 		}
@@ -114,8 +114,8 @@ func (c client) ensure(service string, port int, r config.CloudResources) error 
 }
 
 // create only writes on a confirmed absence. In particular, never replace a subscription with pending messages.
-func (c client) create(lookup, path, body, topic string) error {
-	result, err := c.request(http.MethodGet, lookup, "")
+func (c client) create(ctx context.Context, lookup, path, body, topic string) error {
+	result, err := c.request(ctx, http.MethodGet, lookup, "")
 	if err != nil {
 		return err
 	}
@@ -125,7 +125,7 @@ func (c client) create(lookup, path, body, topic string) error {
 		if strings.HasPrefix(path, bucketPath) {
 			method = http.MethodPost
 		}
-		result, err = c.request(method, path, body)
+		result, err = c.request(ctx, method, path, body)
 		if err != nil {
 			return err
 		}
@@ -150,8 +150,8 @@ func (c client) create(lookup, path, body, topic string) error {
 	return nil
 }
 
-func (c client) request(method, path, body string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(context.Background(), method, c.endpoint+path, strings.NewReader(body))
+func (c client) request(ctx context.Context, method, path, body string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.endpoint+path, strings.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

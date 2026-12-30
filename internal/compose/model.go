@@ -45,6 +45,9 @@ func (e Engine) Resolve(ctx context.Context, dir string, s Spec, p Plan, owner s
 	if err = resolved.validate(p, owner); err != nil {
 		return nil, err
 	}
+	if err = resolved.addEmulators(p, owner, s.AzureKey); err != nil {
+		return nil, err
+	}
 	if err = resolved.applyLinks(s.Links); err != nil {
 		return nil, err
 	}
@@ -66,7 +69,7 @@ func (m model) validate(p Plan, owner string) error {
 	}
 	selected := []string{}
 	for _, svc := range p.Services {
-		if svc.Enabled {
+		if svc.Enabled && svc.Emulator == "" {
 			selected = append(selected, svc.Name)
 		}
 	}
@@ -74,7 +77,7 @@ func (m model) validate(p Plan, owner string) error {
 		return errors.New("resolved Compose services differ from the plan")
 	}
 	for _, svc := range p.Services {
-		if !svc.Enabled {
+		if !svc.Enabled || svc.Emulator != "" {
 			continue
 		}
 		fields := m.Services[svc.Name]

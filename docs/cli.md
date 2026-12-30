@@ -8,6 +8,8 @@ For a [Compose workspace](compose.md), use `bothy plan`, `bothy up`, `bothy wait
 
 Run `bothy invoke receipts events/order.json --json` to [replay a fixture](functions.md) against a function enabled at launch. Omit `--json` for just the response body or the status of an empty response.
 
+For a [local queue trigger](queue-triggers.md), run `bothy publish receipts events/order.json` and `bothy listen receipts`. Use `bothy listen receipts --once --json` to process at most one message.
+
 ## Import infrastructure
 
 Use `bothy infra import environment.json --json` to [review an export](infrastructure.md) or `bothy infra undo` to review the previous one. Repeat with `--apply REVIEW_ID` to save it. Launch separately.

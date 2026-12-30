@@ -121,7 +121,7 @@ func TestExistingSubscription(t *testing.T) {
 			}))
 			defer server.Close()
 			c := client{endpoint: server.URL, http: server.Client()}
-			err := c.create("/sub", "/sub", "", topics+"orders")
+			err := c.create(t.Context(), "/sub", "/sub", "", topics+"orders")
 			if err == nil || strings.Contains(err.Error(), "hidden") {
 				t.Fatal(err)
 			}

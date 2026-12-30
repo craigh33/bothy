@@ -41,6 +41,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | Private preview lifecycle | [Platform integration](private-previews.md), [preview](../internal/preview) |
 | Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
 | Local Google and Azure resources | [Declarations](../internal/config/resources.go), [emulator clients](../internal/emulator) |
+| Queue delivery, retries and poison destinations | [queue](../internal/queue), [emulator adapters](../internal/emulator), [workspace](../internal/workspace/queue.go) |
 | MongoDB credentials and storage | [mongodb](../internal/mongodb), [replica set configuration](../internal/config/mongodb.go) |
 | Service health and metrics | [status](../internal/status) |
 | Explicit read-only attachments to team deployments | [linked](../internal/linked) |

@@ -27,6 +27,7 @@ type invocation struct {
 	previous, follow, warnings, pods, metrics bool
 	openPreview, sharePreview                 bool
 	clone, asJSON, repair, offline, agent     bool
+	once                                      bool
 	selector, environment                     string
 	provider                                  string
 	reset, watchConfig                        bool
@@ -48,7 +49,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 	}
 	if slices.Contains(
 		[]string{
-			actionInvoke, actionInfra, actionSettings, actionWait,
+			actionPublish, actionListen, actionInvoke, actionInfra, actionSettings, actionWait,
 			actionCheck,
 			actionList,
 			actionPorts,
@@ -119,7 +120,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
 		cmd.flags.BoolVar(&cmd.allowHooks, "allow-hooks", false, "allow reviewed Skaffold host hooks")
 		cmd.flags.BoolVar(&cmd.allowBuild, "allow-build", false, "allow reviewed local Dockerfile builds on Kind")
-	case actionInvoke, actionAttach, actionStatus, actionEvents, actionLogs:
+	case actionPublish, actionListen, actionInvoke, actionAttach, actionStatus, actionEvents, actionLogs:
 		cmd.inspectionFlags(action)
 	case actionList:
 		cmd.flags.BoolVar(&cmd.offline, "offline", false, "show saved workspaces without checking live status")
@@ -214,6 +215,18 @@ func (cmd *invocation) launchFlags() {
 
 func (cmd *invocation) inspectionFlags(action string) {
 	switch action {
+	case actionListen, actionPublish:
+		if action == actionListen {
+			cmd.flags.BoolVar(&cmd.once, "once", false, "poll once and process at most one message")
+		}
+		cmd.flags.Usage = func() {
+			if action == actionListen {
+				fmt.Fprintln(os.Stdout, "Usage: bothy listen SERVICE [--once] [options]")
+			} else {
+				fmt.Fprintln(os.Stdout, "Usage: bothy publish SERVICE FILE [options]")
+			}
+			cmd.flags.PrintDefaults()
+		}
 	case actionInvoke:
 		cmd.flags.Usage = func() {
 			fmt.Fprintln(os.Stdout, "Usage: bothy invoke SERVICE FILE [options]")
@@ -243,7 +256,7 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 		return cmd.skaffoldArgs(args)
 	case actionTrust:
 		return cmd.trustArgs(args)
-	case actionInvoke, actionCheck, actionStatus, actionEvents:
+	case actionPublish, actionListen, actionInvoke, actionCheck, actionStatus, actionEvents:
 		return cmd.inspectionArgs(action, args)
 	case actionEnable, actionDisable, actionServices, actionUse:
 		return cmd.selectionArgs(action, args)
@@ -274,9 +287,14 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 
 func (cmd *invocation) inspectionArgs(action string, args []string) error {
 	switch action {
-	case actionInvoke:
+	case actionListen:
+		if len(args) != 1 || args[0] == "" {
+			return errors.New("usage: bothy listen SERVICE [--once]")
+		}
+		return nil
+	case actionPublish, actionInvoke:
 		if len(args) != 2 || args[0] == "" || args[1] == "" {
-			return errors.New("usage: bothy invoke SERVICE FILE")
+			return fmt.Errorf("usage: bothy %s SERVICE FILE", action)
 		}
 		return nil
 	case actionCheck:

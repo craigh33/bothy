@@ -1,0 +1,19 @@
+name: order-queues
+compose:
+  files: [compose.yaml]
+  profiles: [lambda]
+  functions:
+    echo:
+      protocol: lambda
+      port: 8080
+      trigger: {provider: sqs, queue: orders}
+    events:
+      protocol: cloudevent
+      port: 8080
+      path: /pubsub
+      trigger: {provider: pubsub, topic: orders, subscription: shipping}
+    receipts:
+      protocol: http
+      port: 8080
+      path: /queue
+      trigger: {provider: azurite, queue: orders}

@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/craigh33/bothy/internal/queue"
 )
 
 const (
@@ -26,14 +28,20 @@ const (
 
 // Target describes a container port. Docker chooses the loopback host port.
 type Target struct {
-	Protocol string `json:"protocol"`
-	Port     int    `json:"port"`
-	Path     string `json:"path,omitempty"`
+	Trigger  *queue.Trigger `json:"trigger,omitempty"`
+	Protocol string         `json:"protocol"`
+	Port     int            `json:"port"`
+	Path     string         `json:"path,omitempty"`
 }
 
 var route = regexp.MustCompile("^/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]*$")
 
 func (t Target) Validate() error {
+	if t.Trigger != nil {
+		if err := t.Trigger.Validate(t.Protocol); err != nil {
+			return err
+		}
+	}
 	if t.Port < 1 || t.Port > maxPort {
 		return errors.New("specify the function's container port")
 	}
@@ -63,6 +71,18 @@ func (t Target) Fixture(dir, file string) ([]byte, error) {
 	if err := t.Validate(); err != nil {
 		return nil, err
 	}
+	data, err := ReadFixture(dir, file)
+	if err != nil {
+		return nil, err
+	}
+	if t.Protocol == cloudEvent && !validEnvelope(data) {
+		return nil, errors.New("expected a CloudEvent with specversion 1.0, id, source and type")
+	}
+	return data, nil
+}
+
+// ReadFixture loads a JSON object before any provider-specific wrapping.
+func ReadFixture(dir, file string) ([]byte, error) {
 	if !filepath.IsLocal(file) {
 		return nil, errors.New("use a fixture path inside the checkout")
 	}
@@ -87,9 +107,6 @@ func (t Target) Fixture(dir, file string) ([]byte, error) {
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 || data[0] != '{' || !json.Valid(data) {
 		return nil, errors.New("expected one JSON object")
-	}
-	if t.Protocol == cloudEvent && !validEnvelope(data) {
-		return nil, errors.New("expected a CloudEvent with specversion 1.0, id, source and type")
 	}
 	return data, nil
 }

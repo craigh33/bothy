@@ -207,10 +207,10 @@ jobs:
         run: |
           docker build --tag bothy-example-receipts:local --file Dockerfile.receipts .
           docker build --tag bothy-example-lambda:local .
-      - name: Verify isolated Compose workspaces, function replay and retained volumes
+      - name: Verify Compose lifecycle, function replay and local queue triggers
         env:
           BOTHY_TEST_COMPOSE: "1"
-        run: go test -v -tags integration -timeout 4m ./tests/integration -run '^TestCompose(Lifecycle|Functions)$'
+        run: go test -v -tags integration -timeout 8m ./tests/integration -run '^TestCompose(Lifecycle|Functions|Queues)$'
 
   kind:
     if: always() && github.event_name != 'schedule'

@@ -22,6 +22,7 @@ const Runtime = "compose"
 
 // Spec preserves file order. Paths are relative to the project root.
 type Spec struct {
+	AzureKey  []byte `yaml:"-" json:"-"`
 	Functions map[string]function.Target
 	Connect   map[string][]string
 	Links     map[string][]Link `yaml:"-" json:"-"`
@@ -45,6 +46,7 @@ type Plan struct {
 }
 
 type Service struct {
+	Emulator string           `json:"emulator,omitempty"`
 	Function *function.Target `json:"function,omitempty"`
 	Name     string           `json:"name"`
 	Enabled  bool             `json:"enabled"`
@@ -93,12 +95,7 @@ func (s Spec) Preview(dir, id, profile string) (Plan, error) {
 	if len(services) == 0 {
 		return Plan{}, errors.New("expected at least one Compose service")
 	}
-	for name := range s.Connect {
-		if _, ok := services[name]; !ok {
-			return Plan{}, errors.New("compose.connect must name declared services")
-		}
-	}
-	if err := s.bindFunctions(services); err != nil {
+	if err := s.bindServices(services); err != nil {
 		return Plan{}, err
 	}
 	available := map[string]bool{}
@@ -116,10 +113,18 @@ func (s Spec) Preview(dir, id, profile string) (Plan, error) {
 			return Plan{}, errors.New("unknown Compose profile")
 		}
 	}
+	if err := p.addEmulators(services); err != nil {
+		return Plan{}, err
+	}
 	return p, nil
 }
 
-func (s Spec) bindFunctions(services map[string]Service) error {
+func (s Spec) bindServices(services map[string]Service) error {
+	for name := range s.Connect {
+		if _, ok := services[name]; !ok {
+			return errors.New("compose.connect must name declared services")
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(s.Functions)) {
 		svc, ok := services[name]
 		if !ok {
