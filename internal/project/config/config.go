@@ -16,6 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/infrastructure"
 )
 
@@ -306,7 +307,7 @@ func (c *Config) Resolve(o Options) error {
 	if err := c.loadInfrastructure(o); err != nil {
 		return fmt.Errorf("%w: %w", ErrInfrastructure, err)
 	}
-	base := ProjectDir(o.File)
+	base := checkout.Root(o.File)
 	if o.Checkout {
 		base = "."
 	}

@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/project/checkout"
 )
 
 type kindSuite struct {
@@ -118,7 +118,10 @@ func (k kindSuite) workspaces(t *testing.T) {
 	if first == second {
 		t.Fatal("same-name shops share credentials")
 	}
-	if err := os.Rename(filepath.Join(dirs[0], config.ProjectFile), filepath.Join(dirs[0], "moved.yaml")); err != nil {
+	if err := os.Rename(
+		filepath.Join(dirs[0], checkout.DefaultFile),
+		filepath.Join(dirs[0], "moved.yaml"),
+	); err != nil {
 		t.Fatal(err)
 	}
 	runKind(t, k.root, k.binary, "down", "-w", ids[dirs[0]])
@@ -165,7 +168,7 @@ func (k kindSuite) workspaceIDs(t *testing.T, dirs, addresses []string) map[stri
 		if row.ID == "" || row.Phase != "running" || row.Ready != 1 || row.Total != 1 {
 			t.Fatalf("unexpected readiness: %+v", row)
 		}
-		ids[config.ProjectDir(row.Path)] = row.ID
+		ids[checkout.Root(row.Path)] = row.ID
 	}
 	for i, dir := range dirs {
 		var ports map[string]string
@@ -261,7 +264,7 @@ func (k kindSuite) namespace(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	for _, row := range list {
-		if config.ProjectDir(row.Path) == dir {
+		if checkout.Root(row.Path) == dir {
 			return "bothy-" + row.ID
 		}
 	}

@@ -199,3 +199,15 @@ func eventLines(ctx context.Context, w *workspace.Workspace, row status.Service,
 	}
 	return row.Events(data, warningsOnly)
 }
+
+// Preview returns the declared link for a single managed service in this snapshot.
+func (s *Snapshot) Preview(project string) config.Preview {
+	if s.SelectionErr == nil {
+		for _, item := range s.Selections {
+			if item.Name == project {
+				return item.Preview
+			}
+		}
+	}
+	return config.Preview{}
+}

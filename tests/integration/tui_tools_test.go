@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -37,7 +38,7 @@ func TestDashboardTools(t *testing.T) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, config.ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	k.dashboard(t, dir, 30*time.Second, func(d dashboardTerminal) {
 		d.wait(t, "Workspaces")
 		d.tool(t, "init")

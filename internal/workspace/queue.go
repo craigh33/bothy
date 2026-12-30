@@ -18,7 +18,7 @@ import (
 	"github.com/craigh33/bothy/internal/cloud/queue"
 	"github.com/craigh33/bothy/internal/deploy/compose"
 	"github.com/craigh33/bothy/internal/host/store"
-	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/project/checkout"
 )
 
 const (
@@ -102,7 +102,7 @@ func (w *Workspace) Publish(ctx context.Context, service, file string) (queue.Re
 	if err != nil {
 		return queue.Result{}, err
 	}
-	data, err := function.ReadFixture(config.ProjectDir(w.File), file)
+	data, err := function.ReadFixture(checkout.Root(w.File), file)
 	if err != nil {
 		return queue.Result{}, err
 	}

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/project/checkout"
 )
 
 func TestProjectDotfiles(t *testing.T) {
@@ -46,7 +46,7 @@ func TestProjectDotfiles(t *testing.T) {
 		t.Fatal(out)
 	}
 	project, err := app.Project(home, dir, "")
-	if err != nil || !strings.HasSuffix(project.File, config.ProjectFile) {
+	if err != nil || !strings.HasSuffix(project.File, checkout.DefaultFile) {
 		t.Fatal(project.File, err)
 	}
 	if err = os.WriteFile(

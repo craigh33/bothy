@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace/status"
@@ -112,7 +113,7 @@ func overview(s app.Snapshot, name string) []string {
 		}
 	}
 	lines = append(lines, savedSettings(s, name)...)
-	lines = append(lines, app.PreviewLines(s.Preview(name), s.Updated, i18n.T)...)
+	lines = append(lines, sharing.Lines(s.Preview(name), s.Updated, i18n.T)...)
 	return lines
 }
 
@@ -179,5 +180,5 @@ func grafanaLines(g *app.GrafanaEndpoints) []string {
 
 // CanOpenPreview verifies the exact project and link the user confirmed.
 func (m *Workspace) CanOpenPreview(project, file string, reviewed config.Preview, now time.Time) bool {
-	return m.Current.File == file && m.Selected == project && app.PreviewUnchanged(file, project, reviewed, now)
+	return m.Current.File == file && m.Selected == project && sharing.Unchanged(file, project, reviewed, now)
 }

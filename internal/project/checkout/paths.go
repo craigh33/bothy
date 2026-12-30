@@ -1,4 +1,4 @@
-package config
+package checkout
 
 import (
 	"errors"
@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 )
 
-// ProjectFile is the default for new projects. Existing flat files keep their identity.
-const ProjectFile = ".bothy/bothy.yaml"
+// DefaultFile is the default for new projects. Existing flat files keep their identity.
+const DefaultFile = ".bothy/bothy.yaml"
 
-// ProjectDir is the base for application paths, including when the file is under .bothy.
-func ProjectDir(file string) string {
+// Root is the base for application paths, including when the file is under .bothy.
+func Root(file string) string {
 	dir := filepath.Dir(file)
 	if filepath.Base(dir) == ".bothy" {
 		return filepath.Dir(dir)
@@ -22,7 +22,7 @@ func ProjectDir(file string) string {
 // InDirectory locates a single project file without searching above dir.
 func InDirectory(dir string) (string, error) {
 	var found string
-	for _, name := range []string{ProjectFile, "bothy.yaml"} {
+	for _, name := range []string{DefaultFile, "bothy.yaml"} {
 		path := filepath.Join(dir, name)
 		info, err := os.Stat(path)
 		if errors.Is(err, os.ErrNotExist) {

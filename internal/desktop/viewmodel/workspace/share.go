@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace"
@@ -13,7 +13,7 @@ import (
 
 // ShareReview binds a one-use platform proposal to the selected desktop workspace.
 type ShareReview struct {
-	intent        *app.ShareIntent
+	intent        *sharing.Intent
 	file, project string
 	opened        uint64
 }
@@ -80,9 +80,9 @@ func (m *Workspace) ConfirmShare(ctx context.Context, r ShareReview, confirmed b
 		m.post(func() {
 			m.Busy = ""
 			switch {
-			case errors.Is(err, app.ErrSharePending):
+			case errors.Is(err, sharing.ErrPending):
 				m.Notice = i18n.T("Preview pending. Review and confirm the same attempt again to activate it.")
-			case errors.Is(err, app.ErrShareUnknown):
+			case errors.Is(err, sharing.ErrUnknown):
 				m.Notice = i18n.T("Publication status unknown. Check with the platform before retrying.")
 			case err != nil:
 				m.Problem = i18n.T("Preview unavailable or permission denied.")

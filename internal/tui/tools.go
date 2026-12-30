@@ -9,11 +9,12 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
 type toolsPanel struct {
-	intent           *app.ShareIntent
+	intent           *sharing.Intent
 	preview          *previewReview
 	workspace        workspace.Workspace
 	target, query    string

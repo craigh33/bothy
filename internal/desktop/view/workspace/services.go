@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
@@ -186,10 +187,10 @@ func (d *dashboard) serviceMenu() {
 	}
 	menu := fyne.NewMenu(m.Selected)
 	preview := m.Snapshot.Preview(m.Selected)
-	if app.PreviewActionsFor(preview, time.Now()).Open {
+	if sharing.ActionsFor(preview, time.Now()).Open {
 		project, file := m.Selected, m.Current.File
 		open := func() {
-			prompt := strings.Join(app.PreviewLines(preview, time.Now(), i18n.T), "\n")
+			prompt := strings.Join(sharing.Lines(preview, time.Now(), i18n.T), "\n")
 			dialog.ShowConfirm(i18n.T("Open team preview"), prompt, func(ok bool) {
 				if !ok {
 					return

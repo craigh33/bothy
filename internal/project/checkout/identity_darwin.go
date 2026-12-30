@@ -1,4 +1,4 @@
-package workspace
+package checkout
 
 import (
 	"fmt"
@@ -6,7 +6,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func directoryIdentity(path string) (string, error) {
+// Identity identifies the directory containing a checkout across configuration edits.
+func Identity(file string) (string, error) {
+	path := Root(file)
 	var stat unix.Stat_t
 	if err := unix.Stat(path, &stat); err != nil {
 		return "", err

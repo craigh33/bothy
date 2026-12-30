@@ -1,4 +1,4 @@
-package workspace
+package checkout
 
 import (
 	"errors"
@@ -7,7 +7,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func directoryIdentity(path string) (string, error) {
+// Identity identifies the directory containing a checkout across configuration edits.
+func Identity(file string) (string, error) {
+	path := Root(file)
 	var stat unix.Statx_t
 	err := unix.Statx(unix.AT_FDCWD, path, 0, unix.STATX_INO|unix.STATX_BTIME, &stat)
 	if err == nil && stat.Mask&unix.STATX_BTIME != 0 && stat.Mask&unix.STATX_INO != 0 {

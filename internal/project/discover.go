@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/host/command"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
@@ -26,7 +27,7 @@ func Discover(file string, projects map[string]*config.Project, names []string, 
 			return fmt.Errorf("unknown service %s", n)
 		}
 	}
-	root := config.ProjectDir(file)
+	root := checkout.Root(file)
 	for _, name := range names {
 		p := projects[name]
 		dir := p.Context

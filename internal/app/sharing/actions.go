@@ -1,4 +1,4 @@
-package app
+package sharing
 
 import (
 	"context"
@@ -13,33 +13,33 @@ import (
 // ShareUnavailable is the visible boundary between a supplied link and platform access.
 const ShareUnavailable = "Share disabled · Trusted preview platform required"
 
-// PreviewActions describes client affordances. Open requires user confirmation
+// Actions describes client affordances. Open requires user confirmation
 // and gives no assurance that the remote server will grant the visitor access.
-type PreviewActions struct {
+type Actions struct {
 	Open        bool   `json:"open"`
 	Share       bool   `json:"share"`
 	ShareReason string `json:"shareReason,omitempty"`
 }
 
-// PreviewActionsFor never uses a project declaration as authority to publish a route.
-func PreviewActionsFor(p config.Preview, now time.Time) PreviewActions {
-	actions := PreviewActions{Open: p.URL != "" && !p.Expired(now), Share: PlatformPreviews().Enabled()}
+// ActionsFor never uses a project declaration as authority to publish a route.
+func ActionsFor(p config.Preview, now time.Time) Actions {
+	actions := Actions{Open: p.URL != "" && !p.Expired(now), Share: Platform().Enabled()}
 	if !actions.Share {
 		actions.ShareReason = "platform_unavailable"
 	}
 	return actions
 }
 
-// PreviewUnchanged rechecks the exact URL and metadata after confirmation.
-func PreviewUnchanged(file, project string, reviewed config.Preview, now time.Time) bool {
-	current, err := ReadPreview(file, project)
-	return err == nil && current == reviewed && PreviewActionsFor(current, now).Open
+// Unchanged rechecks the exact URL and metadata after confirmation.
+func Unchanged(file, project string, reviewed config.Preview, now time.Time) bool {
+	current, err := Read(file, project)
+	return err == nil && current == reviewed && ActionsFor(current, now).Open
 }
 
-// OpenPreview opens a confirmed team link from a terminal. Desktop uses its
+// Open opens a confirmed team link from a terminal. Desktop uses its
 // toolkit's browser API after the same check.
-func OpenPreview(ctx context.Context, file, project string, reviewed config.Preview) error {
-	if !PreviewUnchanged(file, project, reviewed, time.Now()) {
+func Open(ctx context.Context, file, project string, reviewed config.Preview) error {
+	if !Unchanged(file, project, reviewed, time.Now()) {
 		return errors.New("preview changed or expired, review the link again")
 	}
 	var cmd *exec.Cmd

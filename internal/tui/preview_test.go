@@ -7,7 +7,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 )
 
 func TestReviewPreview(t *testing.T) {
@@ -24,7 +24,7 @@ func TestReviewPreview(t *testing.T) {
 	}
 	key(tcell.KeyRune, 'o')
 	if d.tools == nil || !d.tools.confirm ||
-		strings.Contains(d.tools.form.Confirm, app.ShareUnavailable) == app.PlatformPreviews().Enabled() ||
+		strings.Contains(d.tools.form.Confirm, sharing.ShareUnavailable) == sharing.Platform().Enabled() ||
 		!strings.Contains(d.tools.form.Confirm, "developers") {
 		t.Fatal(d.tools)
 	}

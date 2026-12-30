@@ -6,6 +6,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/deploy/cluster"
 	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
@@ -15,7 +16,7 @@ func (w *Workspace) composePlan(cfg config.Config, opt config.Options, target cl
 			"compose plans accept a profile and environment without Kubernetes or image options",
 		)
 	}
-	spec, err := cfg.Compose.Preview(config.ProjectDir(w.File), w.Owner, opt.Profile)
+	spec, err := cfg.Compose.Preview(checkout.Root(w.File), w.Owner, opt.Profile)
 	if err != nil {
 		return LaunchPlan{}, err
 	}

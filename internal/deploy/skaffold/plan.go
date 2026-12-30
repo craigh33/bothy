@@ -16,6 +16,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
@@ -84,7 +85,7 @@ func Preview(file, name string) (Plan, error) {
 	if err = p.validate(); err != nil {
 		return Plan{}, err
 	}
-	base := config.ProjectDir(file)
+	base := checkout.Root(file)
 	data, err := localFile(base, p.File)
 	if err != nil {
 		return Plan{}, err

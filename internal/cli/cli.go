@@ -14,10 +14,12 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/craigh33/bothy/deployments"
+	"github.com/craigh33/bothy/internal/cli/output"
 	"github.com/craigh33/bothy/internal/deploy/cluster"
 	"github.com/craigh33/bothy/internal/deploy/helm"
 	"github.com/craigh33/bothy/internal/deploy/stack"
 	"github.com/craigh33/bothy/internal/project"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/tui"
 	"github.com/craigh33/bothy/internal/workspace"
@@ -154,10 +156,10 @@ func buildVersion(version string) string {
 
 func (cmd *invocation) run(action string, args []string) error {
 	if action == actionProviders {
-		return listProviders(os.Stdout, cmd.asJSON)
+		return output.Providers(os.Stdout, cmd.asJSON)
 	}
 	if action == actionAddons {
-		return listAddons(os.Stdout, cmd.asJSON, cmd.provider)
+		return output.Addons(os.Stdout, cmd.asJSON, cmd.provider)
 	}
 	if action == actionInit {
 		if cmd.flags.Changed("port") && (cmd.port < 1 || cmd.port > 65535) {
@@ -237,7 +239,7 @@ func findConfig() (string, error) {
 		return "", err
 	}
 	for {
-		file, lookupErr := config.InDirectory(dir)
+		file, lookupErr := checkout.InDirectory(dir)
 		if file != "" || lookupErr != nil {
 			return file, lookupErr
 		}

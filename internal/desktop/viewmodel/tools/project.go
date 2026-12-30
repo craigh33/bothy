@@ -11,7 +11,7 @@ import (
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/project"
-	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/project/checkout"
 )
 
 // ProjectPreview checks the resolved output and summarises the detected services before init runs.
@@ -24,14 +24,14 @@ func ProjectPreview(plan app.Plan) (string, error) {
 	if !info.IsDir() {
 		return "", errors.New(i18n.T("Choose an existing directory."))
 	}
-	existing, err := config.InDirectory(dir)
+	existing, err := checkout.InDirectory(dir)
 	if err != nil {
 		return "", err
 	}
 	if existing != "" {
 		return "", errors.New(i18n.T("File already exists. Open %s instead.", existing))
 	}
-	destination := filepath.Join(dir, config.ProjectFile)
+	destination := filepath.Join(dir, checkout.DefaultFile)
 	var port int
 	if value := plan.Value("port"); value != "" {
 		n, err := strconv.Atoi(value)

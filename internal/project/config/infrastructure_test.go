@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/infrastructure"
 )
 
@@ -16,7 +17,7 @@ func TestReviewInfrastructure(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure")); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	input := filepath.Join(dir, "environment.yaml")
 	path := infrastructure.Path(file)
 	cfg, err := Read(file, false)
@@ -61,7 +62,7 @@ func TestResolveInfrastructure(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure")); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	input := filepath.Join(dir, "environment.yaml")
 	r, err := ReviewInfrastructure(file, input, "")
 	if err != nil || len(r.Changes) != 5 || r.Applied || r.ReviewID == "" {
@@ -91,7 +92,7 @@ func TestReviewInfrastructureChanges(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure")); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	input := filepath.Join(dir, "environment.yaml")
 	r, err := ReviewInfrastructure(file, input, "")
 	if err != nil || len(r.Changes) != 5 || r.Applied || r.ReviewID == "" {
@@ -165,7 +166,7 @@ func TestCloudBindings(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure/cloud")); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	input := filepath.Join(dir, "environment.yaml")
 	review, err := ReviewInfrastructure(file, input, "")
 	if err != nil || len(review.Changes) != 5 {
@@ -224,7 +225,7 @@ func TestCloudBindingConflicts(t *testing.T) {
 			if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure/cloud")); err != nil {
 				t.Fatal(err)
 			}
-			file := filepath.Join(dir, ProjectFile)
+			file := filepath.Join(dir, checkout.DefaultFile)
 			input := filepath.Join(dir, "environment.yaml")
 			for _, path := range []string{file, input} {
 				data, err := os.ReadFile(path)
@@ -251,7 +252,7 @@ func TestChangedSubscription(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure/cloud")); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, ProjectFile)
+	file := filepath.Join(dir, checkout.DefaultFile)
 	input := filepath.Join(dir, "environment.yaml")
 	settings, err := os.ReadFile(file)
 	if err != nil {

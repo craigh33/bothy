@@ -1,4 +1,4 @@
-package app
+package sharing
 
 import (
 	"errors"
@@ -7,11 +7,11 @@ import (
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
-// ErrPreviewMissing means a managed service has no configured team URL.
-var ErrPreviewMissing = errors.New("no team preview configured for this project")
+// ErrMissing means a managed service has no configured team URL.
+var ErrMissing = errors.New("no team preview configured for this project")
 
-// ReadPreview reads only declared project metadata, including local overrides.
-func ReadPreview(file, project string) (config.Preview, error) {
+// Read reads only declared project metadata, including local overrides.
+func Read(file, project string) (config.Preview, error) {
 	cfg, err := config.Read(file, false)
 	if err != nil {
 		return config.Preview{}, errors.New("check the project configuration and local override")
@@ -21,25 +21,13 @@ func ReadPreview(file, project string) (config.Preview, error) {
 		return config.Preview{}, errors.New("select a managed project")
 	}
 	if item.Preview == nil {
-		return config.Preview{}, ErrPreviewMissing
+		return config.Preview{}, ErrMissing
 	}
 	return *item.Preview, nil
 }
 
-// Preview returns the declared link for a single managed service in this snapshot.
-func (s *Snapshot) Preview(project string) config.Preview {
-	if s.SelectionErr == nil {
-		for _, item := range s.Selections {
-			if item.Name == project {
-				return item.Preview
-			}
-		}
-	}
-	return config.Preview{}
-}
-
-// PreviewLines keeps remote project information distinct from observed service health.
-func PreviewLines(p config.Preview, now time.Time, text func(string, ...any) string) []string {
+// Lines keeps remote project information distinct from observed service health.
+func Lines(p config.Preview, now time.Time, text func(string, ...any) string) []string {
 	if p.URL == "" {
 		return nil
 	}
@@ -61,7 +49,7 @@ func PreviewLines(p config.Preview, now time.Time, text func(string, ...any) str
 	}
 	lines := []string{text("Team preview · Configured, unverified"), p.URL, text("Revision") + "  " + revision,
 		text("Owner") + "  " + owner, text("Audience") + "  " + audience, text("Expires") + "  " + expiry}
-	if !PlatformPreviews().Enabled() {
+	if !Platform().Enabled() {
 		lines = append(lines, text(ShareUnavailable))
 	}
 	return lines

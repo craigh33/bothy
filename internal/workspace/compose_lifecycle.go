@@ -12,6 +12,7 @@ import (
 	"github.com/craigh33/bothy/internal/deploy/compose"
 	"github.com/craigh33/bothy/internal/host/command"
 	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
@@ -67,7 +68,7 @@ func (w *Workspace) StartCompose(
 	if err = w.prepareQueueKey(cfg.Compose, *spec); err != nil {
 		return err
 	}
-	data, err := engine.Resolve(ctx, config.ProjectDir(w.File), *cfg.Compose, *spec, instance.Owner)
+	data, err := engine.Resolve(ctx, checkout.Root(w.File), *cfg.Compose, *spec, instance.Owner)
 	if err != nil {
 		return err
 	}

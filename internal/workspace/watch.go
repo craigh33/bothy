@@ -19,16 +19,15 @@ import (
 	"github.com/craigh33/bothy/internal/host/store"
 	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/project/infrastructure"
+	"github.com/craigh33/bothy/internal/workspace/watch"
 )
 
-// Poll content so saves via rename, deletion and re-creation behave identically.
 type configWatch struct {
-	opts          config.Options
-	paths         []string
-	seen, pending [sha256.Size]byte
-	current       config.Config
-	next          *config.Config
-	stages        []string
+	opts    config.Options
+	files   *watch.Files
+	current config.Config
+	next    *config.Config
+	stages  []string
 }
 
 // ReviewID binds a confirmation to the observed state, configuration and service switches.
@@ -42,7 +41,8 @@ func (w *Workspace) reviewID(inputs *configWatch) string {
 		state.Name = ""
 	}
 	sum := sha256.New()
-	sum.Write(inputs.seen[:])
+	digest := inputs.files.Digest()
+	sum.Write(digest[:])
 	if h, _, err := infrastructure.Load(w.File); err == nil && h.Current != nil {
 		sum.Write(h.Bytes())
 	}
@@ -53,49 +53,12 @@ func (w *Workspace) reviewID(inputs *configWatch) string {
 }
 
 func (w *Workspace) watchFiles(opt config.Options) *configWatch {
-	changes := &configWatch{opts: opt, paths: []string{
+	return &configWatch{opts: opt, files: watch.New(
 		w.File,
-		strings.TrimSuffix(w.File, filepath.Ext(w.File)) + ".local.yaml",
+		strings.TrimSuffix(w.File, filepath.Ext(w.File))+".local.yaml",
 		filepath.Join(w.DataDir, ServicesFile),
 		filepath.Join(w.DataDir, defaultsFile),
-	}}
-	changes.seen = changes.digest()
-	return changes
-}
-
-func (c *configWatch) digest() [sha256.Size]byte {
-	hash := sha256.New()
-	for _, file := range c.paths {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			// The UI and its worker may use different spellings of the same state directory.
-			var pathErr *os.PathError
-			if errors.As(err, &pathErr) {
-				err = pathErr.Err
-			}
-			fmt.Fprintf(hash, "error:%v\x00", err)
-			continue
-		}
-		fmt.Fprintf(hash, "%d:", len(data))
-		hash.Write(data)
-	}
-	var sum [sha256.Size]byte
-	hash.Sum(sum[:0])
-	return sum
-}
-
-// Wait for two consecutive identical samples before reading a candidate.
-func (c *configWatch) changed() bool {
-	digest := c.digest()
-	if digest != c.pending {
-		c.pending = digest
-		return false
-	}
-	if digest == c.seen {
-		return false
-	}
-	c.seen = digest
-	return true
+	)}
 }
 
 func (c *configWatch) prepare(w *Workspace) (err error) {
@@ -126,7 +89,7 @@ func (c *configWatch) prepare(w *Workspace) (err error) {
 	if err = helm.Reconcile(&candidate.Target, candidate.Plan.Releases, nil); err != nil {
 		return err
 	}
-	if c.digest() == c.seen {
+	if c.files.Current() {
 		c.next = &cfg
 	}
 	return nil
@@ -217,7 +180,7 @@ func (w *Workspace) monitorDev(
 				fmt.Fprintf(os.Stdout, "%-28s 127.0.0.1:%d\n", update.key, b.Local)
 			}
 		case <-tick.C:
-			if changes == nil || session.Err() != nil || !changes.changed() {
+			if changes == nil || session.Err() != nil || !changes.files.Poll() {
 				continue
 			}
 			if err := changes.prepare(w); err != nil {

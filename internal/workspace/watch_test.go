@@ -16,7 +16,7 @@ func TestWatchFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := w.watchFiles(config.Options{File: w.File})
-	if c.changed() || c.changed() {
+	if c.files.Poll() || c.files.Poll() {
 		t.Fatal("initial files triggered a reload")
 	}
 	for _, name := range []string{"team.yml", "team.local.yaml", ServicesFile} {
@@ -24,7 +24,7 @@ func TestWatchFiles(t *testing.T) {
 		if err := os.WriteFile(file, []byte("partial"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if c.changed() {
+		if c.files.Poll() {
 			t.Fatal("reloaded a partial write")
 		}
 		tmp := filepath.Join(dir, ".edit")
@@ -34,13 +34,13 @@ func TestWatchFiles(t *testing.T) {
 		if err := os.Rename(tmp, file); err != nil {
 			t.Fatal(err)
 		}
-		if c.changed() || !c.changed() || c.changed() {
+		if c.files.Poll() || !c.files.Poll() || c.files.Poll() {
 			t.Fatalf("expected only one reload on save of %s", name)
 		}
 		if err := os.Remove(file); err != nil {
 			t.Fatal(err)
 		}
-		if c.changed() || !c.changed() {
+		if c.files.Poll() || !c.files.Poll() {
 			t.Fatalf("missed deletion of %s", name)
 		}
 	}
@@ -69,13 +69,12 @@ func TestPrepareReload(t *testing.T) {
 			r.install(t, w)
 			w.Out = filepath.Join(w.Root, "deployments/k8s/overlays/active")
 			w.ports = map[string]Binding{"web:80": {Local: 4040}}
-			c := w.watchFiles(config.Options{File: w.File})
-			c.current = original
 			local := filepath.Join(w.Home, "bothy.local.yaml")
 			if err := os.WriteFile(local, []byte(tc.edit), 0600); err != nil {
 				t.Fatal(err)
 			}
-			c.seen = c.digest()
+			c := w.watchFiles(config.Options{File: w.File})
+			c.current = original
 			err := c.prepare(w)
 			if (err != nil) != tc.invalid || (c.next != nil) != tc.reload {
 				t.Fatalf("prepare: %v, queued %t", err, c.next != nil)

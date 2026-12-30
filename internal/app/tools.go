@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -181,7 +182,7 @@ func projectTools(file, environment string) []Tool {
 				{
 					Key:      directoryField,
 					Label:    "Directory",
-					Default:  config.ProjectDir(file),
+					Default:  checkout.Root(file),
 					Required: true,
 					Hint:     "Existing project directory",
 				},

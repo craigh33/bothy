@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
@@ -63,7 +64,7 @@ func (d *dashboardSession) sharePreview(ctx context.Context, confirmed bool) {
 	}()
 }
 
-func (p *toolsPanel) showShare(intent *app.ShareIntent) {
+func (p *toolsPanel) showShare(intent *sharing.Intent) {
 	p.intent = intent
 	p.confirm = true
 	p.form.Confirm = strings.Join(intent.Lines(fmt.Sprintf), "\n")

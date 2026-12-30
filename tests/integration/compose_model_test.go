@@ -10,6 +10,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/deploy/compose"
 	"github.com/craigh33/bothy/internal/host/command"
+	"github.com/craigh33/bothy/internal/project/checkout"
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
@@ -62,7 +63,7 @@ func TestFunctionModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := config.Read(filepath.Join(dir, config.ProjectFile), false)
+	cfg, err := config.Read(filepath.Join(dir, checkout.DefaultFile), false)
 	if err != nil {
 		t.Fatal(err)
 	}

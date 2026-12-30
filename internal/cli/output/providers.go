@@ -1,4 +1,4 @@
-package cli
+package output
 
 import (
 	"encoding/json"
@@ -9,7 +9,7 @@ import (
 	"github.com/craigh33/bothy/internal/deploy/cluster"
 )
 
-func listProviders(out io.Writer, asJSON bool) error {
+func Providers(out io.Writer, asJSON bool) error {
 	providers := cluster.Providers()
 	if asJSON {
 		return json.NewEncoder(out).Encode(providers)

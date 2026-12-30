@@ -1,4 +1,4 @@
-package cli
+package output
 
 import (
 	"encoding/json"
@@ -13,7 +13,7 @@ import (
 	"github.com/craigh33/bothy/internal/project/config"
 )
 
-func listAddons(out io.Writer, asJSON bool, provider string) error {
+func Addons(out io.Writer, asJSON bool, provider string) error {
 	services := config.Services()
 	if provider != "" {
 		maps.DeleteFunc(services, func(_ string, service config.Service) bool { return service.Provider != provider })

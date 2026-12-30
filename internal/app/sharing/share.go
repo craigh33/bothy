@@ -1,4 +1,4 @@
-package app
+package sharing
 
 import (
 	"context"
@@ -11,22 +11,22 @@ import (
 )
 
 var (
-	ErrShareDenied    = previewbroker.ErrDenied
-	ErrSharePending   = previewbroker.ErrPending
-	ErrShareUnknown   = previewbroker.ErrUnknown
-	ErrShareCancelled = errors.New("preview sharing cancelled")
+	ErrDenied    = previewbroker.ErrDenied
+	ErrPending   = previewbroker.ErrPending
+	ErrUnknown   = previewbroker.ErrUnknown
+	ErrCancelled = errors.New("preview sharing cancelled")
 )
 
-// PreviewBroker delegates both authorization and publication to the trusted platform.
-type PreviewBroker struct {
+// Broker delegates both authorization and publication to the trusted platform.
+type Broker struct {
 	Available func() bool
 	Review    func(context.Context, string, string) (previewbroker.Offer, error)
 	Publish   func(context.Context, string, string, previewbroker.Offer) (previewbroker.Offer, error)
 }
 
-// PlatformPreviews uses machine settings independently of the project.
-func PlatformPreviews() PreviewBroker {
-	return PreviewBroker{
+// Platform uses machine settings independently of the project.
+func Platform() Broker {
+	return Broker{
 		Available: previewbroker.Available,
 		Review:    previewbroker.Review,
 		Publish:   previewbroker.Publish,
@@ -34,13 +34,13 @@ func PlatformPreviews() PreviewBroker {
 }
 
 // Enabled checks local integration availability without requesting a review.
-func (b PreviewBroker) Enabled() bool {
+func (b Broker) Enabled() bool {
 	return b.Available != nil && b.Review != nil && b.Publish != nil && b.Available()
 }
 
-// ShareIntent retains one broker decision for the exact project under review.
-type ShareIntent struct {
-	broker        PreviewBroker
+// Intent retains one broker decision for the exact project under review.
+type Intent struct {
+	broker        Broker
 	file, project string
 	offer         previewbroker.Offer
 	used          atomic.Bool
@@ -58,7 +58,7 @@ type ShareDetails struct {
 }
 
 // Details returns the platform's proposal independently of any team link.
-func (r *ShareIntent) Details() ShareDetails {
+func (r *Intent) Details() ShareDetails {
 	o := r.offer
 	return ShareDetails{
 		Project:   r.project,
@@ -72,7 +72,7 @@ func (r *ShareIntent) Details() ShareDetails {
 }
 
 // Lines gives every interactive client the same confirmation fields.
-func (r *ShareIntent) Lines(t func(string, ...any) string) []string {
+func (r *Intent) Lines(t func(string, ...any) string) []string {
 	d := r.Details()
 	return []string{t("Service") + "  " + d.Project, t("Target") + "  " + d.Target, t("Owner") + "  " + d.Owner,
 		t("Audience") + "  " + d.Audience, t("Revision") + "  " + d.Revision, t("Expires") + "  " + d.ExpiresAt,
@@ -80,26 +80,26 @@ func (r *ShareIntent) Lines(t func(string, ...any) string) []string {
 }
 
 // Request is only called after the user explicitly chooses Share.
-func (b PreviewBroker) Request(ctx context.Context, file, project string) (*ShareIntent, error) {
-	intent := &ShareIntent{file: file, project: project, broker: b}
+func (b Broker) Request(ctx context.Context, file, project string) (*Intent, error) {
+	intent := &Intent{file: file, project: project, broker: b}
 	if ctx.Err() != nil {
-		return nil, ErrShareCancelled
+		return nil, ErrCancelled
 	}
 	if !intent.allowed() {
-		return nil, ErrShareDenied
+		return nil, ErrDenied
 	}
 	offer, err := b.Review(ctx, file, project)
 	if ctx.Err() != nil {
-		return nil, ErrShareCancelled
+		return nil, ErrCancelled
 	}
 	if err != nil || !offer.Valid(time.Now()) {
-		return nil, ErrShareDenied
+		return nil, ErrDenied
 	}
 	intent.offer = offer
 	return intent, nil
 }
 
-func (r *ShareIntent) allowed() bool {
+func (r *Intent) allowed() bool {
 	if !r.broker.Enabled() {
 		return false
 	}
@@ -108,25 +108,25 @@ func (r *ShareIntent) allowed() bool {
 }
 
 // Confirm consumes the review once, including on cancellation or failed authorization.
-func (r *ShareIntent) Confirm(ctx context.Context, confirmed bool) (string, error) {
+func (r *Intent) Confirm(ctx context.Context, confirmed bool) (string, error) {
 	if r == nil || r.used.Swap(true) {
-		return "", ErrShareDenied
+		return "", ErrDenied
 	}
 	if !confirmed || ctx.Err() != nil {
-		return "", ErrShareCancelled
+		return "", ErrCancelled
 	}
 	if !r.allowed() || !r.offer.Valid(time.Now()) {
-		return "", ErrShareDenied
+		return "", ErrDenied
 	}
 	published, err := r.broker.Publish(ctx, r.file, r.project, r.offer)
 	if errors.Is(err, previewbroker.ErrPending) {
-		return "", ErrSharePending
+		return "", ErrPending
 	}
 	if errors.Is(err, previewbroker.ErrUnknown) {
-		return "", ErrShareUnknown
+		return "", ErrUnknown
 	}
 	if err != nil || published != r.offer {
-		return "", ErrShareDenied
+		return "", ErrDenied
 	}
 	return published.URL, nil
 }

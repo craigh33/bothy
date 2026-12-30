@@ -11,6 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/app/sharing"
 )
 
 func toolsScreen(t *testing.T, panel *toolsPanel, width, height int, want ...string) string {
@@ -182,14 +183,14 @@ func TestDrawToolPage(t *testing.T) {
 	if strings.Contains(text, "first") || p.scroll != 3 {
 		t.Fatalf("wrapped lines did not scroll to the end, offset %d\n%s", p.scroll, text)
 	}
-	p.resultErr = app.ErrShareDenied
+	p.resultErr = sharing.ErrDenied
 	toolsScreen(t, &p, 120, 30, "Failed", "first", "last")
 	if p.scroll != 0 {
 		t.Fatalf("stale offset after resizing: %d", p.scroll)
 	}
-	p.resultErr = app.ErrSharePending
+	p.resultErr = sharing.ErrPending
 	toolsScreen(t, &p, 120, 30, "Pending")
-	p.resultErr = app.ErrShareUnknown
+	p.resultErr = sharing.ErrUnknown
 	toolsScreen(t, &p, 120, 30, "Unknown")
 }
 

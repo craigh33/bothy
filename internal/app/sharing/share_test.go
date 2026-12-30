@@ -1,4 +1,4 @@
-package app
+package sharing
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func TestShareIntent(t *testing.T) {
 	}
 	var reviews, published int
 	enabled := true
-	broker := PreviewBroker{
+	broker := Broker{
 		Available: func() bool { return enabled },
 		Review: func(context.Context, string, string) (previewbroker.Offer, error) {
 			reviews++
@@ -44,7 +44,7 @@ func TestShareIntent(t *testing.T) {
 			return approved, nil
 		},
 	}
-	if _, err := broker.Request(t.Context(), file, "other"); !errors.Is(err, ErrShareDenied) || reviews != 0 {
+	if _, err := broker.Request(t.Context(), file, "other"); !errors.Is(err, ErrDenied) || reviews != 0 {
 		t.Fatal("unmanaged project", err)
 	}
 	intent, err := broker.Request(t.Context(), file, "api")
@@ -54,10 +54,10 @@ func TestShareIntent(t *testing.T) {
 	if published != 0 || intent.Details().Audience != offer.Audience {
 		t.Fatal("early publication or inherited project metadata")
 	}
-	if _, err = intent.Confirm(t.Context(), false); !errors.Is(err, ErrShareCancelled) {
+	if _, err = intent.Confirm(t.Context(), false); !errors.Is(err, ErrCancelled) {
 		t.Fatal(err)
 	}
-	if _, err = intent.Confirm(t.Context(), true); !errors.Is(err, ErrShareDenied) || published != 0 {
+	if _, err = intent.Confirm(t.Context(), true); !errors.Is(err, ErrDenied) || published != 0 {
 		t.Fatal("cancelled offer reused", err)
 	}
 	intent, err = broker.Request(t.Context(), file, "api")
@@ -65,7 +65,7 @@ func TestShareIntent(t *testing.T) {
 		t.Fatal(err)
 	}
 	enabled = false
-	if _, err = intent.Confirm(t.Context(), true); !errors.Is(err, ErrShareDenied) || published != 0 {
+	if _, err = intent.Confirm(t.Context(), true); !errors.Is(err, ErrDenied) || published != 0 {
 		t.Fatal("revoked authority", err)
 	}
 	enabled = true
@@ -76,7 +76,7 @@ func TestShareIntent(t *testing.T) {
 	if address, err := intent.Confirm(t.Context(), true); err != nil || address != offer.URL || published != 1 {
 		t.Fatal(address, err)
 	}
-	if _, err = intent.Confirm(t.Context(), true); !errors.Is(err, ErrShareDenied) || published != 1 {
+	if _, err = intent.Confirm(t.Context(), true); !errors.Is(err, ErrDenied) || published != 1 {
 		t.Fatal("repeated publish", err)
 	}
 }
@@ -99,13 +99,13 @@ func TestShareDenied(t *testing.T) {
 		name      string
 		err, want error
 	}{
-		{"replacement", nil, ErrShareDenied},
-		{"revoked", previewbroker.ErrDenied, ErrShareDenied},
-		{"pending", previewbroker.ErrPending, ErrSharePending},
-		{"unknown", previewbroker.ErrUnknown, ErrShareUnknown},
+		{"replacement", nil, ErrDenied},
+		{"revoked", previewbroker.ErrDenied, ErrDenied},
+		{"pending", previewbroker.ErrPending, ErrPending},
+		{"unknown", previewbroker.ErrUnknown, ErrUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			broker := PreviewBroker{
+			broker := Broker{
 				Available: func() bool { return true },
 				Review:    func(context.Context, string, string) (previewbroker.Offer, error) { return offer, nil },
 				Publish: func(_ context.Context, _, _ string, reviewed previewbroker.Offer) (previewbroker.Offer, error) {
@@ -134,7 +134,7 @@ func TestShareLines(t *testing.T) {
 		Target:    "team/ci-123/api",
 		ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
 	}
-	intent := ShareIntent{project: "api", offer: offer}
+	intent := Intent{project: "api", offer: offer}
 	lines := strings.Join(intent.Lines(fmt.Sprintf), " ")
 	if strings.Contains(lines, "Everyone") || strings.Contains(lines, "Untrusted") {
 		t.Fatal(lines)
