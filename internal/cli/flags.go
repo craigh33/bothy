@@ -119,7 +119,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
 		cmd.flags.BoolVar(&cmd.allowHooks, "allow-hooks", false, "allow reviewed Skaffold host hooks")
 		cmd.flags.BoolVar(&cmd.allowBuild, "allow-build", false, "allow reviewed local Dockerfile builds on Kind")
-	case actionAttach, actionStatus, actionEvents, actionLogs:
+	case actionInvoke, actionAttach, actionStatus, actionEvents, actionLogs:
 		cmd.inspectionFlags(action)
 	case actionList:
 		cmd.flags.BoolVar(&cmd.offline, "offline", false, "show saved workspaces without checking live status")
@@ -172,7 +172,6 @@ func (cmd *invocation) commandFlags(action string) error {
 			"review platform sharing and confirm publication (--json reviews only)",
 		)
 	case actionEnable,
-		actionInvoke,
 		actionCheck,
 		actionDetach,
 		actionDisable,
@@ -215,6 +214,12 @@ func (cmd *invocation) launchFlags() {
 
 func (cmd *invocation) inspectionFlags(action string) {
 	switch action {
+	case actionInvoke:
+		cmd.flags.Usage = func() {
+			fmt.Fprintln(os.Stdout, "Usage: bothy invoke SERVICE FILE [options]")
+			fmt.Fprintln(os.Stdout, "Send one project-relative JSON fixture to a running Compose function.")
+			cmd.flags.PrintDefaults()
+		}
 	case actionAttach:
 		cmd.flags.StringVar(&cmd.target.Context, "context", "", "trusted context matching the linked service")
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")

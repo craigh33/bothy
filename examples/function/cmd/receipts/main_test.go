@@ -43,7 +43,11 @@ func TestReceive(t *testing.T) {
 	if <-results == <-results {
 		t.Error("expected one new receipt and one duplicate")
 	}
-	data, err := os.ReadFile("receipts/item.json")
+	entries, err := os.ReadDir("receipts")
+	if err != nil || len(entries) != 1 || strings.Contains(entries[0].Name(), "item") {
+		t.Fatal(entries, err)
+	}
+	data, err := os.ReadFile("receipts/" + entries[0].Name())
 	if err != nil || strings.TrimSpace(string(data)) != `{"order":"item"}` {
 		t.Error(string(data), err)
 	}

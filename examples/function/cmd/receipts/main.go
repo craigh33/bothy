@@ -76,7 +76,7 @@ func receive(w http.ResponseWriter, r *http.Request) {
 }
 
 func save(event order) (map[string]any, error) {
-	path := "receipts/" + event.ID + ".json"
+	path := fmt.Sprintf("receipts/%x.json", sha256.Sum256([]byte(event.ID)))
 	// Publish only complete receipts, even when both handlers process the same order.
 	f, err := os.CreateTemp(".", ".pending-*")
 	if err != nil {
@@ -99,5 +99,5 @@ func save(event order) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"receipt": path, "duplicate": duplicate, "count": len(entries)}, nil
+	return map[string]any{"order": event.ID, "receipt": path, "duplicate": duplicate, "count": len(entries)}, nil
 }

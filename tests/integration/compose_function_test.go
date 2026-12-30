@@ -22,6 +22,7 @@ type functionSuite struct {
 type receiptResult struct {
 	Status   int `json:"status"`
 	Response struct {
+		Order      string `json:"order"`
 		Receipt    string `json:"receipt"`
 		Duplicate  bool   `json:"duplicate"`
 		Count      int    `json:"count"`
@@ -53,7 +54,8 @@ func TestComposeFunctions(t *testing.T) {
 
 func (s functionSuite) duplicate(t *testing.T) {
 	result := s.invokeReceipt(t, "receipts", "events/order.json")
-	if result.Status != http.StatusOK || result.Response.Duplicate || result.Response.Count != 1 {
+	if result.Status != http.StatusOK || result.Response.Duplicate || result.Response.Count != 1 ||
+		result.Response.Order != "order-41" || !strings.HasPrefix(result.Response.Receipt, "receipts/") {
 		t.Fatal(result)
 	}
 	repeated := s.invokeReceipt(t, "events", "events/cloud.json")
@@ -80,7 +82,7 @@ func (s functionSuite) interactive(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := (app.Client{Home: s.home, Binary: s.bin}).Run(t.Context(), p, app.RunOptions{Confirmed: true})
-	if err != nil || !strings.Contains(result.Output, "receipts/order-41.json") {
+	if err != nil || !strings.Contains(result.Output, `"order": "order-41"`) {
 		t.Fatal(result.Output, err)
 	}
 }
@@ -97,8 +99,7 @@ func (s functionSuite) crash(t *testing.T) {
 	runKind(t, s.dir, s.bin, "up")
 	runKind(t, s.dir, s.bin, "wait", "--timeout", "45s")
 	result := s.invokeReceipt(t, "receipts", crash)
-	if !result.Response.Duplicate ||
-		result.Response.Receipt != "receipts/order-42.json" {
+	if !result.Response.Duplicate || result.Response.Order != "order-42" {
 		t.Fatal(result)
 	}
 }

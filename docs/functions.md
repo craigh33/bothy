@@ -17,7 +17,7 @@ bothy invoke events events/cloud.json --json
 bothy invoke receipts events/missing.json --json
 ```
 
-The first call creates `receipts/order-41.json` in the workspace volume. The CloudEvent contains the same order. Both handlers share the volume, so the second call returns `"duplicate":true` and the receipt count stays at one. The last event lacks an order ID. The handler returns HTTP 202 with the path of the quarantined event.
+The first call saves a receipt for `order-41` in the workspace volume. The filename is a hash of the order ID. The CloudEvent contains the same order. Both handlers share the volume, so the second call returns `"duplicate":true` and the receipt count stays at one. The last event lacks an order ID. The handler returns HTTP 202 with the path of the quarantined event.
 
 In the TUI or Desktop, choose **Invoke function**, select **receipts**, enter `events/order.json` and confirm. Stop the workspace with `bothy down` when you're done, or leave it running for the crash test.
 
