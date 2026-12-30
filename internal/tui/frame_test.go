@@ -130,7 +130,9 @@ func TestLibrary(t *testing.T) {
 		"Unreadable files",
 		"Enter Open",
 	)
-	screenText(t, &d.dashboard, 100, 23, "kind", "local", "CLUSTER", "@preview")
+	d.choices[0].Cluster = "bothy-local"
+	screenText(t, &d.dashboard, 75, 15, "bothy-local")
+	screenText(t, &d.dashboard, 100, 23, "kind", "bothy-local", "CLUSTER", "@preview")
 	d.help = true
 	screenText(t, &d.dashboard, 44, 12, "F3 Console", "L Follow logs", "r Restart", "u Default", "Esc Back")
 }

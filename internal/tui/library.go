@@ -20,7 +20,11 @@ func (d *frame) drawPicker() {
 	} else {
 		d.workspaceList()
 		d.printAt(1, d.height-2, d.dim, middle(d.choices[d.cursor].Path, d.width-2))
-		d.keys(1, d.height-1, "↑↓ Move", "Enter Open", ": Tools", back)
+		if d.width < wideScreen {
+			d.keys(1, d.height-1, "↑↓ Move", "Enter Open", ": Tools", back)
+		} else {
+			d.keys(1, d.height-1, "↑↓ Move", "Enter Open", back)
+		}
 	}
 	if d.incomplete {
 		d.printAt(1, d.height-3, d.warn, "Unreadable files. Check bothy list.")
@@ -34,7 +38,8 @@ func (d *frame) workspaceList() {
 	const reserved = 9
 	const left = 4
 	const compact = 19
-	const extra = 38
+	// Include the gaps around State, Runtime and ID, plus the frame and cursor.
+	const fixedColumns = 49
 	room := d.height - reserved
 	d.box(
 		0,
@@ -46,13 +51,14 @@ func (d *frame) workspaceList() {
 	)
 	nameWidth := d.width - compact
 	if d.width >= wideScreen {
-		nameWidth -= extra
+		nameWidth = (d.width-fixedColumns)/2 + 2
 	}
 	line := func(name, phase, runtime, namespace, cluster string) string {
 		name = runewidth.FillRight(middle(name, nameWidth), nameWidth)
 		if d.width < wideScreen {
 			return name + "  " + phase
 		}
+		cluster = middle(cluster, d.width-fixedColumns-nameWidth)
 		return fmt.Sprintf("%s  %-11.11s  %-12.12s  %-12.12s  %s", name, phase, runtime, namespace, cluster)
 	}
 	d.printAt(left, 3, d.dim, line("WORKSPACE", "STATE", "RUNTIME", "ID", "CLUSTER"))
