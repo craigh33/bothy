@@ -6,6 +6,8 @@ Run these commands from a directory containing `.bothy/bothy.yaml` or `bothy.yam
 
 For a [Compose workspace](compose.md), use `bothy plan`, `bothy up`, `bothy wait`, `bothy status`, `bothy ports` and `bothy down`. Start with `--profile NAME` to override the configured profiles. Stop before changing the selection.
 
+Run `bothy invoke receipts events/order.json --json` to [replay a fixture](functions.md) against a function enabled at launch. Omit `--json` for just the response body or the status of an empty response.
+
 ## Import infrastructure
 
 Use `bothy infra import environment.json --json` to [review an export](infrastructure.md) or `bothy infra undo` to review the previous one. Repeat with `--apply REVIEW_ID` to save it. Launch separately.

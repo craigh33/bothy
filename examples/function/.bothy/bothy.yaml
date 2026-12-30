@@ -1,0 +1,7 @@
+name: orders
+compose:
+  files: [compose.yaml]
+  functions:
+    receipts: {protocol: http, port: 8080, path: /orders}
+    events: {protocol: cloudevent, port: 8080, path: /events}
+    echo: {protocol: lambda, port: 8080}

@@ -1,0 +1,8 @@
+{
+  "specversion": "1.0",
+  "source": "/shop",
+  "id": "evt-41",
+  "type": "shop.order.created",
+  "datacontenttype": "application/json",
+  "data": {"order": "order-41"}
+}

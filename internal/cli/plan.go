@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -67,10 +68,7 @@ func writeTarget(report *strings.Builder, plan workspace.LaunchPlan) {
 		target += " (saved)"
 	}
 	if spec := plan.Compose; spec != nil {
-		fmt.Fprintf(report, "Compose project %s · %s · %d file(s)\n", spec.Project, selector, spec.FileCount)
-		for _, item := range spec.Findings {
-			fmt.Fprintf(report, "  file %d %s · %s\n", item.File, item.Service, item.Reason)
-		}
+		writeCompose(report, selector, spec)
 	} else {
 		fmt.Fprintf(report, "Offline plan for %s · %s\nRuntime: %s  Cluster: %s  Namespace: %s\n",
 			selector, plan.ID, plan.Runtime, target, plan.Namespace)
@@ -110,5 +108,17 @@ func writeTarget(report *strings.Builder, plan workspace.LaunchPlan) {
 		if plan.NamespaceUID != "" {
 			fmt.Fprintf(report, "Saved namespace UID: %s\n", plan.NamespaceUID)
 		}
+	}
+}
+
+func writeCompose(report *strings.Builder, selector string, spec *compose.Plan) {
+	fmt.Fprintf(report, "Compose project %s · %s · %d file(s)\n", spec.Project, selector, spec.FileCount)
+	for _, svc := range spec.Services {
+		if f := svc.Function; f != nil && svc.Enabled {
+			fmt.Fprintf(report, "  Function %s  %s  port %d\n", svc.Name, f.Protocol, f.Port)
+		}
+	}
+	for _, item := range spec.Findings {
+		fmt.Fprintf(report, "  file %d %s · %s\n", item.File, item.Service, item.Reason)
 	}
 }

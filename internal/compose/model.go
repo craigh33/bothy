@@ -73,8 +73,18 @@ func (m model) validate(p Plan, owner string) error {
 	if !slices.Equal(selected, slices.Sorted(maps.Keys(m.Services))) {
 		return errors.New("resolved Compose services differ from the plan")
 	}
-	for _, name := range selected {
-		fields := m.Services[name]
+	for _, svc := range p.Services {
+		if !svc.Enabled {
+			continue
+		}
+		fields := m.Services[svc.Name]
+		required := 0
+		if svc.Function != nil {
+			required = svc.Function.Port
+		}
+		if !validPorts(fields["ports"], required) {
+			return errors.New("publish function ports and use only dynamic loopback TCP bindings")
+		}
 		if !m.allowedService(fields) {
 			return errors.New(
 				"use published images, private named volumes, default networking and dynamic loopback TCP ports",
@@ -121,7 +131,7 @@ func (m model) allowedService(fields map[string]json.RawMessage) bool {
 			return false
 		}
 	}
-	return m.validMounts(fields["volumes"]) && validPorts(fields["ports"])
+	return m.validMounts(fields["volumes"])
 }
 
 func (m model) validMounts(data json.RawMessage) bool {
@@ -142,9 +152,11 @@ func (m model) validMounts(data json.RawMessage) bool {
 	return true
 }
 
-func validPorts(data json.RawMessage) bool {
+func validPorts(data json.RawMessage, required int) bool {
+	found := required == 0
 	if data != nil {
 		var ports []struct {
+			Target    int    `json:"target"`
 			Protocol  string `json:"protocol"`
 			Published string `json:"published"`
 			Host      string `json:"host_ip"`
@@ -153,12 +165,13 @@ func validPorts(data json.RawMessage) bool {
 			return false
 		}
 		for _, port := range ports {
+			found = found || port.Target == required
 			if port.Host != loopback || port.Published != "" && port.Published != "0" || port.Protocol != "tcp" {
 				return false
 			}
 		}
 	}
-	return true
+	return found
 }
 
 func (m model) scopeResources(project string, labels json.RawMessage) error {

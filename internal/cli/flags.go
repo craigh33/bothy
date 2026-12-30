@@ -48,7 +48,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 	}
 	if slices.Contains(
 		[]string{
-			actionInfra, actionSettings, actionWait,
+			actionInvoke, actionInfra, actionSettings, actionWait,
 			actionCheck,
 			actionList,
 			actionPorts,
@@ -119,7 +119,7 @@ func (cmd *invocation) commandFlags(action string) error {
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
 		cmd.flags.BoolVar(&cmd.allowHooks, "allow-hooks", false, "allow reviewed Skaffold host hooks")
 		cmd.flags.BoolVar(&cmd.allowBuild, "allow-build", false, "allow reviewed local Dockerfile builds on Kind")
-	case actionAttach, actionStatus, actionEvents, actionLogs:
+	case actionInvoke, actionAttach, actionStatus, actionEvents, actionLogs:
 		cmd.inspectionFlags(action)
 	case actionList:
 		cmd.flags.BoolVar(&cmd.offline, "offline", false, "show saved workspaces without checking live status")
@@ -214,6 +214,12 @@ func (cmd *invocation) launchFlags() {
 
 func (cmd *invocation) inspectionFlags(action string) {
 	switch action {
+	case actionInvoke:
+		cmd.flags.Usage = func() {
+			fmt.Fprintln(os.Stdout, "Usage: bothy invoke SERVICE FILE [options]")
+			fmt.Fprintln(os.Stdout, "Send one project-relative JSON fixture to a running Compose function.")
+			cmd.flags.PrintDefaults()
+		}
 	case actionAttach:
 		cmd.flags.StringVar(&cmd.target.Context, "context", "", "trusted context matching the linked service")
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
@@ -231,17 +237,13 @@ func (cmd *invocation) inspectionFlags(action string) {
 
 func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
-	case actionCheck:
-		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
-			return errors.New("usage: bothy check APP CONNECTION")
-		}
 	case actionInfra, actionSettings:
 		return cmd.settingsArgs(action, args)
 	case actionSkaffold:
 		return cmd.skaffoldArgs(args)
 	case actionTrust:
 		return cmd.trustArgs(args)
-	case actionStatus, actionEvents:
+	case actionInvoke, actionCheck, actionStatus, actionEvents:
 		return cmd.inspectionArgs(action, args)
 	case actionEnable, actionDisable, actionServices, actionUse:
 		return cmd.selectionArgs(action, args)
@@ -271,6 +273,18 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 }
 
 func (cmd *invocation) inspectionArgs(action string, args []string) error {
+	switch action {
+	case actionInvoke:
+		if len(args) != 2 || args[0] == "" || args[1] == "" {
+			return errors.New("usage: bothy invoke SERVICE FILE")
+		}
+		return nil
+	case actionCheck:
+		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
+			return errors.New("usage: bothy check APP CONNECTION")
+		}
+		return nil
+	}
 	if len(args) == 0 {
 		return nil
 	}

@@ -39,6 +39,8 @@ bothy down
 
 In the TUI or Desktop, choose **Start Compose** and stop the workspace from its actions. The CLI and both interfaces share the same state. For a second instance, use `bothy up -e review` and include `-e review` on subsequent commands. Use `bothy list --offline` to find saved workspaces.
 
+For HTTP, CloudEvents and Lambda handlers, [declare a function and replay a JSON fixture](functions.md).
+
 A successful health check reports **Ready**. A job that exits successfully reports **Completed**. A running service without a health check remains **Unverified** and cannot satisfy `bothy wait`. Use `bothy ports --json` for the assigned loopback addresses.
 
 ### Supported projects

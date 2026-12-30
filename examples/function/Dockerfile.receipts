@@ -1,0 +1,10 @@
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.mod ./
+COPY cmd/receipts ./cmd/receipts
+RUN CGO_ENABLED=0 go build -trimpath -o /receipts ./cmd/receipts
+
+FROM alpine:3.22
+COPY --from=build /receipts /bin/receipts
+WORKDIR /orders
+ENTRYPOINT ["/bin/receipts"]

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/craigh33/bothy/internal/function"
 )
 
 const (
@@ -18,6 +20,8 @@ const (
 
 // Instance records only resource identities and launch choices.
 type Instance struct {
+	Functions map[string]function.Target `json:"functions,omitempty"`
+
 	Project    string   `json:"project"`
 	Owner      string   `json:"owner"`
 	Files      []string `json:"files"`

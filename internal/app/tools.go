@@ -15,6 +15,7 @@ const (
 	reset          = "reset"
 	OpenProject    = "open"
 	Init           = "init"
+	Invoke         = "invoke"
 	Proxy          = "proxy"
 	Up             = "up"
 	Dev            = "dev"
@@ -472,17 +473,26 @@ func databaseTools(selected string) []Tool {
 }
 
 func composeTools(tools []Tool, state workspace.State, profile Field) []Tool {
-	if state.Allows(workspace.Start) {
-		tools = append(
-			tools,
-			Tool{
-				ID:          Up,
-				Group:       launchGroup,
-				Title:       "Start Compose",
-				Description: "Start published images on local Docker.",
-				Confirm:     "Start this trusted Compose project?",
-				Fields:      []Field{profile},
+	if state.Compose != nil && state.Phase == phaseRunning && !state.CleanupPending &&
+		len(state.Compose.Functions) > 0 {
+		names := slices.Sorted(maps.Keys(state.Compose.Functions))
+		tools = append(tools, Tool{
+			ID: Invoke, Group: launchGroup, Title: "Invoke function",
+			Description: "Replay a JSON fixture against a local container.",
+			Confirm:     "Send this fixture to the running function?",
+			Fields: []Field{
+				{Key: Service, Label: "Function", Default: names[0], Choices: names, Required: true},
+				{Key: inputField, Label: "JSON fixture", Hint: "Path from the project root", Required: true},
 			},
+		})
+	}
+	if state.Allows(workspace.Start) {
+		tools = append(tools, Tool{
+			ID: Up, Group: launchGroup, Title: "Start Compose",
+			Description: "Start published images on local Docker.",
+			Confirm:     "Start this trusted Compose project?",
+			Fields:      []Field{profile},
+		},
 		)
 	}
 	return append(

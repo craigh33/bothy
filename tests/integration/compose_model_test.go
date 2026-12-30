@@ -10,6 +10,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/compose"
+	"github.com/craigh33/bothy/internal/config"
 )
 
 func TestComposeModel(t *testing.T) {
@@ -49,6 +50,30 @@ func TestComposeModel(t *testing.T) {
 		if err != nil || !bytes.Contains(services, []byte("cache")) ||
 			bytes.Contains(services, []byte("inspect")) != (profile != "") {
 			t.Fatal(string(services), err)
+		}
+	}
+}
+
+func TestFunctionModel(t *testing.T) {
+	if exec.Command("docker", "compose", "version").Run() != nil {
+		t.Skip("Compose CLI unavailable")
+	}
+	dir, err := filepath.Abs("../../examples/function")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Read(filepath.Join(dir, config.ProjectFile), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := compose.Engine{Runner: command.Executor{}}
+	for _, profile := range []string{"", "lambda"} {
+		p, err := cfg.Compose.Preview(dir, "fixture", profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = engine.Resolve(t.Context(), dir, *cfg.Compose, p, "test"); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

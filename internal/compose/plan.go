@@ -14,16 +14,19 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/craigh33/bothy/internal/function"
 )
 
 const Runtime = "compose"
 
 // Spec preserves file order. Paths are relative to the project root.
 type Spec struct {
-	Connect  map[string][]string
-	Links    map[string][]Link `yaml:"-" json:"-"`
-	Files    []string
-	Profiles []string
+	Functions map[string]function.Target
+	Connect   map[string][]string
+	Links     map[string][]Link `yaml:"-" json:"-"`
+	Files     []string
+	Profiles  []string
 }
 
 // Link supplies only explicitly selected, validated endpoints to a Compose service.
@@ -42,10 +45,11 @@ type Plan struct {
 }
 
 type Service struct {
-	Name     string   `json:"name"`
-	Enabled  bool     `json:"enabled"`
-	Build    bool     `json:"build"`
-	Profiles []string `json:"profiles,omitempty"`
+	Function *function.Target `json:"function,omitempty"`
+	Name     string           `json:"name"`
+	Enabled  bool             `json:"enabled"`
+	Build    bool             `json:"build"`
+	Profiles []string         `json:"profiles,omitempty"`
 }
 
 type Finding struct {
@@ -94,6 +98,9 @@ func (s Spec) Preview(dir, id, profile string) (Plan, error) {
 			return Plan{}, errors.New("compose.connect must name declared services")
 		}
 	}
+	if err := s.bindFunctions(services); err != nil {
+		return Plan{}, err
+	}
 	available := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(services)) {
 		svc := services[name]
@@ -110,6 +117,22 @@ func (s Spec) Preview(dir, id, profile string) (Plan, error) {
 		}
 	}
 	return p, nil
+}
+
+func (s Spec) bindFunctions(services map[string]Service) error {
+	for _, name := range slices.Sorted(maps.Keys(s.Functions)) {
+		svc, ok := services[name]
+		if !ok {
+			return errors.New("compose.functions must name declared services")
+		}
+		target := s.Functions[name]
+		if err := target.Validate(); err != nil {
+			return fmt.Errorf("function %s: %w", name, err)
+		}
+		svc.Function = &target
+		services[name] = svc
+	}
+	return nil
 }
 
 const maxLayer = 1 << 20

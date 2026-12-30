@@ -11,6 +11,7 @@ import (
 	"github.com/craigh33/bothy/internal/command"
 	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/function"
 	"github.com/craigh33/bothy/internal/store"
 )
 
@@ -67,6 +68,7 @@ func (w *Workspace) StartCompose(
 	if err != nil {
 		return err
 	}
+	instance.Functions = map[string]function.Target{}
 	instance.Files = cfg.Compose.Files
 	instance.Profiles = spec.Profiles
 	w.State = State{Name: cfg.Name, Path: w.File, CheckoutID: w.CheckoutID, Environment: w.State.Environment,
@@ -76,6 +78,9 @@ func (w *Workspace) StartCompose(
 		w.State.Projects = append(w.State.Projects, svc.Name)
 		if svc.Enabled {
 			w.State.Selected = append(w.State.Selected, svc.Name)
+			if svc.Function != nil {
+				instance.Functions[svc.Name] = *svc.Function
+			}
 		}
 	}
 	if err = store.Save(w.StatePath, w.State); err != nil {
