@@ -92,6 +92,7 @@ func (s *Group) OpenSession(
 			}
 			if logs != nil {
 				logs.refresh()
+				logs.status = nil
 			}
 			if err != nil {
 				status.SetText(err.Error())
@@ -160,9 +161,9 @@ type logPanel struct {
 	rows            []string
 	list            *widget.List
 	pause, copyLogs *widget.Button
-	paused          bool
+	paused, manual  bool
 	status          *widget.Label
-	bottom          float32
+	bottom, height  float32
 }
 
 func newLogPanel() *logPanel {
@@ -173,20 +174,35 @@ func newLogPanel() *logPanel {
 	})
 	p.copyLogs.Disable()
 	p.pause = widget.NewButtonWithIcon(i18n.T("Pause"), theme.MediaPauseIcon(), func() {
-		p.paused = !p.paused
-		if p.paused {
-			p.pause.SetText(i18n.T("Resume"))
-			p.pause.SetIcon(theme.MediaPlayIcon())
+		p.manual = !p.paused
+		if p.manual {
+			p.setPaused(true)
 			return
 		}
-		p.pause.SetText(i18n.T("Pause"))
-		p.pause.SetIcon(theme.MediaPauseIcon())
-		p.bottom = 0
-		p.refresh()
 		p.list.ScrollToBottom()
 		p.bottom = p.list.GetScrollOffset()
+		p.height = p.list.Size().Height
+		p.refresh()
 	})
 	return p
+}
+
+func (p *logPanel) setPaused(paused bool) {
+	p.paused = paused
+	button, status, icon := "Pause", "Following logs", theme.MediaPauseIcon()
+	if paused {
+		button, status, icon = "Jump to latest", "Paused", theme.MediaPlayIcon()
+		if p.manual {
+			button = "Resume"
+		}
+	} else if len(p.rows) == 0 {
+		status = "Connecting…"
+	}
+	p.pause.SetText(i18n.T(button))
+	p.pause.SetIcon(icon)
+	if p.status != nil {
+		p.status.SetText(i18n.T(status))
+	}
 }
 
 func (p *logPanel) follow(ctx context.Context, done <-chan struct{}) {
@@ -210,13 +226,22 @@ func (p *logPanel) follow(ctx context.Context, done <-chan struct{}) {
 }
 
 func (p *logPanel) refresh() {
-	if p.paused {
+	if p.manual {
 		return
 	}
-	if p.list.GetScrollOffset() < p.bottom {
-		p.paused = true
-		p.pause.SetText(i18n.T("Jump to latest"))
-		p.pause.SetIcon(theme.MediaPlayIcon())
+	// A taller viewport clamps the scroll offset before the next refresh.
+	if height := p.list.Size().Height; height != p.height {
+		bottom := max(0, p.bottom+p.height-height)
+		if !p.paused && p.list.GetScrollOffset() >= min(p.bottom, bottom) {
+			p.list.ScrollToBottom()
+			bottom = p.list.GetScrollOffset()
+		}
+		p.height, p.bottom = height, bottom
+	}
+	if scrolled := p.list.GetScrollOffset() < p.bottom; scrolled != p.paused {
+		p.setPaused(scrolled)
+	}
+	if p.paused {
 		return
 	}
 	if rows := p.tail.Snapshot(); rows != nil {

@@ -126,11 +126,19 @@ func (d *dashboard) updateDetails() {
 		d.selected.SetText("Grafana · " + m.Selected)
 	}
 	changed := p.current != scope || p.owner != m.Current.Owner
+	restore := changed || len(p.lines) == 0
+	follow := false
+	if !restore && m.View == app.Logs {
+		// OutputList has fixed-height rows with Fyne's padding between them.
+		gap := p.list.Theme().Size(theme.SizeNamePadding)
+		height := float32(len(p.lines))*(p.list.CreateItem().MinSize().Height+gap) - gap
+		follow = p.list.GetScrollOffset()+p.list.Size().Height >= height
+	}
 	if changed {
 		if p.owner != m.Current.Owner {
 			p.owner = m.Current.Owner
 			clear(p.saved)
-		} else {
+		} else if len(p.lines) > 0 || p.filter.Text != p.saved[p.current].query {
 			p.saved[p.current] = reading{query: p.filter.Text, offset: p.list.GetScrollOffset()}
 		}
 		p.current = scope
@@ -140,8 +148,10 @@ func (d *dashboard) updateDetails() {
 	d.updateCharts()
 	d.refreshLines()
 	p.body.Refresh()
-	if changed {
-		p.list.ScrollToOffset(p.saved[scope].offset)
+	if follow {
+		p.list.ScrollToBottom()
+	} else if saved := p.saved[scope]; restore && len(p.lines) > 0 && saved.query == p.filter.Text {
+		p.list.ScrollToOffset(saved.offset)
 	}
 }
 
