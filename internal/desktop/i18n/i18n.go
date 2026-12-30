@@ -71,8 +71,3 @@ func N(one, many string, count int) string {
 func Time(t time.Time) string {
 	return t.Format(time.TimeOnly)
 }
-
-// DateTime formats a localised date and clock reading.
-func DateTime(t time.Time) string {
-	return t.Format(T("02/01/2006 15:04:05"))
-}

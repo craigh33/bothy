@@ -31,7 +31,8 @@ func TestRefreshInventory(t *testing.T) {
 	if len(m.Workspaces) != 1 || m.InventoryHint != "" {
 		t.Fatal(m.Workspaces, m.InventoryHint)
 	}
-	m.OpenSaved(0)
+	saved := m.Workspaces[0]
+	m.Open(workspace.Workspace{Home: w.Home, File: saved.Path, State: saved})
 	q.next(t)()
 	if m.Current.Owner != w.Owner || m.Problem != "" {
 		t.Fatal(m.Current.Owner, m.Problem)
