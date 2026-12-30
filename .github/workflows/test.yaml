@@ -189,13 +189,31 @@ jobs:
       - if: always()
         run: make delete-cluster
 
+  compose:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Build Bothy and generate integration mocks
+        run: |
+          make generate-mocks
+          go build -o "$RUNNER_TEMP/bothy" ./cmd
+      - name: Verify isolated Compose workspaces and retained volumes
+        env:
+          BOTHY_TEST_COMPOSE: "1"
+        run: go test -v -tags integration -timeout 4m ./tests/integration -run '^TestComposeLifecycle$'
+
   kind:
     if: always() && github.event_name != 'schedule'
-    needs: kind-suites
+    needs: [kind-suites, compose]
     runs-on: ubuntu-latest
     steps:
-      - name: Require every Kind suite to pass
-        run: test "${{ needs.kind-suites.result }}" = success
+      - name: Require every Kind and Compose suite to pass
+        run: test "${{ needs.kind-suites.result }}" = success && test "${{ needs.compose.result }}" = success
 
   release:
     needs: [kind, codeql, desktop]

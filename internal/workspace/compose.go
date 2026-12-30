@@ -27,16 +27,30 @@ func (w *Workspace) composePlan(cfg config.Config, opt config.Options, target cl
 		Runtime:       compose.Runtime,
 		Compose:       &spec,
 		Profile:       opt.Profile,
-		Actions:       []string{"review Compose services offline"},
-		Permissions:   []string{},
-		Blockers:      []string{"Compose launch is unavailable in this preview"},
+		Actions:       []string{"validate Compose model and Docker engine", "start isolated Compose services"},
+		Permissions:   []string{"use local Docker", "pull images and retain named volumes"},
+		Blockers:      []string{},
 		Unknowns: []string{
 			"Docker context",
 			"merged configuration and interpolated values",
 			"resource ownership and port availability",
 		},
 	}
+	if len(spec.Findings) > 0 {
+		plan.Blockers = append(plan.Blockers, "resolve Compose findings before launch")
+	}
+	if w.State.needsCleanup() {
+		plan.Blockers = append(plan.Blockers, "stop the current workspace before starting Compose")
+	}
 	for _, service := range spec.Services {
+		if service.Enabled {
+			for _, link := range cfg.Compose.Links[service.Name] {
+				plan.Endpoints = append(plan.Endpoints, service.Name+" "+link.Variable+" via "+link.Alias)
+			}
+		}
+		if service.Build {
+			plan.Blockers = append(plan.Blockers, service.Name+" requires a published image without build")
+		}
 		plan.Services = append(
 			plan.Services,
 			ServiceSelection{

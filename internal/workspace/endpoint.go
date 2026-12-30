@@ -44,7 +44,7 @@ func (w *Workspace) Reachable(ctx context.Context, key string) bool {
 
 func (w *Workspace) dialForward(ctx context.Context, key string) (net.Conn, string) {
 	b := w.State.Ports[key]
-	if b.Local < 1 || b.Local > 65535 || b.PID <= 0 {
+	if b.Local < 1 || b.Local > 65535 || b.PID <= 0 && w.State.Compose == nil {
 		return nil, ""
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(b.Local))
@@ -53,7 +53,7 @@ func (w *Workspace) dialForward(ctx context.Context, key string) (net.Conn, stri
 	if err != nil {
 		return nil, ""
 	}
-	if !w.OwnsContext(ctx, key, b) {
+	if w.State.Compose == nil && !w.OwnsContext(ctx, key, b) {
 		_ = conn.Close()
 		return nil, ""
 	}

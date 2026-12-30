@@ -123,3 +123,27 @@ func TestTeamEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestComposeConnections(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	const project = `name: shop
+compose:
+  files: [compose.yaml]
+  connect: {api: [payments]}
+connections:
+  payments:
+`
+	for _, value := range []string{"secret: unsafe", "endpoint: {variable: URL, url: http://example.com}", "endpoint: {variable: URL, url: https://example.com?token=test}", "endpoint: {variable: URL, url: https://example.com}"} {
+		if err := os.WriteFile(file, []byte(project+"    "+value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Read(file, false)
+		if value == "endpoint: {variable: URL, url: https://example.com}" {
+			if err != nil || len(c.Compose.Links["api"]) != 1 || c.Compose.Links["api"][0].Variable != "URL" {
+				t.Fatal("missing connection", err)
+			}
+		} else if err == nil {
+			t.Fatal("unsafe connection accepted")
+		}
+	}
+}

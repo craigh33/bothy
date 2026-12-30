@@ -83,7 +83,7 @@ func (w *Workspace) teardown() error {
 	}
 	w.State.Addons = nil
 	w.State.HTTP = nil
-	w.State.Phase = "stopped"
+	w.State.Phase = Stopped
 	w.State.WatchID = ""
 	w.State.WatchConfig = false
 	w.State.DevServices = nil

@@ -94,19 +94,14 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 	if w.File == "" {
 		return tools
 	}
+	profile := Field{
+		Key: profileField, Label: "Profile", Default: w.Profile(),
+		Hint: "Blank for project defaults",
+	}
 	var names, profiles, previews []string
 	if cfg, err := config.Read(w.File, false); err == nil {
 		if cfg.Compose != nil {
-			return append(
-				tools,
-				Tool{
-					ID:          "plan",
-					Group:       projectGroup,
-					Title:       "Review Compose",
-					Description: "Check services, profiles and shared resources offline.",
-					Fields:      []Field{{Key: profileField, Label: "Profile", Hint: "Blank for project defaults"}},
-				},
-			)
+			return composeTools(tools, w.State, profile)
 		}
 		if cfg.Infrastructure != nil {
 			tools = append(tools, infrastructureTools()...)
@@ -118,10 +113,6 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 				previews = append(previews, name)
 			}
 		}
-	}
-	profile := Field{
-		Key: profileField, Label: "Profile", Default: w.Profile(),
-		Hint: "Blank for project defaults",
 	}
 	if len(profiles) != 0 {
 		profile.Choices = append([]string{""}, profiles...)
@@ -478,4 +469,30 @@ func databaseTools(selected string) []Tool {
 			},
 		},
 	}
+}
+
+func composeTools(tools []Tool, state workspace.State, profile Field) []Tool {
+	if state.Allows(workspace.Start) {
+		tools = append(
+			tools,
+			Tool{
+				ID:          Up,
+				Group:       launchGroup,
+				Title:       "Start Compose",
+				Description: "Start published images on local Docker.",
+				Confirm:     "Start this trusted Compose project?",
+				Fields:      []Field{profile},
+			},
+		)
+	}
+	return append(
+		tools,
+		Tool{
+			ID:          "plan",
+			Group:       projectGroup,
+			Title:       "Review Compose",
+			Description: "Check services, profiles and shared resources offline.",
+			Fields:      []Field{profile},
+		},
+	)
 }

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/craigh33/bothy/internal/compose"
 )
 
 const httpsScheme = "https"
@@ -111,6 +113,34 @@ func (e Endpoint) validate(external ExternalWorkloads) error {
 		number, err := strconv.ParseUint(port, 10, 16)
 		if err != nil || number == 0 {
 			return errors.New("invalid endpoint port")
+		}
+	}
+	return nil
+}
+
+func (c *Config) composeConnections() error {
+	for name, ref := range c.Connections {
+		if !Name.MatchString(name) || ref.Endpoint == nil || ref.Secret != "" || len(ref.Keys) != 0 ||
+			ref.CheckPath != "" {
+			return errors.New("use a named HTTPS endpoint for Compose connections")
+		}
+		if err := ref.Endpoint.validate(nil); err != nil {
+			return err
+		}
+	}
+	c.Compose.Links = map[string][]compose.Link{}
+	for service, aliases := range c.Compose.Connect {
+		seen := map[string]bool{}
+		for _, alias := range aliases {
+			ep := c.Connections[alias].Endpoint
+			if ep == nil || seen[ep.Variable] {
+				return errors.New("unknown connection or duplicate Compose variable")
+			}
+			seen[ep.Variable] = true
+			c.Compose.Links[service] = append(
+				c.Compose.Links[service],
+				compose.Link{Alias: alias, Variable: ep.Variable, URL: ep.URL},
+			)
 		}
 	}
 	return nil

@@ -95,18 +95,18 @@ func (q Inspection) Read(ctx context.Context, w workspace.Workspace) Snapshot {
 	}
 	s := Snapshot{State: w.State, Updated: time.Now()}
 	s.inventory(&w)
-	if w.State.Namespace == "" || w.State.Phase == "stopped" && view != Warnings {
+	if w.State.Namespace == "" || w.State.Phase == workspace.Stopped && view != Warnings {
 		return s
 	}
+	if w.Commands == nil {
+		w.Commands = command.Executor{}
+	}
 	if w.Backend == cluster.Existing {
-		if w.Commands == nil {
-			w.Commands = command.Executor{}
-		}
 		if s.Err = w.CheckContext(ctx); s.Err != nil {
 			return s
 		}
 	}
-	if w.State.Phase != "stopped" {
+	if w.State.Phase != workspace.Stopped {
 		s.Rows, s.Err = status.Services(ctx, &w)
 		if s.Err != nil {
 			return s
@@ -120,6 +120,9 @@ func (q Inspection) Read(ctx context.Context, w workspace.Workspace) Snapshot {
 		s.Selected = max(0, slices.IndexFunc(s.Rows, func(row status.Service) bool { return row.Name == selected }))
 		row = s.Rows[s.Selected]
 	}
+	if w.State.Compose != nil {
+		return s
+	}
 	switch view {
 	case Overview:
 	case Logs, Previous:
@@ -131,7 +134,7 @@ func (q Inspection) Read(ctx context.Context, w workspace.Workspace) Snapshot {
 	case Grafana:
 		s.Grafana = grafanaEndpoints(&w, s.Rows, row.Name)
 	}
-	if q.WithUsage && view != Metrics && len(s.Rows) > 0 && s.Err == nil {
+	if q.WithUsage && view != Metrics && len(s.Rows) > 0 {
 		// A cluster without a metrics provider must still deliver its logs.
 		const budget = 1500 * time.Millisecond
 		metrics, cancel := context.WithTimeout(ctx, budget)

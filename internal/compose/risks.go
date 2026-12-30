@@ -58,7 +58,7 @@ func unsafePort(node *yaml.Node) bool {
 		Host      string `yaml:"host_ip"`
 		Published string
 	}
-	return node.Decode(&port) != nil || port.Host != "127.0.0.1" || port.Published != "" && port.Published != "0"
+	return node.Decode(&port) != nil || port.Host != loopback || port.Published != "" && port.Published != "0"
 }
 
 func hostMount(node *yaml.Node) bool {

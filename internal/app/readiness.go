@@ -124,6 +124,10 @@ func (r *Readiness) observe(ctx context.Context, w *workspace.Workspace) {
 func blockedWorkload(s workspace.State, rows []status.Service) string {
 	ready := map[string]bool{}
 	for _, row := range rows {
+		if s.Compose != nil && row.Status == "Completed" {
+			ready[row.Name] = true
+			continue
+		}
 		if row.Status != "Ready" && row.Status != "PortOffline" {
 			return row.Name + " is not ready, check bothy events --warnings"
 		}

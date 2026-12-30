@@ -13,6 +13,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -99,6 +100,14 @@ func (row *Summary) check(ctx context.Context, home string) {
 	const timeout = 4 * time.Second
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	switch row.Runtime {
+	case compose.Runtime:
+		row.checkCompose(ctx, home)
+	default:
+		row.checkCluster(ctx, home)
+	}
+}
+func (row *Summary) checkCluster(ctx context.Context, home string) {
 	const unreachable = "unreachable"
 	kubeconfig := filepath.Join(home, "clusters", row.Runtime+"-"+row.Cluster+".kubeconfig")
 	if row.kubeconfig != "" {

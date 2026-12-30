@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	running  = "running"
-	watching = "watching"
+	readyStatus = "Ready"
+	running     = "running"
+	watching    = "watching"
 )
 
 type containerState struct {
@@ -130,6 +131,9 @@ func Observe(ctx context.Context, w *workspace.Workspace, args ...string) ([]byt
 
 // Services returns current service health for deployments owned by the workspace.
 func Services(ctx context.Context, w *workspace.Workspace) ([]Service, error) {
+	if w.State.Compose != nil {
+		return composeServices(ctx, w)
+	}
 	data, err := Observe(ctx, w, "get", "deployments,pods", "-o", "json")
 	if err != nil {
 		return nil, fmt.Errorf("read services in %s: %w", w.Namespace, err)
@@ -193,7 +197,7 @@ func deploymentService(w *workspace.Workspace, d resource) Service {
 		d.Status.UpdatedReplicas < row.Desired):
 		row.Status = "Updating"
 	case row.Ready >= row.Desired:
-		row.Status = "Ready"
+		row.Status = readyStatus
 	}
 	return row
 }
@@ -253,7 +257,7 @@ func addPorts(ctx context.Context, row *Service, w *workspace.Workspace) {
 			continue
 		}
 		if b.Local < 1 || b.Local > 65535 || !w.OwnsContext(ctx, key, b) {
-			if row.Status == "Ready" {
+			if row.Status == readyStatus {
 				row.Status = "PortOffline"
 			}
 			continue

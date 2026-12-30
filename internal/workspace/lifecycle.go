@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/config"
 )
 
@@ -35,6 +36,7 @@ type LaunchOptions struct {
 }
 
 const (
+	Stopped = "stopped"
 	Start   = "start"
 	Develop = actionDev
 	Stop    = "stop"
@@ -58,14 +60,14 @@ func (o LaunchOptions) validate(action, phase string) error {
 
 // Allows reports the actions that can be applied to this launch.
 func (s State) Allows(action string) bool {
-	if s.Attempt.ID != "" {
+	if s.Attempt.ID != "" || s.Compose != nil && action != Start && action != Stop {
 		return false
 	}
 	switch action {
 	case Start:
 		return !s.active()
 	case Stop:
-		return s.Namespace != "" && s.Phase != "stopped"
+		return s.Namespace != "" && s.Phase != Stopped
 	case Restart:
 		return s.Phase == phaseRunning || s.Phase == phaseWatching
 	case Watch:
@@ -141,12 +143,20 @@ func (w *Workspace) openTransition(change Transition) error {
 		change.Launch == nil && !state.Allows(change.Action) {
 		return errors.New("workspace changed, reopen workspace actions")
 	}
+	return w.transitionTarget(change)
+}
+
+func (w *Workspace) transitionTarget(change Transition) error {
+	state := w.State
 	var target cluster.Options
 	if change.Launch != nil {
 		if err := change.Launch.validate(change.Action, state.Phase); err != nil {
 			return err
 		}
 		target = change.Launch.Target
+	}
+	if change.Action == Stop && state.Compose != nil {
+		return nil
 	}
 	if change.Action == Stop {
 		return w.SelectRuntime(target)
@@ -161,16 +171,30 @@ func (w *Workspace) openTransition(change Transition) error {
 	if err := w.CheckCheckout(); err != nil {
 		return err
 	}
+	if cfg, readErr := config.Read(w.File, false); readErr == nil && cfg.Compose != nil {
+		if change.Action != Start {
+			return errors.New("use start or stop for Compose")
+		}
+		w.Backend = compose.Runtime
+		return nil
+	}
 	return w.SelectRuntime(target)
 }
 
 // Apply runs a confirmed action with the same launch lock, configuration and
 // Kubernetes ownership checks as up, dev and down.
-func (w *Workspace) Apply(ctx context.Context, change Transition) (err error) {
+func (w *Workspace) Apply(ctx context.Context, change Transition) error {
 	defer func() { w.reviewed = nil }()
-	if err = w.openTransition(change); err != nil {
+	if err := w.openTransition(change); err != nil {
 		return err
 	}
+	if w.Backend == compose.Runtime || w.State.Compose != nil {
+		return w.applyCompose(ctx, change)
+	}
+	return w.applyKubernetes(ctx, change)
+}
+
+func (w *Workspace) applyKubernetes(ctx context.Context, change Transition) (err error) {
 	state := w.State
 	opt := config.Options{Profile: w.Profile(), Published: state.Published, File: w.File, Sources: state.Sources}
 	replaceDev := state.Phase == phaseWatching && (change.Action == Watch || change.Action == Restart)
