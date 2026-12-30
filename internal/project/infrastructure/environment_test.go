@@ -18,18 +18,22 @@ resources:
 `
 	file := filepath.Join(t.TempDir(), "test.yaml")
 	for name, data := range map[string]string{
-		"state":      `{"version":4,"outputs":{"token":"PRIVATE"}}`,
-		"plan":       `{"resource_changes":[{"before":"PRIVATE"}]}`,
-		"pulumi":     `{"deployment":{"secrets_providers":"PRIVATE"}}`,
-		"extra":      base + "token: PRIVATE",
-		"credential": strings.Replace(base, "//api", "//user:PRIVATE@api", 1),
-		"query":      strings.Replace(base, ".com", ".com?token=PRIVATE", 1),
-		"nested":     base + "  db: {type: postgres.database, password: PRIVATE}",
-		"schema":     strings.Replace(base, "v1alpha1", "v9", 1),
-		"multiple":   base + "---\n" + base,
-		"duplicate":  base + "project: other",
-		"oversize":   strings.Repeat("x", maxExport+1),
-		"malformed":  base + " [PRIVATE",
+		"state":        `{"version":4,"outputs":{"token":"PRIVATE"}}`,
+		"plan":         `{"resource_changes":[{"before":"PRIVATE"}]}`,
+		"pulumi":       `{"deployment":{"secrets_providers":"PRIVATE"}}`,
+		"extra":        base + "token: PRIVATE",
+		"credential":   strings.Replace(base, "//api", "//user:PRIVATE@api", 1),
+		"query":        strings.Replace(base, ".com", ".com?token=PRIVATE", 1),
+		"nested":       base + "  db: {type: postgres.database, password: PRIVATE}",
+		"schema":       strings.Replace(base, "v1alpha1", "v9", 1),
+		"multiple":     base + "---\n" + base,
+		"duplicate":    base + "project: other",
+		"oversize":     strings.Repeat("x", maxExport+1),
+		"sns arn":      base + "  events: {type: aws.sns.topic, name: 'arn:aws:sns:PRIVATE'}",
+		"sns endpoint": base + "  sub: {type: aws.sns.subscription, topic: events, queue: jobs, url: 'https://PRIVATE.invalid'}",
+		"sns queue":    base + "  sub: {type: aws.sns.subscription, topic: events, queue: 'PRIVATE/queue'}",
+		"extra queue":  base + "  events: {type: gcp.pubsub.topic, queue: jobs}",
+		"malformed":    base + " [PRIVATE",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := os.WriteFile(file, []byte(data), 0600); err != nil {
@@ -82,5 +86,22 @@ func TestCheck(t *testing.T) {
 	p.Resources["missing"] = Mapping{Mode: Local}
 	if p.Check("shop", &env) == nil {
 		t.Fatal("missing resource accepted")
+	}
+}
+
+func TestOmittedSNSSubscription(t *testing.T) {
+	env, err := Read("../../../examples/infrastructure/notifications/environment.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.Resources = map[string]Resource{"delivery": {Type: SNSSubscription}}
+	policy := Policy{
+		Tool:        env.Source.Tool,
+		Stack:       env.Source.Stack,
+		Environment: env.Environment,
+		Resources:   map[string]Mapping{"delivery": {Mode: Omit}},
+	}
+	if err := policy.Check(env.Project, &env); err != nil {
+		t.Fatal(err)
 	}
 }

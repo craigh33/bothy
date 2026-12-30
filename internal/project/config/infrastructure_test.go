@@ -212,17 +212,31 @@ func TestCloudBindings(t *testing.T) {
 }
 
 func TestCloudBindingConflicts(t *testing.T) {
-	for _, tc := range []struct{ name, from, to string }{
-		{"missing", "topic: events", "topic: absent"},
-		{"wrong kind", "topic: events", "topic: uploads"},
-		{"wrong field", "type: gcp.storage.bucket", "type: gcp.storage.bucket, topic: events"},
-		{"omitted", "events: {mode: local, name: orders}", "events: {mode: omit}"},
-		{"duplicate", "name: cloud", "name: cloud\naddons: {gcs: {resources: {buckets: [uploads]}}}"},
-		{"image", "name: cloud", "name: cloud\naddons: {pubsub: {image: example/pubsub}}"},
+	for _, tc := range []struct{ example, name, from, to string }{
+		{"cloud", "missing", "topic: events", "topic: absent"},
+		{"cloud", "wrong kind", "topic: events", "topic: uploads"},
+		{"cloud", "wrong field", "type: gcp.storage.bucket", "type: gcp.storage.bucket, topic: events"},
+		{"cloud", "omitted", "events: {mode: local, name: orders}", "events: {mode: omit}"},
+		{"cloud", "duplicate", "name: cloud", "name: cloud\naddons: {gcs: {resources: {buckets: [uploads]}}}"},
+		{"cloud", "image", "name: cloud", "name: cloud\naddons: {pubsub: {image: example/pubsub}}"},
+		{"notifications", "missing destinations", "aws.sns.subscription, topic: events, queue: jobs", "aws.sns.subscription"},
+		{"notifications", "missing queue", "queue: jobs", "queue: absent"},
+		{"notifications", "wrong queue type", "queue: jobs", "queue: events"},
+		{"notifications", "omitted topic", "mode: local, name: orders", "mode: omit"},
+		{"notifications", "omitted queue", "mode: local, name: receipts", "mode: omit"},
+		{"notifications", "wrong topic", "topic: events", "topic: jobs"},
+		{"notifications", "unsupported name", "delivery: {mode: local}", "delivery: {mode: local, name: route}"},
+		{"notifications", "invalid override", "name: receipts", "name: invalid.queue"},
+		{"notifications", "topic collision", "name: notifications", "name: notifications\naws: {topics: [orders]}"},
+		{"notifications", "queue collision", "name: notifications", "name: notifications\naws: {queues: [receipts]}"},
+		{"notifications", "route collision", "name: notifications", "name: notifications\naws: {subscriptions: [{topic: orders, queue: receipts}]}"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.example+"/"+tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure/cloud")); err != nil {
+			if err := os.CopyFS(
+				dir,
+				os.DirFS(filepath.Join("../../../examples/infrastructure", tc.example)),
+			); err != nil {
 				t.Fatal(err)
 			}
 			file := filepath.Join(dir, checkout.DefaultFile)
@@ -285,5 +299,51 @@ func TestChangedSubscription(t *testing.T) {
 	if err != nil || len(r.Changes) != 1 || r.Changes[0].Resource != "worker" ||
 		!slices.Equal(r.Changes[0].Fields, []string{"topic"}) {
 		t.Fatal(r, err)
+	}
+}
+
+func TestNotificationBindings(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../../examples/infrastructure/notifications")); err != nil {
+		t.Fatal(err)
+	}
+	file, input := filepath.Join(dir, checkout.DefaultFile), filepath.Join(dir, "environment.yaml")
+	review, err := ReviewInfrastructure(file, input, "")
+	if err != nil || len(review.Changes) != 3 || review.ReviewID == "" {
+		t.Fatal(review, err)
+	}
+	for _, change := range review.Changes {
+		if !slices.Equal(change.Consumers, []string{"web"}) {
+			t.Fatal(change)
+		}
+	}
+	if _, err = ReviewInfrastructure(file, input, review.ReviewID); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Read(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cfg.Resolve(Options{File: file}); err != nil {
+		t.Fatal(err)
+	}
+	aws := cfg.AWS
+	if !slices.Equal(aws.Topics, []string{"orders"}) || !slices.Equal(aws.Queues, []string{"receipts"}) ||
+		len(
+			aws.Subscriptions,
+		) != 1 || aws.Subscriptions[0].Topic != "orders" || aws.Subscriptions[0].Queue != "receipts" {
+		t.Fatal(aws)
+	}
+	data, err := json.Marshal([]any{review, cfg.Imported, aws})
+	if err != nil || strings.Contains(string(data), "shared-") {
+		t.Fatal("leaked upstream names", err)
+	}
+	if again, err := ReviewInfrastructure(
+		file,
+		input,
+		"",
+	); err != nil || len(again.Changes) != 0 ||
+		again.ReviewID != "" {
+		t.Fatal(again, err)
 	}
 }

@@ -85,13 +85,41 @@ projects:
 | Export | Local decision |
 | --- | --- |
 | `postgres.database` | `local` creates a database named after the resource key or `name`. Connect to `postgres`. For existing data, use `linked` with `variable: DATABASE_URL` and connect to `orders`. Supply `secretRef: secret-name/key` for a Kubernetes Secret already present in the workspace namespace. |
-| `aws.s3.bucket` or `aws.sqs.queue` | `local` creates the exported `name` in MiniStack. Connect to `ministack`. Set any application-specific bucket and queue variables in your project. Cloud permissions, policies and subscriptions are outside this mapping. |
+| `aws.s3.bucket` or `aws.sqs.queue` | `local` creates the exported `name` in MiniStack. A checkout can override the queue name with `name`. |
+| `aws.sns.topic` | `local` uses the resource key or the checkout’s `name` as the topic. The source name is descriptive. |
+| `aws.sns.subscription` | `local` routes one `topic` key to one `queue` key. Both must be local SNS and SQS resources in this export. |
 | `gcp.storage.bucket` | `local` creates a bucket in `gcs`. |
 | `gcp.pubsub.topic`, `gcp.pubsub.subscription` | `local` creates a topic and pull subscription in `pubsub`. The subscription's `topic` must reference a locally mapped topic key. |
 | `azure.storage.container`, `azure.storage.queue` | `local` creates a Blob container or Storage queue in `azurite`. |
 | `aws.lambda.function` | `project` selects a declared worker. Configure its build, image and triggers in the project. The artifact reference is descriptive. |
 | `https` | `linked` supplies the URL to the named variable only for projects that connect to the resource key. Use a credential-free HTTPS URL without a query or fragment. Use `project` to select a local fixture and configure the client address yourself. |
 | Unused resource | `{mode: omit}` skips it. An unsupported type must contain only `type`. Unknown fields, missing required resources and unmapped exports block import. |
+
+## Route an SNS topic to SQS
+
+The [OpenTofu export](../../examples/infrastructure/notifications/environment.yaml) describes the connection using logical keys. The [checkout](../../examples/infrastructure/notifications/.bothy/bothy.yaml) names the local topic `orders` and queue `receipts`. A project with `connect: [ministack]` gets the emulator endpoint. Configure the application to use those local names.
+
+```yaml
+resources:
+  events: {type: aws.sns.topic, name: shared-events}
+  jobs: {type: aws.sqs.queue, name: shared-jobs}
+  delivery: {type: aws.sns.subscription, topic: events, queue: jobs}
+```
+
+Install the AWS CLI for provisioning. From a Bothy checkout, review the changes and replace `REVIEW_ID` with the returned `reviewID` before applying.
+
+```sh
+cd examples/infrastructure/notifications
+bothy infra import environment.yaml --json
+bothy infra import environment.yaml --apply REVIEW_ID
+bothy plan
+bothy up
+bothy ports
+```
+
+Publish to `orders` through the local `ministack:4566` endpoint. The `receipts` queue receives the SNS notification envelope. Use `bothy down` when finished.
+
+Imports create local subscriptions without filters. They never import messages, policies or remote endpoints. Duplicate topic–queue pairs are rejected. Removing a mapping leaves the previous subscription in retained MiniStack data. Use a fresh environment to test a different route in isolation.
 
 ## Import Google and Azure resources
 
