@@ -76,11 +76,24 @@ func (k kindSuite) cloud(t *testing.T) {
 	t.Run("gcs", c.gcs)
 	t.Run("pubsub", c.pubsub)
 	t.Run("azurite", c.azurite)
+	t.Run("repeat", func(t *testing.T) {
+		runKind(t, dir, k.binary, "up")
+		if err := json.Unmarshal([]byte(runKind(t, dir, k.binary, "ports", "--json")), &c.ports); err != nil {
+			t.Fatal(err)
+		}
+		for service, path := range map[string]string{
+			"gcs:4443":      "/storage/v1/b/bothy-cloud/o/proof?alt=media",
+			"azurite:10000": "/bothylocal/cloud/proof",
+		} {
+			if got := c.request(t, service, "GET", path, ""); string(got) != "bothy" {
+				t.Fatalf("%s lost its object after a repeated launch", service)
+			}
+		}
+	})
 }
 
 func (c cloudClient) gcs(t *testing.T) {
 	const service = "gcs:4443"
-	c.request(t, service, "POST", "/storage/v1/b?project=bothy-local", `{"name":"bothy-cloud"}`)
 	c.request(t, service, "POST", "/upload/storage/v1/b/bothy-cloud/o?uploadType=media&name=proof", "bothy")
 	if got := c.request(t, service, "GET", "/storage/v1/b/bothy-cloud/o/proof?alt=media", ""); string(got) != "bothy" {
 		t.Fatalf("unexpected GCS object %q", got)
@@ -89,10 +102,8 @@ func (c cloudClient) gcs(t *testing.T) {
 
 func (c cloudClient) pubsub(t *testing.T) {
 	const service = "pubsub:8085"
-	const topic = "/v1/projects/bothy-local/topics/proof"
-	const sub = "/v1/projects/bothy-local/subscriptions/proof"
-	c.request(t, service, "PUT", topic, "{}")
-	c.request(t, service, "PUT", sub, `{"topic":"projects/bothy-local/topics/proof"}`)
+	const topic = "/v1/projects/bothy-local/topics/orders"
+	const sub = "/v1/projects/bothy-local/subscriptions/worker"
 	c.request(t, service, "POST", topic+":publish", `{"messages":[{"data":"Ym90aHk="}]}`)
 	data := c.request(t, service, "POST", sub+":pull", `{"maxMessages":1}`)
 	var pull struct {
@@ -114,12 +125,11 @@ func (c cloudClient) pubsub(t *testing.T) {
 func (c cloudClient) azurite(t *testing.T) {
 	const service = "azurite:10000"
 	const blob = "/bothylocal/cloud/proof"
-	c.request(t, service, "PUT", "/bothylocal/cloud?restype=container", "")
 	c.request(t, service, "PUT", blob, "bothy")
 	if got := c.request(t, service, "GET", blob, ""); string(got) != "bothy" {
 		t.Fatalf("unexpected Azure blob %q", got)
 	}
-	c.request(t, "azurite:10001", "PUT", "/bothylocal/proof", "")
+	c.request(t, "azurite:10001", "GET", "/bothylocal/proof?comp=metadata", "")
 	c.request(t, "azurite:10002", "GET", "/bothylocal/Tables", "")
 }
 
@@ -174,8 +184,8 @@ func (c cloudClient) authorize(req *http.Request, service string) {
 			req.Header.Set("X-Ms-Blob-Type", "BlockBlob")
 			signature = append(signature, "x-ms-blob-type:BlockBlob")
 		}
-		if req.URL.Query().Get("restype") == "container" {
-			resource += "\nrestype:container"
+		if req.URL.Query().Get("comp") == "metadata" {
+			resource += "\ncomp:metadata"
 		}
 		signature = append(signature, "x-ms-date:"+date, "x-ms-version:"+version, resource)
 	}

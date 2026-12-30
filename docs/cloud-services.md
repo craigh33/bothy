@@ -12,10 +12,23 @@ projects:
   web:
     image: nginx:stable-alpine
     connect: [gcs, pubsub, azurite]
+addons:
+  gcs:
+    resources:
+      buckets: [bothy-cloud]
+  pubsub:
+    resources:
+      topics: [orders]
+      subscriptions: {worker: orders}
+  azurite:
+    resources:
+      containers: [cloud]
+      queues: [proof]
 ```
 
 ```sh
 cd examples/cloud
+bothy plan
 bothy up
 bothy status
 bothy ports
@@ -27,7 +40,23 @@ Expect four ready deployments and five forwarded ports. To check storage, use th
 curl -fsS 'http://127.0.0.1:4443/storage/v1/b?project=bothy-local'
 ```
 
-Run `bothy down` in the same directory when finished. Emulator data is disposable. Recreate buckets, topics and containers in your application or a [setup job](projects.md#jobs) when the pods restart.
+Run `bothy down` in the same directory when finished. Emulator data is disposable. Run `bothy up` again to recreate missing resources after a pod restarts.
+
+## Declare local resources
+
+Add `resources` to the built-in emulator under `addons`. Declarations run in every profile. Bothy creates missing resources before [setup jobs](projects.md#jobs) and applications start. `connect` supplies the client settings. Your application still chooses which resource names to use.
+
+| Add-on | Fields | Example |
+| --- | --- | --- |
+| `gcs` | `buckets` | `[bothy-cloud]` |
+| `pubsub` | `topics`, `subscriptions` | `{worker: orders}` creates a pull subscription called `worker` on the declared topic `orders`. |
+| `azurite` | `containers`, `queues` | `containers: [cloud]` creates a Blob container. |
+
+Use 3–63 lowercase letters, digits and single hyphens. Start with a letter and finish with a letter or digit. Avoid the reserved `goog` prefix for Google resources. Each list needs unique names.
+
+Review names offline with `bothy plan --json` under `resources`. Provisioning uses temporary loopback forwards to the workspace emulators, including with `ports: []`. It never needs a cloud account or an externally supplied endpoint. Custom images cannot use these declarations.
+
+A repeat launch preserves existing objects. Removing a declaration leaves its contents alone while the emulator runs. If a subscription already delivers to a push endpoint or reads from another topic, launch stops. Pick a fresh name or restore the original topic, then rerun `bothy up`.
 
 ## Connect your application
 

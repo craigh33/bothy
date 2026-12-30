@@ -82,6 +82,7 @@ type Project struct {
 
 // Addon customizes a managed service or defines a separate workload.
 type Addon struct {
+	Resources            *CloudResources
 	Preset               bool `yaml:"-"`
 	File, Overlay, Image string
 	Databases            []string
