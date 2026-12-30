@@ -128,3 +128,52 @@ func TestWorkspaceFilter(t *testing.T) {
 		t.Fatal("workspace inherited the previous filter")
 	}
 }
+
+func TestDetailScroll(t *testing.T) {
+	gui := test.NewTempApp(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
+	m := &viewmodel.Workspace{Selected: "api", View: app.Logs}
+	d := dashboard{model: m}
+	w := test.NewTempWindow(t, d.detailContent())
+	w.Resize(fyne.NewSize(800, 480))
+	logs := make([]string, 100)
+	for i := range logs {
+		logs[i] = "checkout"
+	}
+	m.Snapshot.Logs = logs
+	d.updateDetails()
+	p := &d.details
+	p.filter.SetText("checkout")
+	p.list.ScrollToOffset(640)
+	d.updateDetails()
+	if got := p.list.GetScrollOffset(); got != 640 {
+		t.Fatalf("refresh moved the reader to %v", got)
+	}
+	m.Selected, m.Snapshot.Logs = "web", nil
+	d.updateDetails()
+	m.Selected = "api"
+	d.updateDetails()
+	m.Snapshot.Logs = logs
+	d.updateDetails()
+	if got := p.list.GetScrollOffset(); got != 640 || p.filter.Text != "checkout" {
+		t.Errorf("restored offset %v, filter %q", got, p.filter.Text)
+	}
+	p.list.ScrollToBottom()
+	previous := p.list.GetScrollOffset()
+	m.Snapshot.Logs = append(m.Snapshot.Logs, "checkout complete")
+	d.updateDetails()
+	offset := p.list.GetScrollOffset()
+	p.list.ScrollToBottom()
+	if got := p.list.GetScrollOffset(); offset <= previous || offset != got {
+		t.Errorf("following at %v after append, want %v", offset, got)
+	}
+	p.list.ScrollToOffset(320)
+	m.Snapshot.Logs = append(m.Snapshot.Logs, "checkout")
+	d.updateDetails()
+	if got := p.list.GetScrollOffset(); got != 320 {
+		t.Fatalf("appending while reading moved the reader to %v", got)
+	}
+}
