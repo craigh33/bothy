@@ -19,10 +19,11 @@ func TestOpen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		root = filepath.Join(root, "bothy")
 		if !filepath.IsAbs(root) {
-			root = filepath.Join(home, ".config")
+			root = filepath.Join(home, ".bothy")
 		}
-		if file.document.Path() != filepath.Join(root, "bothy", "desktop.yaml") {
+		if file.document.Path() != filepath.Join(root, "desktop.yaml") {
 			t.Fatal(file.document.Path())
 		}
 		if file.Values() != (settings.Appearance{}).Validated() {

@@ -281,7 +281,7 @@ func (c *Config) Resolve(o Options) error {
 	if len(c.Projects) == 0 && len(c.Skaffold) > 0 {
 		return errors.New("use bothy skaffold plan NAME for a standalone Skaffold configuration")
 	}
-	base := filepath.Dir(o.File)
+	base := ProjectDir(o.File)
 	if o.Checkout {
 		base = "."
 	}

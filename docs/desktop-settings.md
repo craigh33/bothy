@@ -6,7 +6,7 @@ Open **Settings** in [Bothy Desktop](desktop-install.md) to choose light and dar
 
 ## Sync with your dotfiles
 
-On macOS and Linux, Bothy reads `~/.config/bothy/desktop.yaml`. An absolute `XDG_CONFIG_HOME` moves the file to `$XDG_CONFIG_HOME/bothy/desktop.yaml`. Bothy creates it on your first change. You can symlink it to a writable file in your dotfiles repository. The file excludes workspace paths, permissions and credentials.
+On macOS and Linux, Bothy defaults to `~/.bothy/desktop.yaml`. An existing `~/.config/bothy/desktop.yaml` remains active until you move it or create the new file. An absolute `XDG_CONFIG_HOME` moves the file to `$XDG_CONFIG_HOME/bothy/desktop.yaml`. Bothy creates it on your first change. You can symlink it to a writable file in your dotfiles repository. The file excludes workspace paths, permissions and credentials.
 
 ```yaml
 mode: system       # system, light, dark

@@ -67,7 +67,7 @@ const (
 
 const usage = `Usage: bothy COMMAND [options]
 
-  init                 Create bothy.yaml from Dockerfiles, Compose or an image
+  init                 Create .bothy/bothy.yaml from Dockerfiles, Compose or an image
   providers            Compare cluster runtimes and image support
   addons               List local services, providers and ports
   discover [SERVICE…]  Find sibling checkouts or clone missing ones with --clone
@@ -226,9 +226,9 @@ func findConfig() (string, error) {
 		return "", err
 	}
 	for {
-		file := filepath.Join(dir, "bothy.yaml")
-		if info, e := os.Stat(file); e == nil && info.Mode().IsRegular() {
-			return file, nil
+		file, lookupErr := config.InDirectory(dir)
+		if file != "" || lookupErr != nil {
+			return file, lookupErr
 		}
 		if dir == filepath.Dir(dir) {
 			return "", nil

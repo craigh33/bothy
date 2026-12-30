@@ -53,7 +53,39 @@ func Init(image, composeFile string, port int, addons, connect []string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile("bothy.yaml", os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	existing, err := config.InDirectory(cwd)
+	if err != nil {
+		return err
+	}
+	if existing != "" {
+		return fmt.Errorf("configuration already exists at %s", existing)
+	}
+	const (
+		directoryMode = 0700
+		fileMode      = 0600
+	)
+	root, err := os.OpenRoot(cwd)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err = root.Mkdir(".bothy", directoryMode); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	info, err := root.Lstat(".bothy")
+	if err != nil || !info.IsDir() {
+		return errors.New(".bothy must be a directory inside the project")
+	}
+	ignore, err := root.OpenFile(".bothy/.gitignore", os.O_CREATE|os.O_WRONLY|os.O_EXCL, fileMode)
+	if err == nil {
+		_, err = ignore.WriteString("*.local.yaml\n*.local.json\n*.kubeconfig\n")
+		if err = errors.Join(err, ignore.Close()); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	f, err := root.OpenFile(config.ProjectFile, os.O_CREATE|os.O_WRONLY|os.O_EXCL, fileMode)
 	if err != nil {
 		return err
 	}
@@ -61,7 +93,7 @@ func Init(image, composeFile string, port int, addons, connect []string) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stdout, "Created bothy.yaml. Review the services, then run bothy up.")
+	fmt.Fprintln(os.Stdout, "Created .bothy/bothy.yaml. Review the services, then run bothy up.")
 	return nil
 }
 

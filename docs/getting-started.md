@@ -1,6 +1,6 @@
 # Use Bothy in your project
 
-Start in **your application repository**. Most projects need just one new file, `bothy.yaml`, beside the Dockerfile. Bothy generates the Kubernetes resources and Skaffold configuration. You can keep your existing CI and deployment files.
+Start in **your application repository**. Most projects need just one new file, `.bothy/bothy.yaml`. Bothy generates the Kubernetes resources and Skaffold configuration. You can keep your existing CI and deployment files.
 
 [Configure your own project](#configure-your-own-project) · [Try the welcome API](#run-the-welcome-api) · [Use Helm or Kustomize](manifests.md)
 
@@ -38,7 +38,7 @@ If you set `GOBIN`, add that directory to `PATH` instead. To build without insta
 
 ## Configure your own project
 
-Start in the directory you want teammates to run Bothy from. If the repository already contains `bothy.yaml`, [run it directly](cli.md#start-and-check). Otherwise, choose one starting point.
+Start in the directory you want teammates to run Bothy from. If the repository already contains `.bothy/bothy.yaml` or `bothy.yaml`, [run it directly](cli.md#start-and-check). Otherwise, choose one starting point.
 
 | What you have | Command |
 | --- | --- |
@@ -55,7 +55,7 @@ Check the generated file. If no Dockerfile was found, `init` falls back to an Ng
 For an app built with `docker build .` that listens on `0.0.0.0:8080`, the complete setup can be this small.
 
 ```yaml
-# bothy.yaml
+# .bothy/bothy.yaml
 name: shop
 projects:
   api:
@@ -63,7 +63,7 @@ projects:
     port: 8080
 ```
 
-Start the API from the directory containing `bothy.yaml` and `Dockerfile`.
+Start the API from the project root.
 
 ```sh
 bothy doctor
@@ -74,13 +74,13 @@ bothy ports
 
 Wait for `api` to be ready. Try a known endpoint using the address printed for `api:8080`. If your server binds only to `127.0.0.1` inside the container, configure it to listen on all container interfaces. Use `bothy dev api` to rebuild on changes. Press Ctrl-C to stop watching and `bothy down` to stop the workspace.
 
-Commit `bothy.yaml` and the Dockerfile. Add `bothy.local.yaml` to `.gitignore` for [personal overrides](projects.md#files-and-overrides). Keep credentials out of both files.
+Commit `.bothy/bothy.yaml`, `.bothy/.gitignore` and the Dockerfile. Keep `.bothy/bothy.local.yaml` ignored for [personal overrides](projects.md#files-and-overrides). Keep credentials out of both files.
 
 ### Choose the build context
 
-The build context is the last argument to `docker build`. It controls which files the builder can read. Resolve `context` from the directory containing `bothy.yaml` and `dockerfile` from that context. Paths in `COPY` start there, even when the Dockerfile lives in another directory.
+The build context is the last argument to `docker build`. It controls which files the builder can read. Resolve `context` from the project root and `dockerfile` from that context. Paths in `COPY` start there, even when the Dockerfile lives in another directory.
 
-| From the directory containing `bothy.yaml` | Project fields |
+| From the project root | Project fields |
 | --- | --- |
 | `docker build .` | `context: .` |
 | `docker build ./api` | `context: ./api` |
@@ -117,7 +117,7 @@ Use `bothy render` to inspect the manifests before launching. Run `bothy doctor`
 
 ## Work across repositories
 
-Suppose the web app contains `bothy.yaml` and the API lives in a sibling checkout. Keep the web app’s `context: .`. Give the API both a published image and a local path. Replace the example image with one your team publishes.
+Suppose the web app contains `.bothy/bothy.yaml` and the API lives in a sibling checkout. Keep the web app’s `context: .`. Give the API both a published image and a local path. Replace the example image with one your team publishes.
 
 ```yaml
 name: shop

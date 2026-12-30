@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -24,7 +25,7 @@ func Prepare(w workspace.Workspace, tool app.Tool, values map[string]string) (ap
 	if strings.HasSuffix(inputs[output], string(filepath.Separator)) {
 		return app.Plan{}, errors.New("enter a filename for the snapshot")
 	}
-	project := filepath.Dir(w.File)
+	project := config.ProjectDir(w.File)
 	for _, key := range []string{directory, file, compose, input, output, kubeconfig, "library"} {
 		value := inputs[key]
 		if value == "" {

@@ -84,7 +84,7 @@ func Preview(file, name string) (Plan, error) {
 	if err = p.validate(); err != nil {
 		return Plan{}, err
 	}
-	base := filepath.Dir(file)
+	base := config.ProjectDir(file)
 	data, err := localFile(base, p.File)
 	if err != nil {
 		return Plan{}, err

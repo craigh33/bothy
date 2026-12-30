@@ -21,15 +21,22 @@ var ErrChanged = errors.New("settings changed on disk, review again")
 
 // ConfigPath returns a dotfile location without creating the directory.
 func ConfigPath(name string) (string, error) {
-	root := os.Getenv("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(root) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		root = filepath.Join(home, ".config")
+	if root := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(root) {
+		return filepath.Join(root, "bothy", name), nil
 	}
-	return filepath.Join(root, "bothy", name), nil
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	current := filepath.Join(home, ".bothy", name)
+	if _, err = os.Lstat(current); !errors.Is(err, os.ErrNotExist) {
+		return current, err
+	}
+	legacy := filepath.Join(home, ".config", "bothy", name)
+	if _, err = os.Lstat(legacy); !errors.Is(err, os.ErrNotExist) {
+		return legacy, err
+	}
+	return current, nil
 }
 
 // ReadDocument captures an optional document, including its absence.

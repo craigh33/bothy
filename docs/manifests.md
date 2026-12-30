@@ -4,11 +4,11 @@ Have a chart? [Use Helm directly](#helm). For plain manifests, use [Kustomize](#
 
 ## Kustomize
 
-Point `projects.web.overlay` at a directory containing `kustomization.yaml`. The path starts at the directory containing `bothy.yaml`. A typical project has the following files.
+Point `projects.web.overlay` at a directory containing `kustomization.yaml`. The path starts at the [project root](projects.md#files-and-overrides). A typical project has the following files.
 
 ```text
 my-app/
-├── bothy.yaml
+├── .bothy/bothy.yaml
 └── deploy/local/
     ├── kustomization.yaml
     ├── deployment.yaml
@@ -16,7 +16,7 @@ my-app/
 ```
 
 ```yaml
-# bothy.yaml
+# .bothy/bothy.yaml
 name: my-app
 projects:
   web:
@@ -71,7 +71,7 @@ Keep your chart and values files where they are. Suppose your repository looks l
 
 ```text
 shop/
-├── bothy.yaml
+├── .bothy/bothy.yaml
 └── deploy/
     ├── storefront/
     │   ├── Chart.yaml
@@ -82,7 +82,7 @@ shop/
         └── laptop.yaml
 ```
 
-Add the following `bothy.yaml` at the root. This example assumes the chart exposes a Service on port 80.
+Add the following `.bothy/bothy.yaml`. This example assumes the chart exposes a Service on port 80.
 
 ```yaml
 name: shop
@@ -96,7 +96,7 @@ projects:
         - ./deploy/values/laptop.yaml
 ```
 
-Bothy resolves all three paths from `bothy.yaml`. Helm loads the chart defaults, then applies each values file in order. Here `laptop.yaml` wins on conflicts. Leave out `values` to use just the chart defaults. If the chart needs dependencies, run `helm dependency build ./deploy/storefront` first. Bothy uses the dependencies on disk.
+Bothy resolves all three paths from the project root. Helm loads the chart defaults, then applies each values file in order. Here `laptop.yaml` wins on conflicts. Leave out `values` to use just the chart defaults. If the chart needs dependencies, run `helm dependency build ./deploy/storefront` first. Bothy uses the dependencies on disk.
 
 ```sh
 bothy doctor
@@ -132,7 +132,7 @@ projects:
       values: [values/shared.yaml, values/preview.yaml]
 ```
 
-Bothy resolves each values path relative to the directory containing `bothy.yaml`, even when you run a command from a subdirectory. Omit `values` to use the chart defaults.
+Bothy resolves each values path relative to the [project root](projects.md#files-and-overrides), even when you run a command from a subdirectory. Omit `values` to use the chart defaults.
 
 Later files override earlier ones. In this example, [shared.yaml](../examples/helm-remote/values/shared.yaml) sets two replicas and a common colour. Each project’s second file sets one replica and a different message, keeping the shared colour.
 

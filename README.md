@@ -27,7 +27,7 @@ brew tap craigh33/bothy https://github.com/craigh33/bothy
 brew install craigh33/bothy/bothy
 ```
 
-Start Docker or [Apple Container](docs/getting-started.md#apple-container). In a new project with a Dockerfile, run `bothy init` once and [check the generated `bothy.yaml`](docs/getting-started.md#configure-your-own-project). Once the file is in place, start the workspace.
+Start Docker or [Apple Container](docs/getting-started.md#apple-container). In a new project with a Dockerfile, run `bothy init` once and [check the generated `.bothy/bothy.yaml`](docs/getting-started.md#configure-your-own-project). Once the file is in place, start the workspace.
 
 ```sh
 bothy doctor

@@ -2,7 +2,6 @@ package app
 
 import (
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -89,7 +88,7 @@ func SearchTools(catalog []Tool, query string) []Tool {
 func Tools(w workspace.Workspace, selected string) []Tool {
 	file := w.File
 	if file == "" {
-		file = "bothy.yaml"
+		file = "."
 	}
 	tools := projectTools(file, w.State.Environment)
 	if w.File == "" {
@@ -148,7 +147,13 @@ func projectTools(file, environment string) []Tool {
 			Title:       "Open a project or environment",
 			Description: "Select a config path and environment without launching.",
 			Fields: []Field{
-				{Key: fileField, Label: "Config file", Default: file, Required: true, Hint: "Path to bothy.yaml"},
+				{
+					Key:      fileField,
+					Label:    "Config file",
+					Default:  file,
+					Required: true,
+					Hint:     "Project folder or YAML file",
+				},
 				{
 					Key:     "environment",
 					Label:   "Environment",
@@ -162,12 +167,12 @@ func projectTools(file, environment string) []Tool {
 			Group:       projectGroup,
 			Title:       "Create bothy.yaml",
 			Description: "Detect Dockerfiles, use an image or import Compose.",
-			Confirm:     "Write a new bothy.yaml in this directory?",
+			Confirm:     "Write a new .bothy/bothy.yaml in this directory?",
 			Fields: []Field{
 				{
 					Key:      directoryField,
 					Label:    "Directory",
-					Default:  filepath.Dir(file),
+					Default:  config.ProjectDir(file),
 					Required: true,
 					Hint:     "Existing project directory",
 				},
