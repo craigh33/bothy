@@ -1,10 +1,12 @@
 # Choose a Kubernetes cluster
 
-Keep `bothy.yaml` portable. Set [`context`](getting-started.md#choose-the-build-context) in YAML to the build directory. Select Kubernetes with `--runtime` or `--context` on the command line.
+[All docs](../README.md)
+
+Keep `bothy.yaml` portable. Set [`context`](../tutorials/getting-started.md#choose-the-build-context) in YAML to the build directory. Select Kubernetes with `--runtime` or `--context` on the command line.
 
 ## Try an existing cluster
 
-[Build Bothy from `main`](getting-started.md#install-with-go) and enable Kubernetes in Docker Desktop. The v0.8.0 release supports managed Kind and Apple Container clusters only. In an empty directory, try a published image.
+[Build Bothy from `main`](../tutorials/getting-started.md#install-with-go) and enable Kubernetes in Docker Desktop. The v0.8.0 release supports managed Kind and Apple Container clusters only. In an empty directory, try a published image.
 
 ```sh
 bothy providers
@@ -70,4 +72,4 @@ Repeat `--registry` **on every invocation** that uses the registry, including `d
 - Omit `platform` on published images. Use a managed cluster for `inotify`, `sealed-secrets`, `secrets` or the combination of `lgtm` and `ministack`, which installs a node log collector.
 - Review custom overlays and charts before deployment. They can create cluster-wide resources. [Workspace cleanup](dev-config.md#cli-workspaces) retains Bothy’s volumes and secrets but may remove chart-managed data.
 
-For [local cloud services](cloud-services.md), browse `bothy addons --provider aws`, `bothy addons --provider azure` or `bothy addons --provider gcp`. These run as containers in your chosen workspace.
+For [local cloud services](../guides/cloud-services.md), browse `bothy addons --provider aws`, `bothy addons --provider azure` or `bothy addons --provider gcp`. These run as containers in your chosen workspace.

@@ -1,12 +1,14 @@
 # Local cloud services
 
-Run Google Cloud Storage, Pub/Sub and Azure Storage emulators in your workspace. Bothy starts the containers without a cloud account. For AWS services, see [MiniStack and Lambda](dev-config.md#local-aws-and-lambda).
+[All docs](../README.md)
+
+Run Google Cloud Storage, Pub/Sub and Azure Storage emulators in your workspace. Bothy starts the containers without a cloud account. For AWS services, see [MiniStack and Lambda](../reference/dev-config.md#local-aws-and-lambda).
 
 For Docker-only function workers, see [local queue triggers](queue-triggers.md).
 
 ## Try it
 
-[Build Bothy from `main`](getting-started.md#install-with-go) and open [examples/cloud](../examples/cloud/bothy.yaml) in the checkout. Its `bothy.yaml` connects a sample web container to all three emulators.
+[Build Bothy from `main`](../tutorials/getting-started.md#install-with-go) and open [examples/cloud](../../examples/cloud/bothy.yaml) in the checkout. Its `bothy.yaml` connects a sample web container to all three emulators.
 
 ```yaml
 name: cloud
@@ -46,7 +48,7 @@ Run `bothy down` in the same directory when finished. Emulator data is disposabl
 
 ## Declare local resources
 
-Add `resources` to the built-in emulator under `addons`. Declarations run in every profile. Bothy creates missing resources before [setup jobs](projects.md#jobs) and applications start. `connect` supplies the client settings. Your application still chooses which resource names to use.
+Add `resources` to the built-in emulator under `addons`. Declarations run in every profile. Bothy creates missing resources before [setup jobs](../reference/projects.md#jobs) and applications start. `connect` supplies the client settings. Your application still chooses which resource names to use.
 
 | Add-on | Fields | Example |
 | --- | --- | --- |

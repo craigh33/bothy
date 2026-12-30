@@ -1,6 +1,8 @@
 # Private previews for platform teams
 
-[The Go service](../internal/preview) is an internal integration point. A trusted platform must supply identity, policy and expiry enforcement. Bothy can request a route from a trusted broker. Only the platform can publish it. Opening an existing team URL is independent of this service.
+[All docs](../README.md)
+
+[The Go service](../../internal/preview) is an internal integration point. A trusted platform must supply identity, policy and expiry enforcement. Bothy can request a route from a trusted broker. Only the platform can publish it. Opening an existing team URL is independent of this service.
 
 ## Required platform controls
 
@@ -19,7 +21,7 @@
 
 ## Connect local clients
 
-For opt-in sharing, the platform installs a broker on the developer's machine. Bothy never installs a daemon or asks for administrator rights. Without this integration, keep using an [existing team link](projects.md).
+For opt-in sharing, the platform installs a broker on the developer's machine. Bothy never installs a daemon or asks for administrator rights. Without this integration, keep using an [existing team link](../reference/projects.md).
 
 - Provide a Unix socket at `/var/run/bothy/preview.sock` in a root-owned directory without group or world write permission. Restrict socket access to intended users. Authenticate the local peer and enforce the team's existing sign-in policy on each request.
 - Pass the authenticated context and socket connection to `preview.Broker.Serve`. Its `Select` callback must map the peer, registered checkout and selected managed service to an authorised CI attempt. Treat the file path and service name as lookup keys only. Reject unregistered or linked services, expired sessions, revoked membership and missing publish permission. Supply the inherited audience from policy.
@@ -40,7 +42,7 @@ The tests cover handover, cancellation, revocation, lost write responses and exp
 
 ## Qualify the shop preview
 
-Run [Qualify private previews](../.github/workflows/preview-gateways.yaml) from GitHub Actions. It also runs on pull requests changing the workflow, preview service, shop example or gateway fixtures. Each job gets a disposable [Kind v0.33.0 cluster](https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0) with Kubernetes 1.36.4 and the [Gateway API v1.6.1 standard channel](https://github.com/kubernetes-sigs/gateway-api/releases/tag/v1.6.1).
+Run [Qualify private previews](../../.github/workflows/preview-gateways.yaml) from GitHub Actions. It also runs on pull requests changing the workflow, preview service, shop example or gateway fixtures. Each job gets a disposable [Kind v0.33.0 cluster](https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0) with Kubernetes 1.36.4 and the [Gateway API v1.6.1 standard channel](https://github.com/kubernetes-sigs/gateway-api/releases/tag/v1.6.1).
 
 | Controller under test | Listener |
 | --- | --- |
@@ -49,4 +51,4 @@ Run [Qualify private previews](../.github/workflows/preview-gateways.yaml) from 
 
 The job summary records each passing version. The same HTTPS URL serves two isolated shop orders. Tests reject stale cancellation, anonymous visitors, outsiders and revoked members. They kill the second caller, check that access expires while the route still exists, then repeat cleanup. The workflow deletes the cluster on exit.
 
-The test uses private DNS inside its client, a temporary certificate, fixture identities and an in-cluster proxy. It does not qualify public DNS, a team's identity provider, other controller versions or the retired community ingress-nginx controller. Where temporary routing is unavailable, use the [existing team URL](cli.md#view-a-team-preview). Opening that link requires no route writes.
+The test uses private DNS inside its client, a temporary certificate, fixture identities and an in-cluster proxy. It does not qualify public DNS, a team's identity provider, other controller versions or the retired community ingress-nginx controller. Where temporary routing is unavailable, use the [existing team URL](../reference/cli.md#view-a-team-preview). Opening that link requires no route writes.

@@ -1,14 +1,16 @@
 # Use Bothy with a coding agent
 
-The [Bothy skill](../.agents/skills/bothy/SKILL.md) helps a coding agent inspect an application, write `bothy.yaml` and diagnose a workspace. Bothy runs without an AI account or model. The skill gives instructions to an external agent.
+[All docs](../README.md)
 
-Use the CLI and skill from [the same checkout of `main`](getting-started.md#install-with-go). On the machine where the agent runs, check `bothy version` and `bothy --help`. Homebrew’s v0.8.0 lacks commands such as `bothy providers`, `bothy services` and `bothy wait`.
+The [Bothy skill](../../.agents/skills/bothy/SKILL.md) helps a coding agent inspect an application, write `bothy.yaml` and diagnose a workspace. Bothy runs without an AI account or model. The skill gives instructions to an external agent.
+
+Use the CLI and skill from [the same checkout of `main`](../tutorials/getting-started.md#install-with-go). On the machine where the agent runs, check `bothy version` and `bothy --help`. Homebrew’s v0.8.0 lacks commands such as `bothy providers`, `bothy services` and `bothy wait`.
 
 ## Permissions and data
 
 Your agent may send files and command output to its provider. Check its permissions and retention settings before sharing a checkout. Exclude credentials, kubeconfigs, private overrides and database dumps. Logs and rendered manifests can contain secrets. Request a redacted summary.
 
-- **Config review.** Start with [`bothy plan --json`](cli.md#preview-a-launch-offline) to check the next launch offline. Review the target, actions, permissions and blockers. `bothy render` and `bothy doctor` can download remote charts.
+- **Config review.** Start with [`bothy plan --json`](../reference/cli.md#preview-a-launch-offline) to check the next launch offline. Review the target, actions, permissions and blockers. `bothy render` and `bothy doctor` can download remote charts.
 - **Diagnosis.** `bothy list --offline --json` finds saved workspaces without querying clusters. Its output includes paths and names. For a live check of one authorised workspace, use `bothy status -f bothy.yaml -e preview --json` with the intended file and environment.
 - **Changes.** Specify which builds, chart hooks, registry pushes and workspace operations you authorise. A config watch can apply later edits. Stopping a workspace can uninstall Helm releases and remove chart-managed data.
 
@@ -27,7 +29,7 @@ Start a new [Codex session](https://learn.chatgpt.com/docs/build-skills) in the 
 
 ## Approve an unattended local run
 
-From your application checkout, inspect the plan and [review the exact launch](cli.md#review-a-project-for-agent-use). This example uses the default environment on local Kind.
+From your application checkout, inspect the plan and [review the exact launch](../reference/cli.md#review-a-project-for-agent-use). This example uses the default environment on local Kind.
 
 ```sh
 bothy plan --runtime kind --json
@@ -65,4 +67,4 @@ Approval only covers managed Kind or Apple Container workspaces. It cannot restr
 
 The agent should tell you which workspace it selected, what it changed and what it verified.
 
-[Documentation](README.md) · [Command guide](cli.md) · [Project settings](projects.md)
+[Documentation](../README.md) · [Command guide](../reference/cli.md) · [Project settings](../reference/projects.md)

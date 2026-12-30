@@ -1,5 +1,7 @@
 # Configuration and operations
 
+[All docs](../README.md)
+
 Use the [command guide](cli.md) to start a workspace and [project settings](projects.md) to look up YAML fields.
 
 - **Workspaces** · [Find services](#finding-running-services) · [Named environments](#named-environments) · [Sibling repositories](#repository-discovery)
@@ -10,7 +12,7 @@ Use the [command guide](cli.md) to start a workspace and [project settings](proj
 
 Bothy can [manage a local cluster or use an existing Kubernetes context](providers.md). It saves workspace settings, selected sources, managed kubeconfigs and generated files under `~/.local/share/bothy` or `BOTHY_HOME`. Keep that directory writable and private. For an existing cluster, keep the original kubeconfig available through cleanup.
 
-`up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster and Bothy’s own secrets and persistent volumes. It also [uninstalls Helm releases](manifests.md#release-lifecycle), which can remove chart-managed data. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
+`up` leaves workloads and loopback forwards running. Repeat it after a reboot or if a forward exits. `dev` owns its watch and forwards until Ctrl-C. `down` removes labelled Deployments, Jobs, DaemonSets and Services in this workspace and retains the cluster and Bothy’s own secrets and persistent volumes. It also [uninstalls Helm releases](../guides/manifests.md#release-lifecycle), which can remove chart-managed data. Custom overlays can create other resources, including cluster-wide objects. Use a dedicated cluster if they need isolation.
 
 ### Repository discovery
 
@@ -22,7 +24,7 @@ Use `bothy list --json` for workspace IDs, paths and live deployment counts. Sel
 
 For a stable HTTP address, set `httpPort` to a forwarded TCP service port, run `bothy up` or `bothy dev` and leave `bothy proxy` running in another terminal. It listens on `127.0.0.1:8888` by default. Use `--port` to change it. For service `api` in workspace `shop`, visit `http://api.shop.localhost:8888`. When two copies are running, use `http://api.shop.<id>.localhost:8888` for each. Bookmark the ID address to keep it through rebuilds and port repairs. Bothy also routes the built-in Mailpit inbox, RabbitMQ management UI, Grafana (`lgtm`) and Unleash when enabled. Other add-on ports stay off the proxy. For clients without wildcard localhost resolution, use `curl --resolve api.shop.localhost:8888:127.0.0.1 http://api.shop.localhost:8888/`.
 
-`bothy status` shows each service's source, ready replicas, restarts, current status and host ports. Add [`--metrics` for CPU and memory](observability.md#read-cpu-and-memory). Use `--json` in scripts or `--pods` for the Kubernetes listing. If a container keeps restarting, try `bothy events --warnings` and `bothy logs api --previous`. To print recent logs and exit, use `bothy logs api --tail 20 --follow=false`.
+`bothy status` shows each service's source, ready replicas, restarts, current status and host ports. Add [`--metrics` for CPU and memory](../guides/observability.md#read-cpu-and-memory). Use `--json` in scripts or `--pods` for the Kubernetes listing. If a container keeps restarting, try `bothy events --warnings` and `bothy logs api --previous`. To print recent logs and exit, use `bothy logs api --tail 20 --follow=false`.
 
 ### Named environments
 
@@ -55,7 +57,7 @@ Named dumps stay under `BOTHY_HOME/stacks/<id>/snapshots/<database>` after `down
 
 ### Compose import
 
-To keep your Compose files and inspect them directly, [review an existing Compose project](compose.md).
+To keep your Compose files and inspect them directly, [review an existing Compose project](../guides/compose.md).
 
 Run `bothy init --compose path/to/compose.yaml` from the directory where you want `.bothy/bothy.yaml`. The importer accepts literal images, local builds with an optional Dockerfile, short TCP port mappings, list-form entrypoints and commands, and string environment mappings. Review any environment values before committing. Bothy never reads your Compose `.env` file. It stops on unsupported settings such as interpolation, volumes, networks and `depends_on` before writing the config.
 
@@ -90,8 +92,8 @@ The API can reach `postgres:5432` even with host forwarding disabled. The web se
 | `kafka`, `nats` | `KAFKA_BOOTSTRAP_SERVERS` or `NATS_URL` |
 | `lgtm` | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` and, unless already set, `OTEL_SERVICE_NAME` |
 | `ministack`, `unleash` | `AWS_ENDPOINT_URL` or `UNLEASH_URL` |
-| [`gcs`, `pubsub`](cloud-services.md) | `STORAGE_EMULATOR_HOST` for Storage. `PUBSUB_EMULATOR_HOST` and `PUBSUB_PROJECT_ID` for Pub/Sub. |
-| [`azurite`](cloud-services.md) | `AZURE_STORAGE_CONNECTION_STRING` for Blob, Queue and Table Storage |
+| [`gcs`, `pubsub`](../guides/cloud-services.md) | `STORAGE_EMULATOR_HOST` for Storage. `PUBSUB_EMULATOR_HOST` and `PUBSUB_PROJECT_ID` for Pub/Sub. |
+| [`azurite`](../guides/cloud-services.md) | `AZURE_STORAGE_CONNECTION_STRING` for Blob, Queue and Table Storage |
 
 Kubernetes supplies credentials through Secret references at runtime. `bothy addons --json` lists defaults and key names. Bothy rejects conflicting variables in `env` or `container.env`, including overlapping PostgreSQL and PostGIS connections. For a different variable name or custom image, [reference individual keys](#managed-services) instead.
 
@@ -140,7 +142,7 @@ For these four services, `ports: []` disables host access and keeps internal por
 
 Add `connect: [mongodb]` to a project or job that reads `MONGODB_URI`. On a Bothy-managed Kind or Apple cluster, this starts an authenticated single-member replica set named `bothy`. The application user has read and write access to `app`. Bothy waits for a writable primary and an authenticated read.
 
-To try a change stream, run the following from [examples/mongodb](../examples/mongodb). The worker copies new orders into receipts. This example uses Kind, `jq`, `kubectl` and [mongosh](https://www.mongodb.com/docs/mongodb-shell/install/).
+To try a change stream, run the following from [examples/mongodb](../../examples/mongodb). The worker copies new orders into receipts. This example uses Kind, `jq`, `kubectl` and [mongosh](https://www.mongodb.com/docs/mongodb-shell/install/).
 
 ```sh
 bothy up --runtime kind
@@ -186,7 +188,7 @@ Send SMTP to `mail:1025` from your applications. Open the forwarded Mailpit port
 
 ## Projects and jobs
 
-See the [complete field reference](projects.md#project-fields), [jobs](projects.md#jobs) and [custom manifests](manifests.md). For `configs/dev.yaml` defaults, use the [checkout guide](checkout.md).
+See the [complete field reference](projects.md#project-fields), [jobs](projects.md#jobs) and [custom manifests](../guides/manifests.md). For `configs/dev.yaml` defaults, use the [checkout guide](../development/checkout.md).
 
 ## Infrastructure
 
@@ -202,7 +204,7 @@ On an existing cluster, check the [limits on node settings, controllers and log 
 | `valkey` | Persistent Valkey service on port 6379. |
 | `unleash` | Creates its database and seeds the flags in `flags`. Set a flag to true to enable it on first creation. Later runs preserve changes made in the UI. The instance uses local development authentication settings. |
 | `ministack`, `aws-services` | Persistent AWS emulator on port 4566. AWS resources and Lambda registration require AWS CLI v2. |
-| `lgtm` | Grafana, Loki, Tempo and Prometheus in one service, Alloy pod log collection, a [service dashboard](observability.md#add-grafana-to-the-welcome-api) and a k6 dashboard. Vector forwards Lambda logs to MiniStack when both add-ons are enabled. Point applications at `http://lgtm:4318` for OTLP/HTTP. |
+| `lgtm` | Grafana, Loki, Tempo and Prometheus in one service, Alloy pod log collection, a [service dashboard](../guides/observability.md#add-grafana-to-the-welcome-api) and a k6 dashboard. Vector forwards Lambda logs to MiniStack when both add-ons are enabled. Point applications at `http://lgtm:4318` for OTLP/HTTP. |
 
 For a different add-on image, local port, or configuration, use a mapping. The `images` and `patches` fields are standard Kustomize lists. Set `ports: []` to disable that add-on’s host forwards.
 
@@ -220,17 +222,17 @@ flags: {welcome: false}
 
 New `postgres` volumes default to PostgreSQL 19. The override above creates a PostgreSQL 16 volume. Bothy checks the image’s `postgres --version` and reads `PG_VERSION` from existing data in a temporary pod with a read-only mount. The image must provide `sh`, `cat` and `postgres` on its path.
 
-The built-in `postgis` add-on uses PostgreSQL 16 for compatibility with existing volumes. The standalone [PostGIS example](../examples/postgis/Dockerfile) runs PostgreSQL 18 with PostGIS 3.5 on amd64 and arm64.
+The built-in `postgis` add-on uses PostgreSQL 16 for compatibility with existing volumes. The standalone [PostGIS example](../../examples/postgis/Dockerfile) runs PostgreSQL 18 with PostGIS 3.5 on amd64 and arm64.
 
 After `bothy down`, the default image selection keeps PostgreSQL 16 data and unlabelled legacy volumes on 16. Keep the PostGIS override for that volume. Bothy refuses to replace a custom image with its default Alpine image, which can lack required extensions or collations. If an older volume was labelled 19 but contains 16 data, restore its original image override. To change major versions, [take a snapshot](#postgresql-snapshots) and restore it into a new environment.
 
-For the CLI, use [`bothy db`](#postgresql-snapshots) to manage data. The [checkout database targets](checkout.md#database-targets) operate on the Make examples.
+For the CLI, use [`bothy db`](#postgresql-snapshots) to manage data. The [checkout database targets](../development/checkout.md#database-targets) operate on the Make examples.
 
 ## Local AWS and Lambda
 
-The [stack example](../examples/checkout/stack.yaml) provisions S3, SNS, SQS, an SNS subscription with a filter, an API Gateway route, an S3 object-created notification and an SQS Lambda mapping. Use `aws.secrets` to map Secrets Manager names to local files. AWS commands run against the port-forwarded emulator using test credentials. The default region is `eu-west-1`.
+The [stack example](../../examples/checkout/stack.yaml) provisions S3, SNS, SQS, an SNS subscription with a filter, an API Gateway route, an S3 object-created notification and an SQS Lambda mapping. Use `aws.secrets` to map Secrets Manager names to local files. AWS commands run against the port-forwarded emulator using test credentials. The default region is `eu-west-1`.
 
-From a [Bothy checkout](checkout.md#choose-an-example), run `make setup DEV_CONFIG=examples/checkout/stack.yaml` followed by `make dev DEV_CONFIG=examples/checkout/stack.yaml`. In a second terminal, invoke the function on its forwarded port.
+From a [Bothy checkout](../development/checkout.md#choose-an-example), run `make setup DEV_CONFIG=examples/checkout/stack.yaml` followed by `make dev DEV_CONFIG=examples/checkout/stack.yaml`. In a second terminal, invoke the function on its forwarded port.
 
 ```sh
 curl -sS -X POST http://localhost:9000/2015-03-31/functions/function/invocations -d '{}'
@@ -264,10 +266,10 @@ Use `gh` or `glab` with access to the release. Tags can be explicit versions, `l
 
 Kind loads locally built images through Skaffold. Apple Container builds Dockerfiles natively and pushes to a loopback Zot registry on port 5526. Override `APPLE_REGISTRY_PORT` before starting the registry or use `APPLE_IMAGE_BACKEND=docker` with a running Docker daemon. Apple builds default to 6 GB of builder memory. Override `APPLE_BUILDER_MEMORY` when needed.
 
-For pure Go services, pass a Skaffold `ko` definition with `main: ./cmd/server` and install Go. The optional [CGO builder](../internal/images/build.go) also handles Linux Go Lambda binaries that need libvips. Set `cgoMain: ./cmd/lambda` on a locally built project to use it.
+For pure Go services, pass a Skaffold `ko` definition with `main: ./cmd/server` and install Go. The optional [CGO builder](../../internal/deploy/images/build.go) also handles Linux Go Lambda binaries that need libvips. Set `cgoMain: ./cmd/lambda` on a locally built project to use it.
 
 Apple nodes reclaim temporary image archives and unused blocks after imports, starts and restores. The native build wrapper serializes builds, prunes the BuildKit cache to a target of about 20 GB and stops the shared Apple builder after a build.
 
-Zot keeps the five most recently pushed tags per image and every tag pushed within the last hour. Its [retention policy](../deployments/assets/zot/config.json) also removes untagged manifests. The cache at `~/Library/Caches/Bothy/registry` survives cluster deletion.
+Zot keeps the five most recently pushed tags per image and every tag pushed within the last hour. Its [retention policy](../../deployments/assets/zot/config.json) also removes untagged manifests. The cache at `~/Library/Caches/Bothy/registry` survives cluster deletion.
 
-In a [Bothy checkout](checkout.md), `make disk-usage` warns when the selected nodes, registry container, Zot cache and native builder together reach 60 GB. If a component cannot be measured, the report marks the total as incomplete and still warns when the measured components reach the threshold.
+In a [Bothy checkout](../development/checkout.md), `make disk-usage` warns when the selected nodes, registry container, Zot cache and native builder together reach 60 GB. If a component cannot be measured, the report marks the total as incomplete and still warns when the measured components reach the threshold.

@@ -1,6 +1,8 @@
 # Release Bothy Desktop on macOS
 
-Use a Mac with Xcode, [Bothy’s build dependencies](desktop-install.md#macos) and the GitHub CLI. Run these commands from the repository root. Sign each release on this Mac. Users install the same notarised archive without Apple Developer credentials. The [CLI formula](../Formula/bothy.rb) and the cask install separately.
+[All docs](../README.md)
+
+Use a Mac with Xcode, [Bothy’s build dependencies](../desktop/install.md#macos) and the GitHub CLI. Run these commands from the repository root. Sign each release on this Mac. Users install the same notarised archive without Apple Developer credentials. The [CLI formula](../../Formula/bothy.rb) and the cask install separately.
 
 ## Set up the release Mac once
 
@@ -17,7 +19,7 @@ The check finds a valid signing identity and tests access to Apple’s [notary s
 
 ## Sign a stable release
 
-After [Release Please](development.md#github-releases) publishes the reviewed tag, use a clean checkout of that tag. Replace `vX.Y.Z` with the released version.
+After [Release Please](contributing.md#github-releases) publishes the reviewed tag, use a clean checkout of that tag. Replace `vX.Y.Z` with the released version.
 
 ```sh
 export VERSION=vX.Y.Z

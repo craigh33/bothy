@@ -1,8 +1,10 @@
 # Desktop settings
 
-For project profiles, service switches and image sources, use [workspace presets](cli.md#share-workspace-settings) in Tools.
+[All docs](../README.md)
 
-Open **Settings** in [Bothy Desktop](desktop-install.md) to choose light and dark themes, size the interface and terminal independently, or change language. Choices save immediately. **Reset settings** restores the defaults below.
+For project profiles, service switches and image sources, use [workspace presets](../reference/cli.md#share-workspace-settings) in Tools.
+
+Open **Settings** in [Bothy Desktop](install.md) to choose light and dark themes, size the interface and terminal independently, or change language. Choices save immediately. **Reset settings** restores the defaults below.
 
 ## Sync with your dotfiles
 
@@ -21,7 +23,7 @@ Omit any field to use its default. Saving from the app rewrites all six fields a
 
 ## Try it in isolation
 
-From a checkout with the [desktop build tools](desktop-install.md), run
+From a checkout with the [desktop build tools](install.md), run
 
 ```sh
 make desktop

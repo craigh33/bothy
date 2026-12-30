@@ -1,5 +1,7 @@
 # Run an existing Compose project
 
+[All docs](../README.md)
+
 Keep your Compose files in place. Create `.bothy/bothy.yaml` at the root of the checkout.
 
 ```yaml
@@ -12,7 +14,7 @@ List files in the order you pass them to Docker Compose. Bothy resolves these pa
 
 ## Preview the services
 
-Try the [counter example](../examples/compose) with Docker stopped.
+Try the [counter example](../../examples/compose) with Docker stopped.
 
 ```sh
 cd examples/compose
@@ -21,7 +23,7 @@ bothy plan --profile tools -e review --json
 bothy services --profile tools
 ```
 
-The default plan selects Redis and the seed job. The `tools` profile adds the inspection job. Add `profiles: [tools]` under `compose` in your [personal override](projects.md#files-and-overrides) to select it by default. A command-line profile replaces this list. Services without a [Compose profile](https://docs.docker.com/compose/how-tos/profiles/) are always selected.
+The default plan selects Redis and the seed job. The `tools` profile adds the inspection job. Add `profiles: [tools]` under `compose` in your [personal override](../reference/projects.md#files-and-overrides) to select it by default. A command-line profile replaces this list. Services without a [Compose profile](https://docs.docker.com/compose/how-tos/profiles/) are always selected.
 
 Open the project in the TUI or Desktop and choose **Review Compose** to run the same check. Each checkout and `-e` environment gets a distinct proposed [Compose project name](https://docs.docker.com/compose/how-tos/project-name/).
 
@@ -45,7 +47,7 @@ A successful health check reports **Ready**. A job that exits successfully repor
 
 ### Supported projects
 
-Start with published images, the default project network, project-scoped named volumes and dynamic loopback TCP ports. Use `depends_on` for job ordering and health checks for readiness. The sample [base file](../examples/compose/compose.yaml) and [port override](../examples/compose/compose.dev.yaml) show the complete setup.
+Start with published images, the default project network, project-scoped named volumes and dynamic loopback TCP ports. Use `depends_on` for job ordering and health checks for readiness. The sample [base file](../../examples/compose/compose.yaml) and [port override](../../examples/compose/compose.dev.yaml) show the complete setup.
 
 Compose evaluates your trusted files and environment during startup. Bothy checks the resolved model in memory before sending it to Docker. Local builds, elevated permissions, host mounts, fixed ports, shared networks, additional configuration sources and unsupported fields block launch. Use your regular Compose workflow for those stacks. Config watching and Kubernetes commands are unavailable in Compose workspaces.
 
@@ -85,4 +87,4 @@ Use a credential-free HTTPS address without a query or fragment. The team manage
 
 This is a static inspection. It reads only listed files, leaves variables unexpanded and excludes environment values, commands and image references from the report. It does not contact Docker or resolve includes. The final merged configuration, engine and existing resources still need verification.
 
-To generate a Kubernetes project from a simple Compose file, see [Compose import](dev-config.md#compose-import).
+To generate a Kubernetes project from a simple Compose file, see [Compose import](../reference/dev-config.md#compose-import).

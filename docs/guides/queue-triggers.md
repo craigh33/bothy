@@ -1,10 +1,12 @@
 # Run a queue-triggered function
 
+[All docs](../README.md)
+
 Add a trigger to a [Compose function](functions.md). Bothy starts a local emulator alongside the handler and creates the source and a poison destination. Start a worker with `bothy listen`. Only a running worker consumes messages.
 
 ## Try all three providers
 
-From a Bothy checkout with a local Docker engine, build the [example handlers](../examples/function) and start the [queue configuration](../examples/function/.bothy/queues.yaml).
+From a Bothy checkout with a local Docker engine, build the [example handlers](../../examples/function) and start the [queue configuration](../../examples/function/.bothy/queues.yaml).
 
 ```sh
 cd examples/function

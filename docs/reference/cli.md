@@ -1,18 +1,20 @@
 # Bothy command guide
 
-Run these commands from a directory containing `.bothy/bothy.yaml` or `bothy.yaml` or one of its children. [Create the file](getting-started.md#configure-your-own-project) if you need one. The examples use a workspace named `shop` and a project named `api`. Substitute your own names.
+[All docs](../README.md)
+
+Run these commands from a directory containing `.bothy/bothy.yaml` or `bothy.yaml` or one of its children. [Create the file](../tutorials/getting-started.md#configure-your-own-project) if you need one. The examples use a workspace named `shop` and a project named `api`. Substitute your own names.
 
 ## Docker Compose
 
-For a [Compose workspace](compose.md), use `bothy plan`, `bothy up`, `bothy wait`, `bothy status`, `bothy ports` and `bothy down`. Start with `--profile NAME` to override the configured profiles. Stop before changing the selection.
+For a [Compose workspace](../guides/compose.md), use `bothy plan`, `bothy up`, `bothy wait`, `bothy status`, `bothy ports` and `bothy down`. Start with `--profile NAME` to override the configured profiles. Stop before changing the selection.
 
-Run `bothy invoke receipts events/order.json --json` to [replay a fixture](functions.md) against a function enabled at launch. Omit `--json` for just the response body or the status of an empty response.
+Run `bothy invoke receipts events/order.json --json` to [replay a fixture](../guides/functions.md) against a function enabled at launch. Omit `--json` for just the response body or the status of an empty response.
 
-For a [local queue trigger](queue-triggers.md), run `bothy publish receipts events/order.json` and `bothy listen receipts`. Use `bothy listen receipts --once --json` to process at most one message.
+For a [local queue trigger](../guides/queue-triggers.md), run `bothy publish receipts events/order.json` and `bothy listen receipts`. Use `bothy listen receipts --once --json` to process at most one message.
 
 ## Import infrastructure
 
-Use `bothy infra import environment.json --json` to [review an export](infrastructure.md) or `bothy infra undo` to review the previous one. Repeat with `--apply REVIEW_ID` to save it. Launch separately.
+Use `bothy infra import environment.json --json` to [review an export](../guides/infrastructure.md) or `bothy infra undo` to review the previous one. Repeat with `--apply REVIEW_ID` to save it. Launch separately.
 
 ## Preview a launch offline
 
@@ -137,7 +139,7 @@ bothy ports
 
 To inspect manifests first, run `bothy render`. Keep its output private if it contains Secrets. Remote charts need registry or repository access for both `doctor` and `render`.
 
-Use `bothy addons` to see local services and ports. Filter by [cloud provider](cloud-services.md) with `bothy addons --provider gcp`, `--provider azure` or `--provider aws`. Add `--json` for client settings and Secret key names.
+Use `bothy addons` to see local services and ports. Filter by [cloud provider](../guides/cloud-services.md) with `bothy addons --provider gcp`, `--provider azure` or `--provider aws`. Add `--json` for client settings and Secret key names.
 
 ## Change a service
 
@@ -156,7 +158,7 @@ Use `bothy addons` to see local services and ports. Filter by [cloud provider](c
 
 ## Share workspace settings
 
-Use a preset to give a teammate the same starting point before either of you runs a cluster. Start in the [two-service project](getting-started.md#share-code-across-services) with Git and a credential-free HTTPS or Git SSH `origin`. These commands need a [build from source](getting-started.md#install-with-go).
+Use a preset to give a teammate the same starting point before either of you runs a cluster. Start in the [two-service project](../tutorials/getting-started.md#share-code-across-services) with Git and a credential-free HTTPS or Git SSH `origin`. These commands need a [build from source](../tutorials/getting-started.md#install-with-go).
 
 ### Export from your checkout
 
@@ -199,11 +201,11 @@ Replace `REVIEW_ID` with the value from the import preview. Check that the API b
 
 ## Watch service changes
 
-By default, `dev` watches application sources and [chart files](manifests.md#helm). Configuration edits and switches take effect on the next `up` or `dev`. Add `--watch-config` to reload `bothy.yaml`, its [local override](projects.md#files-and-overrides) and workspace switches during development.
+By default, `dev` watches application sources and [chart files](../guides/manifests.md#helm). Configuration edits and switches take effect on the next `up` or `dev`. Add `--watch-config` to reload `bothy.yaml`, its [local override](projects.md#files-and-overrides) and workspace switches during development.
 
-Use trusted files. A reload can run new builds and newly activated [jobs](projects.md#jobs), [uninstall Helm releases](manifests.md#release-lifecycle) and briefly interrupt port forwards.
+Use trusted files. A reload can run new builds and newly activated [jobs](projects.md#jobs), [uninstall Helm releases](../guides/manifests.md#release-lifecycle) and briefly interrupt port forwards.
 
-**Terminal 1** — From the [two-service project](getting-started.md#share-code-across-services), start the `frontend` profile in a separate environment.
+**Terminal 1** — From the [two-service project](../tutorials/getting-started.md#share-code-across-services), start the `frontend` profile in a separate environment.
 
 ```sh
 bothy dev --watch-config --profile frontend -e preview
@@ -223,7 +225,7 @@ bothy status -e preview
 bothy services --reset web -e preview
 ```
 
-To [switch services in the dashboard](observability.md#switch-services), run `bothy ui -e preview` and press `t`. Space toggles a project and Enter saves the selection.
+To [switch services in the dashboard](../guides/observability.md#switch-services), run `bothy ui -e preview` and press `t`. Space toggles a project and Enter saves the selection.
 
 If you see `Config reload skipped`, the current watch continues. Correct the file or switches and save again. A deployment failure after validation can leave partial changes. Check `bothy events -e preview --warnings`, fix the problem and rerun the watch if it exited.
 
@@ -248,7 +250,7 @@ If a workspace file is unreadable, `bothy list --json` still prints healthy work
 
 ## Inspect and troubleshoot
 
-Open `bothy ui` and press `a` to [start, stop, restart or watch a workspace](observability.md#manage-a-workspace). Press `:` to [run commands in the dashboard](observability.md#command-palette). For scripts, start with the following checks.
+Open `bothy ui` and press `a` to [start, stop, restart or watch a workspace](../guides/observability.md#manage-a-workspace). Press `:` to [run commands in the dashboard](../guides/observability.md#command-palette). For scripts, start with the following checks.
 
 ```sh
 bothy status --json
@@ -264,7 +266,7 @@ bothy logs api --tail 50 --follow=false
 | Container restarted | `bothy logs api --previous --tail 50 --follow=false` |
 | Can the API call Payments? | [Check application access](projects.md#team-endpoints) with `bothy check api billing --json`. |
 | Forward dropped after `up` | `bothy ports --repair`, then check the new address |
-| Service is slow | `bothy status --metrics` or [inspect resource usage](observability.md#read-cpu-and-memory) |
+| Service is slow | `bothy status --metrics` or [inspect resource usage](../guides/observability.md#read-cpu-and-memory) |
 | Need a shell | `bothy shell api` if the image contains `sh` |
 | Need a database client | `bothy db connect shop` for the PostgreSQL database named `shop`. [Snapshot it](dev-config.md#postgresql-snapshots) before replacing data. |
 
@@ -286,8 +288,8 @@ The local attachment in `~/.bothy-links` records the target, Deployment UID, kub
 
 ## Stop
 
-Press Ctrl-C to end a foreground `dev` watch. `bothy down` also stops an active watcher, including one started from the dashboard. Run `bothy down` before switching clusters or runtimes, even after a failed launch or an ended watch. You can retry `up` or `dev` on the same cluster without stopping first. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](manifests.md#release-lifecycle) can also delete chart-managed data.
+Press Ctrl-C to end a foreground `dev` watch. `bothy down` also stops an active watcher, including one started from the dashboard. Run `bothy down` before switching clusters or runtimes, even after a failed launch or an ended watch. You can retry `up` or `dev` on the same cluster without stopping first. Bothy keeps its own persistent volumes and secrets. [Uninstalling Helm releases](../guides/manifests.md#release-lifecycle) can also delete chart-managed data.
 
 Run `bothy --help` for the command list and `bothy COMMAND --help` for flags in your installed version.
 
-[Documentation](README.md) · [Project settings](projects.md) · [Services and operations](dev-config.md)
+[Documentation](../README.md) · [Project settings](projects.md) · [Services and operations](dev-config.md)

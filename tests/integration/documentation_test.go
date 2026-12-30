@@ -21,7 +21,16 @@ func TestDocumentedCommands(t *testing.T) {
 		bin = filepath.Join(dir, "bothy")
 		runKind(t, "../..", "go", "build", "-o", bin, "./cmd")
 	}
-	guides, err := filepath.Glob("../../docs/*.md")
+	var guides []string
+	err := filepath.WalkDir("../../docs", func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && filepath.Ext(path) == ".md" {
+			guides = append(guides, path)
+		}
+		return nil
+	})
 	if err != nil || len(guides) == 0 {
 		t.Fatalf("finding guides: %v", err)
 	}
@@ -66,7 +75,7 @@ func checkDocumentedFlags(t *testing.T, example, help string) {
 }
 
 func TestProjectDocumentation(t *testing.T) {
-	data, err := os.ReadFile("../../docs/projects.md")
+	data, err := os.ReadFile("../../docs/reference/projects.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +95,7 @@ func TestProjectDocumentation(t *testing.T) {
 				key = strings.ToLower(field.Name)
 			}
 			if !strings.Contains(string(data), "\n| `"+key+"` |") {
-				t.Errorf("document %s.%s in docs/projects.md", schema.Name(), key)
+				t.Errorf("document %s.%s in docs/reference/projects.md", schema.Name(), key)
 			}
 		}
 	}
@@ -97,14 +106,14 @@ func TestDocumentedExamples(t *testing.T) {
 		example string
 		guide   string
 	}{
-		{"welcome", "getting-started.md"},
-		{"cloud", "cloud-services.md"},
-		{"ownership", "projects.md"},
-		{"linked", "projects.md"},
-		{"existing-secret", "projects.md"},
-		{"overlay", "manifests.md"},
-		{"helm-remote", "manifests.md"},
-		{"artifacts", "projects.md"},
+		{"welcome", "tutorials/getting-started.md"},
+		{"cloud", "guides/cloud-services.md"},
+		{"ownership", "reference/projects.md"},
+		{"linked", "reference/projects.md"},
+		{"existing-secret", "reference/projects.md"},
+		{"overlay", "guides/manifests.md"},
+		{"helm-remote", "guides/manifests.md"},
+		{"artifacts", "reference/projects.md"},
 	} {
 		t.Run(tc.example, func(t *testing.T) {
 			file, err := filepath.Abs(filepath.Join("../../examples", tc.example, "bothy.yaml"))

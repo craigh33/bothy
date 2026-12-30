@@ -1,12 +1,14 @@
 # Run a team Skaffold pipeline
 
-With `bothy up` and `bothy dev`, Bothy generates the Skaffold pipeline and owns workspace services, forwards and cleanup. To consume an image your CI already built, [pin its digest](projects.md#use-a-skaffold-build-result).
+[All docs](../README.md)
 
-Use `bothy skaffold` to run a team's existing deployment independently. Skaffold owns its rollout, forwards and cleanup. Ordinary workspace commands leave it alone. To inspect a deployment that is already running, [attach it read-only](cli.md#inspect-a-linked-deployment).
+With `bothy up` and `bothy dev`, Bothy generates the Skaffold pipeline and owns workspace services, forwards and cleanup. To consume an image your CI already built, [pin its digest](../reference/projects.md#use-a-skaffold-build-result).
+
+Use `bothy skaffold` to run a team's existing deployment independently. Skaffold owns its rollout, forwards and cleanup. Ordinary workspace commands leave it alone. To inspect a deployment that is already running, [attach it read-only](../reference/cli.md#inspect-a-linked-deployment).
 
 ## Select a pipeline
 
-Put [`bothy.yaml`](../examples/team-skaffold/bothy.yaml) beside your [`skaffold.yaml`](../examples/team-skaffold/skaffold.yaml). You can use this on its own or alongside `projects`.
+Put [`bothy.yaml`](../../examples/team-skaffold/bothy.yaml) beside your [`skaffold.yaml`](../../examples/team-skaffold/skaffold.yaml). You can use this on its own or alongside `projects`.
 
 ```yaml
 skaffold:
@@ -50,7 +52,7 @@ Open the loopback URL printed by Skaffold, usually [localhost:18080](http://127.
 
 ## Build locally on Kind
 
-Stop or delete the first catalog before trying [the Dockerfile variant](../examples/team-skaffold/local.yaml) in the same namespace. From `examples/team-skaffold`, keep the kubeconfig from the previous step and review the plan and [Dockerfile](../examples/team-skaffold/site/Dockerfile).
+Stop or delete the first catalog before trying [the Dockerfile variant](../../examples/team-skaffold/local.yaml) in the same namespace. From `examples/team-skaffold`, keep the kubeconfig from the previous step and review the plan and [Dockerfile](../../examples/team-skaffold/site/Dockerfile).
 
 ```sh
 bothy skaffold plan catalog-build --json

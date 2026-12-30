@@ -1,10 +1,12 @@
 # Use infrastructure outputs locally
 
+[All docs](../README.md)
+
 Have your deployment pipeline publish one small, non-secret `bothy` output. Developers can then run the project without installing Terraform, OpenTofu or Pulumi, logging into a cloud account or accessing a state backend. Bothy reads a local file. It never runs infrastructure code, fetches an artifact or copies database rows.
 
 ## Try the example
 
-From a Bothy checkout, use the [sample project](../examples/infrastructure/.bothy/bothy.yaml) and [synthetic export](../examples/infrastructure/environment.yaml).
+From a Bothy checkout, use the [sample project](../../examples/infrastructure/.bothy/bothy.yaml) and [synthetic export](../../examples/infrastructure/environment.yaml).
 
 ```sh
 cd examples/infrastructure
@@ -18,7 +20,7 @@ bothy infra import environment.yaml --apply REVIEW_ID
 bothy plan --json
 ```
 
-The API uses a local PostgreSQL database, local S3 and SQS emulation and a team Payments URL. The example uses Nginx and a sleeping worker to illustrate wiring. The [shop example](../examples/shop) runs a migration and processes synthetic orders. Start separately with `bothy up` or `bothy dev` when ready. Stop with `bothy down`.
+The API uses a local PostgreSQL database, local S3 and SQS emulation and a team Payments URL. The example uses Nginx and a sleeping worker to illustrate wiring. The [shop example](../../examples/shop) runs a migration and processes synthetic orders. Start separately with `bothy up` or `bothy dev` when ready. Stop with `bothy down`.
 
 ## Set up your pipeline
 
@@ -93,7 +95,7 @@ projects:
 
 ## Import Google and Azure resources
 
-Try the [sample export](../examples/infrastructure/cloud/environment.yaml) with its [project settings](../examples/infrastructure/cloud/.bothy/bothy.yaml).
+Try the [sample export](../../examples/infrastructure/cloud/environment.yaml) with its [project settings](../../examples/infrastructure/cloud/.bothy/bothy.yaml).
 
 ```sh
 cd examples/infrastructure/cloud
@@ -111,6 +113,6 @@ In this example, the `worker` subscription refers to the export key `events`. Th
 
 - In the CLI, use `bothy infra import environment.json --json` to preview. Check `changes` and `reviewID`. Repeating the same import makes no edits. A renamed queue changes one row. Consumers include all projects and jobs connected to its local emulator. Resource values stay out of the review.
 - In the TUI or Desktop, open the configured project and choose **Import infrastructure**. Select the export path and confirm the review. Restart an active session explicitly after checking the launch plan.
-- Bothy writes the current and previous bindings together in `.bothy/bothy.infra.local.json`. A flat `bothy.yaml` uses `.bothy/bothy.root.infra.local.json`. Keep `*.local.json` and downloaded exports out of Git and build contexts. The generated file includes endpoint addresses and reference names. Leave personal changes in [the local override](projects.md#files-and-overrides).
+- Bothy writes the current and previous bindings together in `.bothy/bothy.infra.local.json`. A flat `bothy.yaml` uses `.bothy/bothy.root.infra.local.json`. Keep `*.local.json` and downloaded exports out of Git and build contexts. The generated file includes endpoint addresses and reference names. Leave personal changes in [the local override](../reference/projects.md#files-and-overrides).
 - To return to the previous import, preview `bothy infra undo` and repeat with `--apply REVIEW_ID` or choose **Undo infrastructure import**. The previous export must still match the project and be unexpired. This restores settings only. It leaves existing data and running services alone.
 - If a review is stale, preview again. If the source expired, obtain a new export and update any pinned revision. After an accidental edit to the generated file, move it aside and import a trusted copy. Removing `infrastructure` from the project disables the bindings.

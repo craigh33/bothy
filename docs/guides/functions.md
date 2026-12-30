@@ -1,12 +1,14 @@
 # Replay a function locally
 
+[All docs](../README.md)
+
 Send one JSON file to a running [Compose service](compose.md). Bothy checks the Docker context, container identity and current loopback port before sending the request. You don’t need a cluster, a cloud account or a queue.
 
 To exercise delivery, retries and acknowledgement, [attach a local queue trigger](queue-triggers.md).
 
 ## Try the example
 
-From a Bothy checkout, build the [Go order handler](../examples/function/cmd/receipts) on your local Docker engine.
+From a Bothy checkout, build the [Go order handler](../../examples/function/cmd/receipts) on your local Docker engine.
 
 ```sh
 cd examples/function
@@ -39,7 +41,7 @@ The handler recognises the saved order and returns `"duplicate":true`. Deduplica
 
 ## Try the Lambda emulator
 
-From the same directory with the previous workspace stopped, build the [Lambda image](../examples/function/Dockerfile) and enable its profile.
+From the same directory with the previous workspace stopped, build the [Lambda image](../../examples/function/Dockerfile) and enable its profile.
 
 ```sh
 docker build -t bothy-example-lambda:local .

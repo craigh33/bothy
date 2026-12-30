@@ -1,12 +1,14 @@
 # Use Bothy in your project
 
+[All docs](../README.md)
+
 Start in **your application repository**. Most projects need just one new file, `.bothy/bothy.yaml`. Bothy generates the Kubernetes resources and Skaffold configuration. You can keep your existing CI and deployment files.
 
-[Configure your own project](#configure-your-own-project) · [Try the welcome API](#run-the-welcome-api) · [Use Helm or Kustomize](manifests.md)
+[Configure your own project](#configure-your-own-project) · [Try the welcome API](#run-the-welcome-api) · [Use Helm or Kustomize](../guides/manifests.md)
 
 ## Install
 
-On macOS or Linux, install Bothy with Homebrew. Homebrew also installs Kind, kubectl, Kustomize and Skaffold. For [Helm projects](manifests.md#helm), install Helm separately.
+On macOS or Linux, install Bothy with Homebrew. Homebrew also installs Kind, kubectl, Kustomize and Skaffold. For [Helm projects](../guides/manifests.md#helm), install Helm separately.
 
 ```sh
 brew tap craigh33/bothy https://github.com/craigh33/bothy
@@ -14,9 +16,9 @@ brew install craigh33/bothy/bothy
 bothy version
 ```
 
-The [Homebrew formula](../Formula/bothy.rb) installs [v0.8.0](https://github.com/craigh33/bothy/blob/v0.8.0/docs/getting-started.md). Start Docker for the default Kind setup or use [Apple Container](#apple-container). The [welcome API](#run-the-welcome-api) works with this release.
+The [Homebrew formula](../../Formula/bothy.rb) installs [v0.8.0](https://github.com/craigh33/bothy/blob/v0.8.0/docs/getting-started.md). Start Docker for the default Kind setup or use [Apple Container](#apple-container). The [welcome API](#run-the-welcome-api) works with this release.
 
-These guides follow `main`. For [existing clusters](providers.md), [service switches and config watching](cli.md#watch-service-changes), [Google and Azure emulators](cloud-services.md) or the [agent skill](agents.md), [build from source](#install-with-go). Check `bothy --help` and `bothy up --help` for the commands and flags in your build.
+These guides follow `main`. For [existing clusters](../reference/providers.md), [service switches and config watching](../reference/cli.md#watch-service-changes), [Google and Azure emulators](../guides/cloud-services.md) or the [agent skill](../guides/agents.md), [build from source](#install-with-go). Check `bothy --help` and `bothy up --help` for the commands and flags in your build.
 
 ### Apple Container
 
@@ -38,7 +40,7 @@ If you set `GOBIN`, add that directory to `PATH` instead. To build without insta
 
 ## Configure your own project
 
-Start in the directory you want teammates to run Bothy from. If the repository already contains `.bothy/bothy.yaml` or `bothy.yaml`, [run it directly](cli.md#start-and-check). Otherwise, choose one starting point.
+Start in the directory you want teammates to run Bothy from. If the repository already contains `.bothy/bothy.yaml` or `bothy.yaml`, [run it directly](../reference/cli.md#start-and-check). Otherwise, choose one starting point.
 
 | What you have | Command |
 | --- | --- |
@@ -46,7 +48,7 @@ Start in the directory you want teammates to run Bothy from. If the repository a
 | One API that reads standard PostgreSQL client variables | `bothy init --connect postgres` |
 | Several services sharing a database, with credentials assigned per service later | `bothy init --addons postgres` |
 | A published image and no source checkout | `bothy init --image nginx:stable-alpine --port 80` |
-| A [supported Compose file](dev-config.md#compose-import) | `bothy init --compose compose.yaml` |
+| A [supported Compose file](../reference/dev-config.md#compose-import) | `bothy init --compose compose.yaml` |
 
 Check the generated file. If no Dockerfile was found, `init` falls back to an Nginx example. For your own app, set `context` and `dockerfile` as shown below. Set `port` to the port the process actually listens on. A root Dockerfile takes precedence over service directories. Without a numeric `EXPOSE`, set `port` yourself or pass `--port 8080` to `init` for a single app listening on 8080.
 
@@ -74,7 +76,7 @@ bothy ports
 
 Wait for `api` to be ready. Try a known endpoint using the address printed for `api:8080`. If your server binds only to `127.0.0.1` inside the container, configure it to listen on all container interfaces. Use `bothy dev api` to rebuild on changes. Press Ctrl-C to stop watching and `bothy down` to stop the workspace.
 
-Commit `.bothy/bothy.yaml`, `.bothy/.gitignore` and the Dockerfile. Keep `.bothy/bothy.local.yaml` ignored for [personal overrides](projects.md#files-and-overrides). Keep credentials out of both files.
+Commit `.bothy/bothy.yaml`, `.bothy/.gitignore` and the Dockerfile. Keep `.bothy/bothy.local.yaml` ignored for [personal overrides](../reference/projects.md#files-and-overrides). Keep credentials out of both files.
 
 ### Choose the build context
 
@@ -111,9 +113,9 @@ addons:
     ports: []
 ```
 
-The API can read `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`. Your code must use them. The web **server** can call `http://api:8080` inside the cluster. JavaScript running in your browser needs a host address from `bothy ports` or [the HTTP proxy](dev-config.md#finding-running-services).
+The API can read `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`. Your code must use them. The web **server** can call `http://api:8080` inside the cluster. JavaScript running in your browser needs a host address from `bothy ports` or [the HTTP proxy](../reference/dev-config.md#finding-running-services).
 
-Use `bothy render` to inspect the manifests before launching. Run `bothy doctor`, then `bothy up`. Check `bothy status` for `web`, `api` and `postgres`. The empty `ports` list keeps the database off your host. To work on the API alone, [switch off the web app during development](cli.md#watch-service-changes).
+Use `bothy render` to inspect the manifests before launching. Run `bothy doctor`, then `bothy up`. Check `bothy status` for `web`, `api` and `postgres`. The empty `ports` list keeps the database off your host. To work on the API alone, [switch off the web app during development](../reference/cli.md#watch-service-changes).
 
 ## Work across repositories
 
@@ -126,11 +128,11 @@ projects:
   api: {image: ghcr.io/acme/api:1.2.0, context: ../api, port: 8080}
 ```
 
-`bothy up` builds the web app and pulls the API. Frontend developers can skip cloning the API. To edit it, check out `../api` and run `bothy dev api`. Run `bothy use local api` to remember that choice, or `bothy use default api` to follow the file again. [Repository discovery](dev-config.md#repository-discovery) can clone the sibling when you configure `repo`.
+`bothy up` builds the web app and pulls the API. Frontend developers can skip cloning the API. To edit it, check out `../api` and run `bothy dev api`. Run `bothy use local api` to remember that choice, or `bothy use default api` to follow the file again. [Repository discovery](../reference/dev-config.md#repository-discovery) can clone the sibling when you configure `repo`.
 
 ## Run the welcome API
 
-The [example](../examples/welcome) builds a Go HTTP server from source. Its `POST /welcome` endpoint sends a message to a local Mailpit inbox. You only need Bothy and the tools above. The container builds the Go code.
+The [example](../../examples/welcome) builds a Go HTTP server from source. Its `POST /welcome` endpoint sends a message to a local Mailpit inbox. You only need Bothy and the tools above. The container builds the Go code.
 
 [Clone Bothy](https://github.com/craigh33/bothy) if needed with `git clone https://github.com/craigh33/bothy.git`. Start at the root of the Bothy checkout.
 
@@ -152,7 +154,7 @@ welcome/
     └── main.go
 ```
 
-Here is the complete [bothy.yaml](../examples/welcome/bothy.yaml).
+Here is the complete [bothy.yaml](../../examples/welcome/bothy.yaml).
 
 ```yaml
 name: welcome
@@ -165,7 +167,7 @@ projects:
 
 - `name` identifies this workspace in `bothy list`. `api` is the name you pass to `bothy logs api`.
 - `context: ./api` gives the builder the files in `welcome/api/`. It finds `api/Dockerfile` there. The Dockerfile’s `COPY go.mod main.go ./` reads the files beside it.
-- `port: 8080` forwards the server’s container port to your machine. The [server](../examples/welcome/api/main.go) listens on `:8080` so traffic can reach it.
+- `port: 8080` forwards the server’s container port to your machine. The [server](../../examples/welcome/api/main.go) listens on `:8080` so traffic can reach it.
 - `connect: [mailpit]` starts the inbox and sets `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in the API container. The app uses those variables to send mail. Your browser uses a different port to read it.
 
 ### Send a message
@@ -186,6 +188,6 @@ Press Ctrl-C to end the watch, then run `bothy down` to stop the workspace. Mail
 
 ## Inspect services
 
-Run `bothy ui` and select `api`. Press `l` to see the welcome email log, `e` for Kubernetes events or `m` for CPU and memory. Press `w` to switch workspaces or `q` to quit. See [inspect a running service](observability.md) to investigate a failure or add Grafana to the example.
+Run `bothy ui` and select `api`. Press `l` to see the welcome email log, `e` for Kubernetes events or `m` for CPU and memory. Press `w` to switch workspaces or `q` to quit. See [inspect a running service](../guides/observability.md) to investigate a failure or add Grafana to the example.
 
-[Documentation](README.md) · [Command guide](cli.md) · [Project settings](projects.md)
+[Documentation](../README.md) · [Command guide](../reference/cli.md) · [Project settings](../reference/projects.md)

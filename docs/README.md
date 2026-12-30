@@ -1,55 +1,30 @@
 # Bothy documentation
 
-Bothy runs your application and its dependencies on Kubernetes. Put [`.bothy/bothy.yaml`](projects.md#files-and-overrides) in your application repository. Teammates with [Bothy installed](getting-started.md#install) can then run `bothy up` from that checkout.
+[Install Bothy](tutorials/getting-started.md#install) and [run the welcome API](tutorials/getting-started.md#run-the-welcome-api), or [configure your own application](tutorials/getting-started.md#configure-your-own-project). Commit [`.bothy/bothy.yaml`](reference/projects.md#files-and-overrides) so teammates can start the workspace with `bothy up`.
 
-These guides follow `main`. Run `bothy version` and [choose the matching guide](getting-started.md#install) before using a new feature.
+These pages follow `main`. Run `bothy version` and [check the guide for your release](tutorials/getting-started.md#install).
 
 ## Start with what you have
 
-| I have… | Start here |
+| Starting point | Guide |
 | --- | --- |
-| A Dockerfile or published image | [Set up my project](getting-started.md#configure-your-own-project) |
-| Time-series data | [Group order latency by minute with QuestDB](../examples/questdb/README.md) |
-| MongoDB transactions or change streams | [Run a local replica set](dev-config.md#local-mongodb) |
-| A team MongoDB database | [Read it through an existing Secret](projects.md#existing-mongodb) |
-| Docker Desktop Kubernetes, OrbStack, Minikube or another cluster | [Choose a runtime and build images](providers.md) |
-| Several services or repositories | [Choose build contexts](getting-started.md#choose-the-build-context) and [switch between source and published images](getting-started.md#work-across-repositories) |
-| An existing team preview URL | [View the link without starting a workspace](cli.md#view-a-team-preview) |
-| A temporary preview for your team | [Review and share a deployment](cli.md#share-a-temporary-preview) · [Connect a trusted platform](private-previews.md) |
-| A Compose file | [Import supported services](dev-config.md#compose-import) |
-| Services another team runs | [Declare service ownership](projects.md#service-ownership) |
-| A Docker Compose project | [Review and run an isolated Compose project](compose.md) |
-| A local HTTP, CloudEvents or Lambda handler | [Replay a JSON fixture](functions.md) |
-| A queue consumer | [Run local SQS, Pub/Sub or Azure Queue triggers](queue-triggers.md) |
-| Terraform, OpenTofu or Pulumi | [Map a CI export to a local workspace](infrastructure.md) |
-| A Skaffold build result from CI | [Pin a worker while rebuilding the API](projects.md#use-a-skaffold-build-result) |
-| A team Skaffold configuration | [Preview, deploy or watch selected modules](skaffold.md) |
-| A monorepo with team dependencies | [Develop the shop API with a pinned worker and linked Payments](monorepo.md) |
-| A disposable CI cluster | [Run the shop in isolated jobs](ci.md) |
-| A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |
-| Kubernetes manifests | [Use a Kustomize overlay](manifests.md#kustomize) |
-| AWS, Google Cloud or Azure dependencies | [Run local cloud services](cloud-services.md) |
-| A teammate’s workspace settings | [Import or share a portable preset](cli.md#share-workspace-settings) |
-| An existing Bothy setup | [Manage workspaces](observability.md#manage-a-workspace) and [switch services](observability.md#switch-services) in the dashboard |
-| A coding agent | [Install the Bothy skill in my project](agents.md) |
-
-Prefer a working example? [Send an email from the welcome API](getting-started.md#run-the-welcome-api), [rebuild a Helm deployment](manifests.md#try-the-working-example) or [compare two remote charts](manifests.md#remote-charts-and-oci). Each walkthrough uses files from [examples](../examples).
-
-## How a workspace fits together
-
-- A **project** is one service under `projects`. For example, `bothy logs api` reads logs for the project named `api`.
-- A **workspace** is one running setup for a config path and environment. Two checkouts of the same repository get separate workspaces. Use `bothy list` to find them.
-- A **profile** selects which projects run together. Switching profiles changes the current workspace. To keep two setups side by side, start a [named environment](dev-config.md#named-environments) with `bothy up -e preview`.
+| Multiple repositories or a monorepo | [Choose build contexts](tutorials/getting-started.md#choose-the-build-context) · [Develop an API with a pinned worker and linked service](tutorials/monorepo.md) |
+| Docker Compose | [Run a Compose project](guides/compose.md) · [Import services into Kubernetes](reference/dev-config.md#compose-import) |
+| Kubernetes | [Choose a cluster](reference/providers.md) · [Helm charts and values](guides/manifests.md#helm) · [Kustomize overlays](guides/manifests.md#kustomize) |
+| Skaffold or infrastructure as code | [Skaffold modules](guides/skaffold.md) · [CI build results](reference/projects.md#use-a-skaffold-build-result) · [Terraform, OpenTofu and Pulumi](guides/infrastructure.md) |
+| Databases and queues | [Services and operations](reference/dev-config.md) · [MongoDB replica sets](reference/dev-config.md#local-mongodb) · [Existing MongoDB](reference/projects.md#existing-mongodb) · [QuestDB example](../examples/questdb/README.md) |
+| AWS, Google Cloud or Azure | [Local emulators](guides/cloud-services.md) · [Invoke a function](guides/functions.md) · [Process queue messages](guides/queue-triggers.md) |
+| A team deployment | [Service ownership](reference/projects.md#service-ownership) · [Open a team URL](reference/cli.md#view-a-team-preview) · [Share a temporary preview](reference/cli.md#share-a-temporary-preview) |
+| Automation | [CI workspaces](guides/ci.md) · [Coding agents](guides/agents.md) |
 
 ## Work on an application
 
-- [Bothy Desktop](desktop-install.md) opens the same workspaces on macOS and Linux. [Customise themes, text size and language](desktop-settings.md).
-- [Dashboard](observability.md#command-palette) covers project setup, launch options, diagnostics and database tools in `bothy ui`.
-- [Command guide](cli.md) covers everyday commands, selecting a workspace and scripting.
-- [Project settings](projects.md) lists the fields, defaults and override rules for `bothy.yaml`.
-- [Services and operations](dev-config.md) covers databases, brokers, secrets, snapshots and local AWS.
-- [Troubleshooting](observability.md#when-a-service-fails) connects symptoms to logs, events, port repairs and metrics.
+A **project** is a service under `projects`. A **workspace** combines a configuration path and an environment. A **profile** chooses which services run together. Use [named environments](reference/dev-config.md#named-environments) to run two copies side by side.
+
+- **Reference** · [Project settings](reference/projects.md) · [Commands](reference/cli.md) · [Portable settings](reference/cli.md#share-workspace-settings)
+- **Terminal** · [Manage a workspace](guides/observability.md#manage-a-workspace) · [Switch services](guides/observability.md#switch-services) · [Troubleshoot](guides/observability.md#when-a-service-fails)
+- **Desktop** · [Install on macOS or Linux](desktop/install.md) · [Themes, text size and language](desktop/settings.md)
 
 ## Work on Bothy
 
-See [Contributing](../CONTRIBUTING.md), the [package guide](development.md#package-guide) and [macOS signing and cask releases](desktop-release.md). Bothy’s own [Make examples](checkout.md) use `configs/dev.yaml`. You can skip those files when setting up your application.
+[Contribute](../CONTRIBUTING.md) · [Build, test and find a package](development/contributing.md) · [Run Make examples](development/checkout.md) · [Integrate private previews](development/private-previews.md) · [Release Desktop](development/desktop-release.md)
