@@ -66,6 +66,7 @@ Use a credential-free HTTPS address without a query or fragment. The team manage
 ### Stop and recover
 
 - Stop before changing profiles or relaunching. Bothy checks the Docker context, engine, ownership labels and recorded IDs before stopping containers and removing their network. Named volumes stay on disk and are reused by the same checkout.
+- If Docker removes the containers but cannot remove the network, resolve the network error and retry `bothy down`. Bothy remembers the remaining network and retains your named volumes.
 - If startup fails, inspect `bothy status` and your Docker project, then run `bothy down` before retrying. Use the original Docker context. If a container was replaced outside Bothy, inspect it in Docker. Bothy refuses to remove it using stale state.
 - Keep runtime state private. It records file choices, service names, IDs and ports. The resolved environment is excluded. Docker itself still receives the service environment.
 
