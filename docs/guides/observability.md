@@ -22,7 +22,7 @@ The result separates the launch `phase` from `workloadsReady` and `endpointsRead
 
 ## Command palette
 
-Run `bothy ui` and press `:` or Ctrl-P. Type a command name and press Enter. The palette works in the workspace picker, the service list and the dashboard. Save or cancel any service edits first.
+Run `bothy ui` and press `:` or Ctrl-P. Type a command name and press Enter. The palette works in Library, Workspace, Console and the service list. Save or cancel any service edits first.
 
 ### Start a project from the dashboard
 
@@ -84,7 +84,7 @@ Switches persist across profiles in this workspace. Without config watching, the
 | `PortOffline` | Press `:`, type `repair` and press Enter. | `bothy ports --repair` |
 | Slow responses | `m` shows CPU and memory samples. | `bothy status --metrics` |
 
-Use `w` and Enter to switch projects or environments. Outside a project, `bothy ui` opens the workspace picker. Use `bothy ui -w welcome` to jump to a known workspace. Tab cycles through the five views. Press `?` for help or `q` to quit.
+Press F2 or `w`, select a workspace and press Enter. Outside a project, `bothy ui` opens Library. F1 shows the service table and F3 expands the current view. Use `bothy ui -w welcome` to jump to a known workspace. Tab cycles through the five views. Press `?` for help or `q` to quit.
 
 Press `s` for a container shell if the image includes one. On a database add-on, `d` opens the database client. Press `r` then `y` to restart the selected deployment. For projects with both sources, `b` selects a local build and `p` selects the published image for the next launch. Press `u` on the dashboard to restore the configured image choice.
 

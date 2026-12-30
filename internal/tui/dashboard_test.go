@@ -125,3 +125,83 @@ func TestPick(t *testing.T) {
 		t.Fatal("workspace switch kept old dashboard state")
 	}
 }
+
+func TestNavigatePage(t *testing.T) {
+	d := switchDashboard(t)
+	d.view = logs
+	d.filter = "request"
+	d.paused = true
+	press := func(key tcell.Key) {
+		t.Helper()
+		if err := d.handleEvent(t.Context(), tcell.NewEventKey(key, 0, tcell.ModNone)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	press(tcell.KeyF3)
+	if !d.console || d.refresh || d.picker || d.selected() != "web" || d.filter != "request" {
+		t.Error("console lost selection or resumed refresh")
+	}
+	press(tcell.KeyF2)
+	if !d.picker || !d.refresh {
+		t.Error("library did not request workspaces")
+	}
+	press(tcell.KeyEscape)
+	if d.picker || !d.console {
+		t.Error("library did not return to console")
+	}
+	press(tcell.KeyF1)
+	if d.console || d.picker || d.view != logs {
+		t.Error("workspace did not keep Logs")
+	}
+	d.openServices()
+	d.editServices(' ')
+	press(tcell.KeyF2)
+	if d.editor == nil || !d.editor.Changed() || d.editor.problem != saveFirst || d.picker {
+		t.Error("navigation lost staged changes")
+	}
+}
+
+func TestUndersizedInput(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	d := switchDashboard(t)
+	d.screen = screen
+	d.openServices()
+	screen.SetSize(43, 12)
+	press := func(key rune) {
+		t.Helper()
+		if err := d.handleEvent(t.Context(), tcell.NewEventKey(tcell.KeyRune, key, tcell.ModNone)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	press(' ')
+	press(':')
+	if d.editor == nil || d.editor.Changed() || d.tools != nil {
+		t.Error("hidden editor took input")
+	}
+	screen.SetSize(44, 12)
+	press(' ')
+	if !d.editor.Changed() {
+		t.Error("editor did not resume after resize")
+	}
+	screen.SetSize(80, 11)
+	d.editor = nil
+	d.confirm = "other"
+	press('y')
+	if d.confirm == "" {
+		t.Error("hidden restart confirmation took input")
+	}
+	d.pasting = true
+	press('q')
+	if d.quit {
+		t.Error("paste quit while undersized")
+	}
+	d.pasting = false
+	press('q')
+	if !d.quit {
+		t.Error("could not quit")
+	}
+}

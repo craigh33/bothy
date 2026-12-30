@@ -24,17 +24,17 @@ type dashboard struct {
 
 	tools *toolsPanel
 
-	editor                   *serviceEditor
-	actions                  *actionPanel
-	busy, actionError        string
-	view                     pane
-	picker, incomplete       bool
-	choices                  []workspace.State
-	cursor                   int
-	help, paused, searching  bool
-	filter, message, confirm string
-	offset, start            int
-	history                  map[string][]status.Usage
+	editor                      *serviceEditor
+	actions                     *actionPanel
+	busy, actionError           string
+	view                        pane
+	picker, incomplete, console bool
+	choices                     []workspace.State
+	cursor                      int
+	help, paused, searching     bool
+	filter, message, confirm    string
+	offset, start, page         int
+	history                     map[string][]status.Usage
 }
 
 // Run starts the dashboard or opens the picker when no workspace was selected.
@@ -211,45 +211,83 @@ func (d *dashboardSession) handleEvent(ctx context.Context, event tcell.Event) e
 		if d.pasting && d.tools == nil {
 			return nil
 		}
+		if d.screen != nil && tooSmall(d.screen.Size()) {
+			if !d.pasting && (e.Key() == tcell.KeyCtrlC || e.Rune() == 'q') {
+				d.quit = true
+			}
+			return nil
+		}
 		if e.Key() == tcell.KeyCtrlC && !d.pasting {
 			d.quit = true
 			return nil
 		}
-		if d.tools != nil {
-			err := d.handleTools(ctx, e)
-			if err != nil && d.tools != nil {
-				d.tools.problem = err.Error()
-				err = nil
-			}
-			return err
-		}
-		if d.searching {
-			d.editFilter(e)
-			return nil
-		}
-		key := shortcut(e)
-		switch {
-		case key == 'q':
-			d.quit = true
-		case d.actionError != "":
-			d.actionError = ""
-		case d.busy != "":
-			return nil
-		case (key == ':' || e.Key() == tcell.KeyCtrlP) && d.confirm == "" && !d.help && (d.actions == nil || !d.actions.confirm):
-			d.openTools()
-		case d.actions != nil:
-			d.chooseAction(key)
-		case d.help:
-			d.help = false
-		case d.picker:
-			d.pick(key)
-		case d.editor != nil:
-			d.editServices(key)
-		default:
-			return d.handleKey(ctx, e, key)
-		}
+		return d.dispatch(ctx, e)
 	}
 	return nil
+}
+
+func (d *dashboardSession) dispatch(ctx context.Context, e *tcell.EventKey) error {
+	if d.tools != nil {
+		err := d.handleTools(ctx, e)
+		if err != nil && d.tools != nil {
+			d.tools.problem = err.Error()
+			err = nil
+		}
+		return err
+	}
+	if d.searching {
+		d.editFilter(e)
+		return nil
+	}
+	key := shortcut(e)
+	switch {
+	case key == 'q':
+		d.quit = true
+	case d.actionError != "":
+		d.actionError = ""
+	case d.busy != "":
+		return nil
+	case (key == ':' || e.Key() == tcell.KeyCtrlP) && d.confirm == "" && !d.help && (d.actions == nil || !d.actions.confirm):
+		d.openTools()
+	case d.actions != nil:
+		d.chooseAction(key)
+	case d.help:
+		d.help = false
+	case d.confirm == "" && d.navigatePage(e.Key()):
+		return nil
+	case d.picker && key == '?':
+		d.help = true
+	case d.picker:
+		d.pick(key)
+	case d.editor != nil:
+		d.editServices(key)
+	default:
+		return d.handleKey(ctx, e, key)
+	}
+	return nil
+}
+
+// navigatePage changes the layout without discarding an edit or changing the active workspace.
+func (d *dashboardSession) navigatePage(key tcell.Key) bool {
+	if key != tcell.KeyF1 && key != tcell.KeyF2 && key != tcell.KeyF3 {
+		return false
+	}
+	if d.editor != nil && d.editor.Changed() {
+		d.editor.problem = saveFirst
+		return true
+	}
+	if key != tcell.KeyF2 && d.w.Owner == "" {
+		d.message = "Open a workspace first."
+		return true
+	}
+	d.message = ""
+	d.editor = nil
+	d.picker = key == tcell.KeyF2
+	if !d.picker {
+		d.console = key == tcell.KeyF3
+	}
+	d.refresh = d.picker || !d.paused
+	return true
 }
 
 func shortcut(e *tcell.EventKey) rune {
@@ -348,9 +386,8 @@ func (d *dashboardSession) handleKey(ctx context.Context, e *tcell.EventKey, key
 	case '?':
 		d.help = true
 	case 'w':
-		d.message = ""
-		d.picker = true
-		d.refresh = true
+		d.navigatePage(tcell.KeyF2)
+		return nil
 	case ' ':
 		d.paused = !d.paused
 		d.refresh = !d.paused
@@ -379,8 +416,7 @@ func (d *dashboardSession) scroll(key tcell.Key) bool {
 	const endOffset = 1 << 20
 	switch {
 	case slices.Contains([]tcell.Key{tcell.KeyPgUp, tcell.KeyPgDn}, key):
-		_, height := d.screen.Size()
-		page := max(1, height/3)
+		page := max(1, d.page)
 		if key == tcell.KeyPgUp {
 			d.offset = max(0, d.start-page)
 		} else {
