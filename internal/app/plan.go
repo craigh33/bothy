@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -39,6 +40,15 @@ func Project(home, file, environment string) (workspace.Workspace, error) {
 	path, err := filepath.Abs(file)
 	if err != nil {
 		return w, err
+	}
+	if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
+		path, err = config.InDirectory(path)
+		if err != nil {
+			return w, err
+		}
+		if path == "" {
+			return w, errors.New("choose a project folder containing .bothy/bothy.yaml or bothy.yaml")
+		}
 	}
 	if w.File, err = filepath.EvalSymlinks(path); err != nil {
 		return w, err
@@ -101,7 +111,7 @@ func (p *Plan) build(v map[string]string) error {
 		if err != nil {
 			return err
 		}
-		p.initDir, p.file = dir, filepath.Join(dir, "bothy.yaml")
+		p.initDir, p.file = dir, filepath.Join(dir, config.ProjectFile)
 		p.args = []string{Init}
 		p.flags(v, imageField, portField, "compose", addons, "connect")
 		return nil

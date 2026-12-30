@@ -208,7 +208,7 @@ func ID(file, environment string) string {
 // CheckCheckout guards retained resources when a new checkout replaces an old
 // one at the same path. Editors can replace the config file on an ordinary save.
 func (w *Workspace) CheckCheckout() error {
-	identity, err := directoryIdentity(filepath.Dir(w.File))
+	identity, err := directoryIdentity(config.ProjectDir(w.File))
 	if err != nil {
 		return fmt.Errorf("identify checkout for %s: %w", w.File, err)
 	}

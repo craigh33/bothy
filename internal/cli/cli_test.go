@@ -47,7 +47,7 @@ func (tc initCase) run(t *testing.T) {
 	if err = app.Run([]string{"init"}); err == nil {
 		t.Fatal("overwrote existing config")
 	}
-	c, err := config.Read("bothy.yaml", false)
+	c, err := config.Read(config.ProjectFile, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestInitAddons(t *testing.T) {
 		if err := app.Run([]string{"init", "--addons", choice}); err == nil {
 			t.Fatal(choice)
 		}
-		if _, err := os.Stat("bothy.yaml"); !os.IsNotExist(err) {
+		if _, err := os.Stat(config.ProjectFile); !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
 	}
@@ -204,11 +204,11 @@ func TestInitAddons(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	c, err := config.Read("bothy.yaml", false)
+	c, err := config.Read(config.ProjectFile, false)
 	if err != nil || len(c.Addons) != 4 {
 		t.Fatal(c, err)
 	}
-	if err = c.Resolve(config.Options{File: "bothy.yaml"}); err != nil {
+	if err = c.Resolve(config.Options{File: config.ProjectFile}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"mysql", "rabbitmq", "kafka", "postgis"} {
@@ -235,11 +235,11 @@ func TestInitConnect(t *testing.T) {
 	if err = app.Run([]string{"init", "--connect", "postgres,redis", "--addons", "mailpit"}); err != nil {
 		t.Fatal(err)
 	}
-	c, err := config.Read("bothy.yaml", false)
+	c, err := config.Read(config.ProjectFile, false)
 	if err != nil || len(c.Projects["web"].Connect) != 2 || len(c.Addons) != 1 {
 		t.Fatal(c, err)
 	}
-	if err = c.Resolve(config.Options{File: "bothy.yaml"}); err != nil || len(c.Addons) != 3 {
+	if err = c.Resolve(config.Options{File: config.ProjectFile}); err != nil || len(c.Addons) != 3 {
 		t.Fatal(c, err)
 	}
 }

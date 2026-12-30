@@ -3,13 +3,13 @@ package tools
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
 	"github.com/craigh33/bothy/internal/project"
 )
@@ -24,12 +24,14 @@ func ProjectPreview(plan app.Plan) (string, error) {
 	if !info.IsDir() {
 		return "", errors.New(i18n.T("Choose an existing directory."))
 	}
-	destination := filepath.Join(dir, "bothy.yaml")
-	if _, err := os.Lstat(destination); err == nil {
-		return "", errors.New(i18n.T("File already exists. Open %s instead.", destination))
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	existing, err := config.InDirectory(dir)
+	if err != nil {
 		return "", err
 	}
+	if existing != "" {
+		return "", errors.New(i18n.T("File already exists. Open %s instead.", existing))
+	}
+	destination := filepath.Join(dir, config.ProjectFile)
 	var port int
 	if value := plan.Value("port"); value != "" {
 		n, err := strconv.Atoi(value)

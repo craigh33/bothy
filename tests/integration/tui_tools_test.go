@@ -37,18 +37,18 @@ func TestDashboardTools(t *testing.T) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "bothy.yaml")
+	file := filepath.Join(dir, config.ProjectFile)
 	k.dashboard(t, dir, 30*time.Second, func(d dashboardTerminal) {
 		d.wait(t, "Workspaces")
 		d.tool(t, "init")
 		d.wait(t, "Enter review")
 		d.press(t, "\r")
-		d.wait(t, "Write a new bothy.yaml")
+		d.wait(t, "Write a new .bothy/bothy.yaml")
 		if _, err := os.Stat(file); !os.IsNotExist(err) {
 			t.Fatal("project written before confirmation")
 		}
 		d.press(t, "y")
-		d.wait(t, "Created bothy.yaml.")
+		d.wait(t, "Created .bothy/bothy.yaml.")
 		cfg, err := config.Read(file, false)
 		if err != nil || cfg.Name != "shop" || cfg.Projects["web"] == nil {
 			t.Fatal("expected the default web project", err)

@@ -26,7 +26,7 @@ func Discover(file string, projects map[string]*config.Project, names []string, 
 			return fmt.Errorf("unknown service %s", n)
 		}
 	}
-	root := filepath.Dir(file)
+	root := config.ProjectDir(file)
 	for _, name := range names {
 		p := projects[name]
 		dir := p.Context

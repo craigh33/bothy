@@ -1,6 +1,6 @@
 # Bothy command guide
 
-Run these commands from a directory containing `bothy.yaml` or one of its children. [Create the file](getting-started.md#configure-your-own-project) if you need one. The examples use a workspace named `shop` and a project named `api`. Substitute your own names.
+Run these commands from a directory containing `.bothy/bothy.yaml` or `bothy.yaml` or one of its children. [Create the file](getting-started.md#configure-your-own-project) if you need one. The examples use a workspace named `shop` and a project named `api`. Substitute your own names.
 
 ## Preview a launch offline
 
@@ -154,14 +154,14 @@ bothy use local api -e work
 bothy settings export backend -e work --profile frontend
 ```
 
-Check the diff, then repeat the last command with the displayed `--apply` argument. The optional library lives at `$XDG_CONFIG_HOME/bothy/library.yaml` or `~/.config/bothy/library.yaml`. Use `--library ./team.yaml` on both calls for a separate file you can share. Inspect the whole file before sharing it, including other presets and repository names.
+Check the diff, then repeat the last command with the displayed `--apply` argument. The optional library lives at `~/.bothy/library.yaml` by default. See [personal dotfiles and XDG precedence](projects.md#files-and-overrides). Use `--library ./team.yaml` on both calls for a separate file you can share. Inspect the whole file before sharing it, including other presets and repository names.
 
 ```yaml
 version: 1
 workspaces:
   backend:
     repository: https://example.org/team/shop
-    config: bothy.yaml
+    config: .bothy/bothy.yaml
     environment: work
     profile: frontend
     services: {web: false}

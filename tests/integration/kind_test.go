@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/craigh33/bothy/internal/config"
 )
 
 type kindSuite struct {
@@ -116,7 +118,7 @@ func (k kindSuite) workspaces(t *testing.T) {
 	if first == second {
 		t.Fatal("same-name shops share credentials")
 	}
-	if err := os.Rename(filepath.Join(dirs[0], "bothy.yaml"), filepath.Join(dirs[0], "moved.yaml")); err != nil {
+	if err := os.Rename(filepath.Join(dirs[0], config.ProjectFile), filepath.Join(dirs[0], "moved.yaml")); err != nil {
 		t.Fatal(err)
 	}
 	runKind(t, k.root, k.binary, "down", "-w", ids[dirs[0]])
@@ -133,7 +135,7 @@ func (k kindSuite) workspaces(t *testing.T) {
 func (k kindSuite) shopData(t *testing.T, dir, id, value string) string {
 	t.Helper()
 	const spec = "projects: {web: {connect: [postgres]}}\n"
-	if err := os.WriteFile(filepath.Join(dir, "bothy.local.yaml"), []byte(spec), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".bothy", "bothy.local.yaml"), []byte(spec), 0600); err != nil {
 		t.Fatal(err)
 	}
 	runKind(t, dir, k.binary, "up")
@@ -163,7 +165,7 @@ func (k kindSuite) workspaceIDs(t *testing.T, dirs, addresses []string) map[stri
 		if row.ID == "" || row.Phase != "running" || row.Ready != 1 || row.Total != 1 {
 			t.Fatalf("unexpected readiness: %+v", row)
 		}
-		ids[filepath.Dir(row.Path)] = row.ID
+		ids[config.ProjectDir(row.Path)] = row.ID
 	}
 	for i, dir := range dirs {
 		var ports map[string]string
@@ -180,7 +182,7 @@ func (k kindSuite) workspaceIDs(t *testing.T, dirs, addresses []string) map[stri
 
 func (k kindSuite) preview(t *testing.T, dir string, addresses []string) {
 	if err := os.WriteFile(
-		filepath.Join(dir, "bothy.local.yaml"),
+		filepath.Join(dir, ".bothy", "bothy.local.yaml"),
 		[]byte("projects: {web: {connect: [mysql]}}\n"),
 		0600,
 	); err != nil {
@@ -259,7 +261,7 @@ func (k kindSuite) namespace(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	for _, row := range list {
-		if filepath.Dir(row.Path) == dir {
+		if config.ProjectDir(row.Path) == dir {
 			return "bothy-" + row.ID
 		}
 	}

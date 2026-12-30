@@ -64,7 +64,7 @@ func TestProject(t *testing.T) {
 		}
 	}
 	body := content.String()
-	destination := filepath.Join(dir, "bothy.yaml")
+	destination := filepath.Join(dir, ".bothy", "bothy.yaml")
 	if !strings.Contains(body, destination) || !strings.Contains(body, "cache   redis   :6379") {
 		t.Fatal(body)
 	}

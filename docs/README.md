@@ -1,6 +1,6 @@
 # Bothy documentation
 
-Bothy runs your application and its dependencies on Kubernetes. Put [`bothy.yaml`](projects.md#files-and-overrides) in your application repository. Teammates with [Bothy installed](getting-started.md#install) can then run `bothy up` from that checkout.
+Bothy runs your application and its dependencies on Kubernetes. Put [`.bothy/bothy.yaml`](projects.md#files-and-overrides) in your application repository. Teammates with [Bothy installed](getting-started.md#install) can then run `bothy up` from that checkout.
 
 These guides follow `main`. Run `bothy version` and [choose the matching guide](getting-started.md#install) before using a new feature.
 
