@@ -74,6 +74,14 @@ Use a credential-free HTTPS address without a query or fragment. The team manage
 - If startup fails, inspect `bothy status` and your Docker project, then run `bothy down` before retrying. Use the original Docker context. If a container was replaced outside Bothy, inspect it in Docker. Bothy refuses to remove it using stale state.
 - Keep runtime state private. It records file choices, service names, IDs and ports. The resolved environment is excluded. Docker itself still receives the service environment.
 
+## Explore local data
+
+- [ClickHouse](../../examples/clickhouse/README.md) maintains sales totals as orders arrive. Use `bothy wait` to check SQL readiness and query from inside the container.
+- [Neo4j](../../examples/neo4j/README.md) links products bought together. Use Cypher Shell inside the container to query the graph.
+- [QuestDB](../../examples/questdb/README.md) groups order latency by minute. Use `bothy ports --json` to find its local HTTP endpoint.
+
+All three examples retain data in project-scoped volumes across `bothy down` and `bothy up`.
+
 ## Read the report
 
 `compose.findings` identifies the file by its position, starting at 1. Bothy checks every layer and includes disabled services. The review is conservative. A later override can change an earlier finding.
