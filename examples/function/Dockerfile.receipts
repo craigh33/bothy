@@ -4,7 +4,7 @@ COPY go.mod ./
 COPY cmd/receipts ./cmd/receipts
 RUN CGO_ENABLED=0 go build -trimpath -o /receipts ./cmd/receipts
 
-FROM alpine:3.22
+FROM alpine:3.25
 COPY --from=build /receipts /bin/receipts
 WORKDIR /orders
 ENTRYPOINT ["/bin/receipts"]
