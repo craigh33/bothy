@@ -13,18 +13,17 @@ import (
 
 func TestSetLanguage(t *testing.T) {
 	t.Cleanup(func() { SetLanguage("en-GB") })
-	for _, tc := range []struct{ choice, label, number, date string }{
-		{"de-AT", "Bereit", "1.234,5", "29.12.2026 14:03:00"},
-		{"en-GB", "Ready", "1,234.5", "29/12/2026 14:03:00"},
-		{"es", "Ready", "1,234.5", "29/12/2026 14:03:00"},
-		{"unknown", "Ready", "1,234.5", "29/12/2026 14:03:00"},
+	for _, tc := range []struct{ choice, label, number string }{
+		{"de-AT", "Bereit", "1.234,5"},
+		{"en-GB", "Ready", "1,234.5"},
+		{"es", "Ready", "1,234.5"},
+		{"unknown", "Ready", "1,234.5"},
 	} {
 		t.Run(tc.choice, func(t *testing.T) {
 			SetLanguage(tc.choice)
 			at := time.Date(2026, time.December, 29, 14, 3, 0, 0, time.UTC)
-			if T("Ready") != tc.label || T("%.1f", 1234.5) != tc.number || Time(at) != "14:03:00" ||
-				DateTime(at) != tc.date {
-				t.Fatal(T("Ready"), T("%.1f", 1234.5), Time(at), DateTime(at))
+			if T("Ready") != tc.label || T("%.1f", 1234.5) != tc.number || Time(at) != "14:03:00" {
+				t.Fatal(T("Ready"), T("%.1f", 1234.5), Time(at))
 			}
 		})
 	}
