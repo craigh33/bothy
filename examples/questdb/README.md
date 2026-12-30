@@ -11,7 +11,7 @@ curl -fsSG --retry 15 --retry-all-errors --retry-delay 1 "$api" --data-urlencode
 curl -fsSG "$api" --data-urlencode query@latency.sql | jq '.dataset'
 ```
 
-[The seed](seed.sql) inserts six synthetic orders, 20 seconds apart, only when creating the table. [The query](latency.sql) groups them by minute.
+[The seed](seed.sql) inserts six synthetic orders, 20 seconds apart, only when creating the table. This single-writer fixture uses [`BYPASS WAL`](https://questdb.com/docs/query/sql/create-table/) so you can query it immediately. [The query](latency.sql) groups them by minute.
 
 | Minute in UTC | Orders | Mean latency |
 | --- | ---: | ---: |

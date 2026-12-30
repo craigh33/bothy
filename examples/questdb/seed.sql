@@ -5,4 +5,4 @@ CREATE TABLE IF NOT EXISTS order_latency AS (
            x AS order_id,
            x * 10 AS latency_ms
     FROM long_sequence(6)
-) TIMESTAMP(ts) PARTITION BY DAY;
+) TIMESTAMP(ts) PARTITION BY DAY BYPASS WAL;

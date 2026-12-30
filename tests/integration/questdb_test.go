@@ -83,6 +83,9 @@ func questSQL(t *testing.T, dir, endpoint, file string) minuteBuckets {
 		if resp.StatusCode != http.StatusOK || decodeErr != nil || body.Error != "" {
 			t.Fatalf("%s returned %s: %s (%v)", file, resp.Status, body.Error, decodeErr)
 		}
+		if file == "latency.sql" && body.Dataset == nil {
+			t.Fatal("the QuestDB SQL response omitted dataset")
+		}
 		return body.Dataset
 	}
 	t.Fatalf("waiting for QuestDB: %v", ctx.Err())
