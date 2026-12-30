@@ -68,7 +68,11 @@ func (d *dashboard) environmentMenu() {
 }
 
 func (d *dashboard) navigation() fyne.CanvasObject {
-	logo := canvas.NewImageFromResource(fyne.NewStaticResource("Icon.png", assets.Icon))
+	art, err := assets.Logo()
+	if err != nil {
+		fyne.LogError("Cannot decode Bothy icon", err)
+	}
+	logo := canvas.NewImageFromImage(art)
 	const logoSize = 32
 	logo.SetMinSize(fyne.NewSquareSize(logoSize))
 	logo.FillMode = canvas.ImageFillContain
