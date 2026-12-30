@@ -107,7 +107,7 @@ func (e Engine) Start(ctx context.Context, i Instance, data []byte) error {
 			}
 		}
 	}
-	args := []string{"compose", "--project-name", i.Project, "--file", "-"}
+	args := []string{Runtime, "--project-name", i.Project, "--file", "-"}
 	for _, profile := range i.Profiles {
 		args = append(args, "--profile", profile)
 	}

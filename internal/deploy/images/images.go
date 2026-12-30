@@ -339,9 +339,8 @@ func (item Preload) inspect(ctx context.Context, ref string, native bool) (index
 		}
 		inspect = exec.CommandContext(ctx, "container", "image", "inspect", ref)
 	} else {
-		inspect = exec.CommandContext(
+		inspect = command.DockerPlugin(
 			ctx,
-			"docker",
 			"buildx",
 			"imagetools",
 			"inspect",
