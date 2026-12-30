@@ -37,6 +37,8 @@ type Stack struct {
 
 // Plan records the selected resources and build steps for Skaffold hooks.
 type Plan struct {
+	Resources map[string]*config.CloudResources `json:"resources,omitempty"`
+
 	HelmPatch  *manifest.Environment      `json:"-"`
 	Releases   map[string]helm.Release    `json:"releases,omitempty"`
 	Presets    []string                   `json:"presets,omitempty"`

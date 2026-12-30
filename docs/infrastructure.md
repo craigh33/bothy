@@ -84,9 +84,28 @@ projects:
 | --- | --- |
 | `postgres.database` | `local` creates a database named after the resource key or `name`. Connect to `postgres`. For existing data, use `linked` with `variable: DATABASE_URL` and connect to `orders`. Supply `secretRef: secret-name/key` for a Kubernetes Secret already present in the workspace namespace. |
 | `aws.s3.bucket` or `aws.sqs.queue` | `local` creates the exported `name` in MiniStack. Connect to `ministack`. Set any application-specific bucket and queue variables in your project. Cloud permissions, policies and subscriptions are outside this mapping. |
+| `gcp.storage.bucket` | `local` creates a bucket in `gcs`. |
+| `gcp.pubsub.topic`, `gcp.pubsub.subscription` | `local` creates a topic and pull subscription in `pubsub`. The subscription's `topic` must reference a locally mapped topic key. |
+| `azure.storage.container`, `azure.storage.queue` | `local` creates a Blob container or Storage queue in `azurite`. |
 | `aws.lambda.function` | `project` selects a declared worker. Configure its build, image and triggers in the project. The artifact reference is descriptive. |
 | `https` | `linked` supplies the URL to the named variable only for projects that connect to the resource key. Use a credential-free HTTPS URL without a query or fragment. Use `project` to select a local fixture and configure the client address yourself. |
 | Unused resource | `{mode: omit}` skips it. An unsupported type must contain only `type`. Unknown fields, missing required resources and unmapped exports block import. |
+
+## Import Google and Azure resources
+
+Try the [sample export](../examples/infrastructure/cloud/environment.yaml) with its [project settings](../examples/infrastructure/cloud/.bothy/bothy.yaml).
+
+```sh
+cd examples/infrastructure/cloud
+bothy infra import environment.yaml --json
+# After reviewing the changes, replace REVIEW_ID with the returned reviewID.
+bothy infra import environment.yaml --apply REVIEW_ID
+bothy plan
+```
+
+Google and Azure resources use the logical key as the [emulator name](cloud-services.md#declare-local-resources). Override it with `name` in the checkout mapping. The optional export `name` stays in the private import and never selects a destination.
+
+In this example, the `worker` subscription refers to the export key `events`. The checkout maps that topic to `orders`, so `worker` pulls from `orders`. Run `bothy up` to create the local resources. Contents, access policies and existing subscriptions remain with their owners.
 
 ## Update or recover
 

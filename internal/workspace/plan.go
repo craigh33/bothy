@@ -20,6 +20,8 @@ const autoRuntime = "auto"
 // LaunchPlan is an allowlist of information safe to show before running any project tools.
 // Never embed the raw config, saved state or command arguments in this report.
 type LaunchPlan struct {
+	Resources map[string]*config.CloudResources `json:"resources,omitempty"`
+
 	Compose        *compose.Plan            `json:"compose,omitempty"`
 	Infrastructure *config.Inventory        `json:"infrastructure,omitempty"`
 	Attempt        string                   `json:"attempt,omitempty"`
@@ -85,6 +87,7 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 		return plan, errors.New("cannot resolve project settings, check the profile, sources and connections")
 	}
 	plan = LaunchPlan{
+		Resources:      cfg.LocalResources(),
 		Infrastructure: cfg.Imported, SchemaVersion: 1, Name: cfg.Name, ID: w.Owner, Namespace: w.Namespace,
 		Environment: cmp.Or(environment, defaultChoice), Profile: cmp.Or(opt.Profile, w.defaults.Current.Profile),
 		Services: inventory(rows, cfg.External), External: cfg.External,

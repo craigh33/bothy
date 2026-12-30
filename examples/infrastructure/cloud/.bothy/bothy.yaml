@@ -1,0 +1,15 @@
+name: cloud
+infrastructure:
+  tool: pulumi
+  stack: team/cloud/dev
+  environment: dev
+  resources:
+    uploads: {mode: local}
+    events: {mode: local, name: orders}
+    worker: {mode: local}
+    receipts: {mode: local}
+    retries: {mode: local}
+projects:
+  web:
+    image: nginx:stable-alpine
+    connect: [gcs, pubsub, azurite]

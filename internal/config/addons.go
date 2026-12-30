@@ -149,7 +149,7 @@ func (a *Addon) readFile(name, base string, builtin bool) error {
 	if a.File == "" {
 		return nil
 	}
-	if builtin || a.Image != "" || a.Overlay != "" || a.Databases != nil || a.Images != nil ||
+	if builtin || a.Resources != nil || a.Image != "" || a.Overlay != "" || a.Databases != nil || a.Images != nil ||
 		a.Patches != nil ||
 		a.Env != nil ||
 		a.Pod != nil ||
@@ -171,7 +171,15 @@ func (a *Addon) readFile(name, base string, builtin bool) error {
 func (r *addonResolver) applyPreset(name string, a *Addon) error {
 	defaults := r.services[name]
 	if r.checkout || defaults.Image == "" || a.Image != "" {
+		if a.Resources != nil {
+			return fmt.Errorf("%s: resources require a built-in cloud emulator", name)
+		}
 		return nil
+	}
+	if a.Resources != nil {
+		if err := a.Resources.Validate(name); err != nil {
+			return fmt.Errorf("%s resources: %w", name, err)
+		}
 	}
 	a.Preset = true
 	a.Image = defaults.Image

@@ -284,7 +284,7 @@ func (s Service) Configure(name string, p *Project) {
 		}
 	case kafka:
 		p.configureKafka()
-	case pubsub:
+	case PubSub:
 		p.Env = map[string]string{
 			"CLOUDSDK_CORE_DISABLE_USAGE_REPORTING":           "true",
 			"CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK": "true",

@@ -16,6 +16,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/emulator"
 	"github.com/craigh33/bothy/internal/manifest"
 	"github.com/craigh33/bothy/internal/ministack"
 	"github.com/craigh33/bothy/internal/mongodb"
@@ -349,6 +350,9 @@ func (s *Stack) deployAddon(name string) error {
 	}
 	if err := s.Commands.Run(s.Kube("rollout", "status", "deployment/"+name, "--timeout=300s")); err != nil {
 		return err
+	}
+	if r := s.Plan.Resources[name]; r != nil && slices.Contains(s.Plan.Presets, name) {
+		return emulator.Provision(&s.Target, name, *r)
 	}
 	if name == config.Unleash && len(s.Plan.Flags) > 0 {
 		endpoint, stop, err := s.Tunnel(name, "4242")

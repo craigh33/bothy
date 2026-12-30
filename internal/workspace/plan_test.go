@@ -159,3 +159,27 @@ jobs:
 		t.Fatal(got, err)
 	}
 }
+
+func TestPreviewCloudResources(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	file := filepath.Join(t.TempDir(), "bothy.yaml")
+	const spec = `name: orders
+projects: {api: {image: example/api}}
+addons:
+  gcs: {resources: {buckets: [orders]}}
+  pubsub: {resources: {topics: [orders], subscriptions: {worker: orders}}}
+  azurite: {ports: [], resources: {queues: [receipts]}}
+`
+	if err := os.WriteFile(file, []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Preview(t.TempDir(), "", "", config.Options{File: file}, cluster.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Resources) != 3 || plan.Resources[config.PubSub].Subscriptions["worker"] != "orders" ||
+		!slices.Equal(plan.Resources[config.GCS].Buckets, []string{"orders"}) ||
+		!slices.Equal(plan.Resources[config.Azurite].Queues, []string{"receipts"}) {
+		t.Fatal(plan.Resources)
+	}
+}

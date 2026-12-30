@@ -75,6 +75,23 @@ func writeTarget(report *strings.Builder, plan workspace.LaunchPlan) {
 		fmt.Fprintf(report, "Offline plan for %s · %s\nRuntime: %s  Cluster: %s  Namespace: %s\n",
 			selector, plan.ID, plan.Runtime, target, plan.Namespace)
 	}
+	for _, name := range slices.Sorted(maps.Keys(plan.Resources)) {
+		r := plan.Resources[name]
+		fmt.Fprintf(report, "Local %s\n", name)
+		for _, group := range []struct {
+			kind  string
+			names []string
+		}{
+			{"Buckets", r.Buckets}, {"Topics", r.Topics}, {"Containers", r.Containers}, {"Queues", r.Queues},
+		} {
+			if len(group.names) > 0 {
+				fmt.Fprintf(report, "  %s: %s\n", group.kind, strings.Join(group.names, ", "))
+			}
+		}
+		for _, sub := range slices.Sorted(maps.Keys(r.Subscriptions)) {
+			fmt.Fprintf(report, "  Subscription %s from %s\n", sub, r.Subscriptions[sub])
+		}
+	}
 	if info := plan.Infrastructure; info != nil {
 		fmt.Fprintf(
 			report,
