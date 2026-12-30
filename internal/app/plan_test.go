@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/craigh33/bothy/internal/compose"
+	"github.com/craigh33/bothy/internal/function"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -148,5 +150,43 @@ func TestPrepareInvalid(t *testing.T) {
 		if _, err := Prepare(w, tc.id, tc.input); err == nil {
 			t.Errorf("accepted %s %v", tc.id, tc.input)
 		}
+	}
+}
+
+func TestPrepareInvoke(t *testing.T) {
+	w, err := Project(t.TempDir(), "../../examples/function", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]string{Service: "receipts", inputField: "events/order.json"}
+	if _, err = Prepare(w, Invoke, values); err == nil {
+		t.Fatal("offered a stopped function")
+	}
+	w.State.Namespace = w.Namespace
+	w.State.Phase = phaseRunning
+	w.State.Compose = &compose.Instance{
+		Functions: map[string]function.Target{"receipts": {Protocol: "http", Port: 8080}},
+	}
+	p, err := Prepare(w, Invoke, values)
+	if err != nil || p.Confirmation() == "" ||
+		!slices.Equal(p.args, []string{"invoke", "-w", w.Owner, "--", "receipts", "events/order.json"}) {
+		t.Fatal(err, p.args)
+	}
+	if _, err = (Client{Home: w.Home}).Run(
+		t.Context(),
+		p,
+		RunOptions{},
+	); err == nil ||
+		err.Error() != "confirmation required" {
+		t.Fatal(err)
+	}
+	values[Service] = "echo"
+	if _, err = Prepare(w, Invoke, values); err == nil {
+		t.Fatal("accepted inactive function")
+	}
+	values[Service] = "receipts"
+	values[inputField] = "../secret"
+	if _, err = Prepare(w, Invoke, values); err == nil {
+		t.Fatal("accepted an external file")
 	}
 }

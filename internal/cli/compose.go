@@ -51,7 +51,7 @@ func (cmd *invocation) compose(action string, w *workspace.Workspace, cfg config
 		}
 		workspace.PrintPorts(w.State.Ports)
 	default:
-		return errors.New("use up, status, ports, wait or down for Compose")
+		return errors.New("use up, status, ports, wait, invoke or down for Compose")
 	}
 	return nil
 }

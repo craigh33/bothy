@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	actionInvoke    = "invoke"
 	actionInfra     = "infra"
 	actionSettings  = "settings"
 	actionServices  = "services"
@@ -88,6 +89,7 @@ const usage = `Usage: bothy COMMAND [options]
   proxy                Serve opted-in HTTP projects on *.localhost
   ui                   Manage workspaces (a), services (t) and tools (:)
   wait                 Wait for deployed services and verified local forwards
+  invoke SERVICE FILE  Replay a JSON fixture against a local Compose function
   check APP CONNECTION  Check access from an application
   attach SERVICE       Verify a linked deployment with --context and --kubeconfig
   detach SERVICE       Forget a local attachment without contacting its cluster
@@ -288,7 +290,7 @@ func (cmd *invocation) openLocal(
 	useCheckout, listSnapshots bool,
 ) (err error) {
 	exclusive := cmd.repair ||
-		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart}, action)
+		slices.Contains([]string{actionUp, actionDev, actionUse, actionRestart, actionInvoke}, action)
 	lock, err := w.Open(cmd.environment, namespace, exclusive)
 	if err != nil {
 		return err
@@ -317,6 +319,8 @@ func (cmd *invocation) openLocal(
 
 func (cmd *invocation) execute(action string, args []string, w workspace.Workspace, listSnapshots bool) error {
 	switch action {
+	case actionInvoke:
+		return cmd.invoke(&w, args[0], args[1])
 	case actionWait:
 		return cmd.wait(w)
 	case actionAttach, actionDetach, actionStatus, actionEvents:

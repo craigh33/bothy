@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/craigh33/bothy/internal/function"
 )
 
 func TestPreview(t *testing.T) {
@@ -81,5 +83,30 @@ func TestPreviewErrors(t *testing.T) {
 			strings.Contains(err.Error(), "PRIVATE") {
 			t.Fatal("unexpected input", err)
 		}
+	}
+}
+
+func TestFunctionPlan(t *testing.T) {
+	const dir = "../../examples/function"
+	s := Spec{
+		Files:     []string{"compose.yaml"},
+		Functions: map[string]function.Target{"echo": {Protocol: "lambda", Port: 8080}},
+	}
+	p, err := s.Preview(dir, "sample", "")
+	if err != nil || len(p.Services) != 3 || p.Services[0].Enabled || p.Services[0].Function == nil {
+		t.Fatal(p, err)
+	}
+	p, err = s.Preview(dir, "sample", "lambda")
+	if err != nil || !p.Services[0].Enabled || p.Services[0].Function.Protocol != "lambda" {
+		t.Fatal(p, err)
+	}
+	s.Functions["missing"] = function.Target{Protocol: "http", Port: 8000}
+	if _, err = s.Preview(dir, "sample", ""); err == nil {
+		t.Fatal("accepted undeclared function service")
+	}
+	delete(s.Functions, "missing")
+	s.Functions["events"] = function.Target{Protocol: "http", Port: 80, Path: "https://remote.example"}
+	if _, err = s.Preview(dir, "sample", ""); err == nil {
+		t.Fatal("accepted remote path")
 	}
 }

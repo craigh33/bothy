@@ -31,6 +31,7 @@ For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. Th
 | --- | --- |
 | Command flags and output | [cli](../internal/cli) |
 | Project generation, Compose and discovery | [project](../internal/project) |
+| Compose lifecycle and local invocation | [compose](../internal/compose), [function](../internal/function), [workspace](../internal/workspace/invoke.go) |
 | YAML fields, defaults and validation | [config](../internal/config) |
 | Portable preset files and diffs | [library](../internal/library), [workspace settings](../internal/workspace/settings.go) |
 | Workspace identity and port forwards | [workspace](../internal/workspace), [store](../internal/store), [proxy](../internal/proxy) |

@@ -202,10 +202,15 @@ jobs:
         run: |
           make generate-mocks
           go build -o "$RUNNER_TEMP/bothy" ./cmd
-      - name: Verify isolated Compose workspaces and retained volumes
+      - name: Build the Go function examples
+        working-directory: examples/function
+        run: |
+          docker build --tag bothy-example-receipts:local --file Dockerfile.receipts .
+          docker build --tag bothy-example-lambda:local .
+      - name: Verify isolated Compose workspaces, function replay and retained volumes
         env:
           BOTHY_TEST_COMPOSE: "1"
-        run: go test -v -tags integration -timeout 4m ./tests/integration -run '^TestComposeLifecycle$'
+        run: go test -v -tags integration -timeout 4m ./tests/integration -run '^TestCompose(Lifecycle|Functions)$'
 
   kind:
     if: always() && github.event_name != 'schedule'

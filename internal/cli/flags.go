@@ -48,7 +48,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 	}
 	if slices.Contains(
 		[]string{
-			actionInfra, actionSettings, actionWait,
+			actionInvoke, actionInfra, actionSettings, actionWait,
 			actionCheck,
 			actionList,
 			actionPorts,
@@ -172,6 +172,7 @@ func (cmd *invocation) commandFlags(action string) error {
 			"review platform sharing and confirm publication (--json reviews only)",
 		)
 	case actionEnable,
+		actionInvoke,
 		actionCheck,
 		actionDetach,
 		actionDisable,
@@ -231,17 +232,13 @@ func (cmd *invocation) inspectionFlags(action string) {
 
 func (cmd *invocation) validateArgs(action string, args []string) error {
 	switch action {
-	case actionCheck:
-		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
-			return errors.New("usage: bothy check APP CONNECTION")
-		}
 	case actionInfra, actionSettings:
 		return cmd.settingsArgs(action, args)
 	case actionSkaffold:
 		return cmd.skaffoldArgs(args)
 	case actionTrust:
 		return cmd.trustArgs(args)
-	case actionStatus, actionEvents:
+	case actionInvoke, actionCheck, actionStatus, actionEvents:
 		return cmd.inspectionArgs(action, args)
 	case actionEnable, actionDisable, actionServices, actionUse:
 		return cmd.selectionArgs(action, args)
@@ -271,6 +268,18 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 }
 
 func (cmd *invocation) inspectionArgs(action string, args []string) error {
+	switch action {
+	case actionInvoke:
+		if len(args) != 2 || args[0] == "" || args[1] == "" {
+			return errors.New("usage: bothy invoke SERVICE FILE")
+		}
+		return nil
+	case actionCheck:
+		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
+			return errors.New("usage: bothy check APP CONNECTION")
+		}
+		return nil
+	}
 	if len(args) == 0 {
 		return nil
 	}

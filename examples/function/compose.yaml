@@ -1,0 +1,28 @@
+services:
+  receipts:
+    image: bothy-example-receipts:local
+    ports:
+      - {target: 8080, host_ip: 127.0.0.1}
+    volumes: [orders:/orders]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  events:
+    image: bothy-example-receipts:local
+    ports:
+      - {target: 8080, host_ip: 127.0.0.1}
+    volumes: [orders:/orders]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  echo:
+    image: bothy-example-lambda:local
+    profiles: [lambda]
+    ports:
+      - {target: 8080, host_ip: 127.0.0.1}
+volumes:
+  orders: {}

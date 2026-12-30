@@ -106,3 +106,10 @@ func TestApplyLinks(t *testing.T) {
 		t.Fatal("overwrote existing variables")
 	}
 }
+
+func TestFunctionPort(t *testing.T) {
+	data := json.RawMessage(`[{"target":8080,"host_ip":"127.0.0.1","protocol":"tcp"}]`)
+	if !validPorts(data, 8080) || validPorts(data, 80) || validPorts(nil, 8080) {
+		t.Fatal("required binding ignored")
+	}
+}

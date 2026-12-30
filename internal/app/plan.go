@@ -287,6 +287,14 @@ func (p *Plan) database(v map[string]string) error {
 }
 
 func (p *Plan) inspect(v map[string]string) error {
+	if p.tool.ID == Invoke {
+		if !filepath.IsLocal(v[inputField]) {
+			return errors.New("choose a fixture inside the project")
+		}
+		p.args = append(p.args, "--", v[Service], v[inputField])
+		return nil
+	}
+
 	if name := v[Service]; name != "" {
 		if !config.Name.MatchString(name) {
 			return errors.New("invalid service name")
