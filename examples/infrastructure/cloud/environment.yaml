@@ -1,0 +1,15 @@
+apiVersion: bothy.dev/v1alpha1
+kind: Environment
+project: cloud
+environment: dev
+source:
+  tool: pulumi
+  stack: team/cloud/dev
+  revision: build-482
+  expiresAt: '2099-01-01T00:00:00Z'
+resources:
+  uploads: {type: gcp.storage.bucket, name: shared-uploads}
+  events: {type: gcp.pubsub.topic, name: shared-orders}
+  worker: {type: gcp.pubsub.subscription, topic: events, name: shared-consumer}
+  receipts: {type: azure.storage.container, name: shared-receipts}
+  retries: {type: azure.storage.queue, name: shared-retries}

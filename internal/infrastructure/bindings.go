@@ -122,6 +122,7 @@ func (h History) Diff() Review {
 			for field, different := range map[string]bool{
 				"type":        before.Type != after.Type,
 				"name":        before.Name != after.Name,
+				"topic":       before.Topic != after.Topic,
 				"secretRef":   before.SecretRef != after.SecretRef,
 				"url":         before.URL != after.URL,
 				"artifactRef": before.ArtifactRef != after.ArtifactRef,

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -50,7 +51,7 @@ func (c *Config) bind(e *infrastructure.Environment) error {
 		c.Imported.Resources[key] = m.Mode
 		switch m.Mode {
 		case infrastructure.Local:
-			if m.Variable != "" || m.Project != "" || !c.localResource(key, m.Name, r) {
+			if m.Variable != "" || m.Project != "" || !c.localResource(key, m.Name, e) {
 				return fmt.Errorf("invalid or duplicate local resource %s", key)
 			}
 		case infrastructure.Project:
@@ -74,7 +75,11 @@ func (c *Config) bind(e *infrastructure.Environment) error {
 	return nil
 }
 
-func (c *Config) localResource(key, name string, r infrastructure.Resource) bool {
+func (c *Config) localResource(key, name string, e *infrastructure.Environment) bool {
+	r := e.Resources[key]
+	if emulator := cloudService(r.Type); emulator != "" {
+		return c.bindCloud(emulator, cmp.Or(name, key), r, e)
+	}
 	if r.Type == infrastructure.Database {
 		if name == "" {
 			name = key
@@ -108,6 +113,56 @@ func (c *Config) localResource(key, name string, r infrastructure.Resource) bool
 	default:
 		return false
 	}
+	return true
+}
+
+func cloudService(kind string) string {
+	switch kind {
+	case infrastructure.StorageBucket:
+		return GCS
+	case infrastructure.Topic, infrastructure.Subscription:
+		return PubSub
+	case infrastructure.BlobContainer, infrastructure.StorageQueue:
+		return Azurite
+	default:
+		return ""
+	}
+}
+
+func (c *Config) bindCloud(service, name string, r infrastructure.Resource, e *infrastructure.Environment) bool {
+	if c.Addons == nil {
+		c.Addons = map[string]Addon{}
+	}
+	addon := c.Addons[service]
+	if addon.Resources == nil {
+		addon.Resources = &CloudResources{}
+	}
+	objects := addon.Resources
+	switch r.Type {
+	case infrastructure.StorageBucket:
+		objects.Buckets = append(objects.Buckets, name)
+	case infrastructure.Topic:
+		objects.Topics = append(objects.Topics, name)
+	case infrastructure.Subscription:
+		topic := c.Infrastructure.Resources[r.Topic]
+		if topic.Mode != infrastructure.Local || e.Resources[r.Topic].Type != infrastructure.Topic {
+			return false
+		}
+		if _, exists := objects.Subscriptions[name]; exists {
+			return false
+		}
+		if objects.Subscriptions == nil {
+			objects.Subscriptions = map[string]string{}
+		}
+		objects.Subscriptions[name] = cmp.Or(topic.Name, r.Topic)
+	case infrastructure.BlobContainer:
+		objects.Containers = append(objects.Containers, name)
+	case infrastructure.StorageQueue:
+		objects.Queues = append(objects.Queues, name)
+	default:
+		return false
+	}
+	c.Addons[service] = addon
 	return true
 }
 
@@ -200,7 +255,7 @@ func (c *Config) consumers(key, kind string) []string {
 	}
 	target := key
 	if m.Mode == infrastructure.Local {
-		target = Ministack
+		target = cmp.Or(cloudService(kind), Ministack)
 		if kind == infrastructure.Database {
 			target = Postgres
 		}

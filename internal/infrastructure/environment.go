@@ -18,16 +18,21 @@ import (
 )
 
 const (
-	Database  = "postgres.database"
-	Bucket    = "aws.s3.bucket"
-	Queue     = "aws.sqs.queue"
-	Function  = "aws.lambda.function"
-	HTTPS     = "https"
-	Local     = "local"
-	Linked    = "linked"
-	Project   = "project"
-	Omit      = "omit"
-	maxExport = 1 << 20
+	StorageBucket = "gcp.storage.bucket"
+	Topic         = "gcp.pubsub.topic"
+	Subscription  = "gcp.pubsub.subscription"
+	BlobContainer = "azure.storage.container"
+	StorageQueue  = "azure.storage.queue"
+	Database      = "postgres.database"
+	Bucket        = "aws.s3.bucket"
+	Queue         = "aws.sqs.queue"
+	Function      = "aws.lambda.function"
+	HTTPS         = "https"
+	Local         = "local"
+	Linked        = "linked"
+	Project       = "project"
+	Omit          = "omit"
+	maxExport     = 1 << 20
 )
 
 // Policy belongs to the checkout. An export cannot select its own targets.
@@ -65,6 +70,7 @@ type Source struct {
 type Resource struct {
 	Type        string `json:"type"`
 	Name        string `json:"name,omitempty"`
+	Topic       string `json:"topic,omitempty"`
 	SecretRef   string `json:"secretRef,omitempty"   yaml:"secretRef"`
 	ArtifactRef string `json:"artifactRef,omitempty" yaml:"artifactRef"`
 	URL         string `json:"url,omitempty"`
@@ -132,6 +138,12 @@ func (e *Environment) validate() error {
 
 func (r Resource) valid() bool {
 	switch r.Type {
+	case StorageBucket, Topic, BlobContainer, StorageQueue:
+		return r == (Resource{Type: r.Type, Name: r.Name}) && (r.Name == "" || identifier.MatchString(r.Name))
+	case Subscription:
+		return r == (Resource{Type: r.Type, Name: r.Name, Topic: r.Topic}) &&
+			(r.Name == "" || identifier.MatchString(r.Name)) &&
+			(r.Topic == "" || alias.MatchString(r.Topic))
 	case Database:
 		return r == (Resource{Type: Database, SecretRef: r.SecretRef}) &&
 			(r.SecretRef == "" || secret.MatchString(r.SecretRef))
