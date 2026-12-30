@@ -40,7 +40,11 @@ func (v *View) banner() fyne.CanvasObject {
 	create := widget.NewButtonWithIcon(i18n.T("New project"), theme.ContentAddIcon(), v.actions.Create)
 	heading := container.New(layout.NewCustomPaddedLayout(0, 0, -theme.InnerPadding(), 0), v.title)
 	actions := container.NewVBox(heading, container.NewHBox(open, create))
-	scene := canvas.NewImageFromResource(fyne.NewStaticResource("landscape.svg", assets.Landscape))
+	art, err := assets.Landscape()
+	if err != nil {
+		fyne.LogError("Cannot decode Bothy landscape", err)
+	}
+	scene := canvas.NewImageFromImage(art)
 	scene.FillMode = canvas.ImageFillCover
 	scene.CornerRadius = radius
 	const horizontal = 270
@@ -54,29 +58,31 @@ func (v *View) banner() fyne.CanvasObject {
 type bannerLayout struct{}
 
 func (bannerLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
-	const height = 134
+	const height = 174
 	minSize := objects[0].MinSize()
 	return fyne.NewSize(minSize.Width+4*inset, max(height, minSize.Height+2*inset))
 }
 
 func (bannerLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	actions, scene, fade := objects[0], objects[1], objects[2]
-	const share = .35
-	width := max(size.Width*share, actions.MinSize().Width+4*inset)
+	// Keep the chimney and the sun in frame as the window widens.
+	const widest, ratio = 3.25, 3
+	width := max(size.Width-size.Height*widest, actions.MinSize().Width+4*inset)
 	actions.Resize(fyne.NewSize(width-4*inset, actions.MinSize().Height))
 	actions.Move(fyne.NewPos(2*inset, (size.Height-actions.Size().Height)/2))
-	if size.Width-width < size.Height {
+	if size.Width-width < 2*size.Height {
 		scene.Hide()
 		fade.Hide()
 		return
 	}
 	scene.Show()
 	fade.Show()
-	scene.Move(fyne.NewPos(width, 0))
-	scene.Resize(fyne.NewSize(size.Width-width, size.Height))
+	height := min(size.Height, (size.Width-width)/ratio)
+	scene.Move(fyne.NewPos(width, (size.Height-height)/2))
+	scene.Resize(fyne.NewSize(size.Width-width, height))
 	fade.Move(scene.Position())
 	const portion = .2
-	fade.Resize(fyne.NewSize(scene.Size().Width*portion, size.Height))
+	fade.Resize(fyne.NewSize(scene.Size().Width*portion, height))
 }
 
 type searchLayout struct{}

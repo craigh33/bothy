@@ -7,7 +7,6 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
-	"sync"
 )
 
 //go:embed Icon.png
@@ -16,8 +15,12 @@ var Icon []byte
 //go:embed landscape.jpg
 var landscape []byte
 
-// Decode the embedded artwork only once across dashboard refreshes and theme changes.
-var (
-	Logo      = sync.OnceValues(func() (image.Image, error) { return png.Decode(bytes.NewReader(Icon)) })
-	Landscape = sync.OnceValues(func() (image.Image, error) { return jpeg.Decode(bytes.NewReader(landscape)) })
-)
+// Logo decodes the app icon for use as a persistent toolbar image.
+func Logo() (image.Image, error) {
+	return png.Decode(bytes.NewReader(Icon))
+}
+
+// Landscape decodes the text-free Library banner.
+func Landscape() (image.Image, error) {
+	return jpeg.Decode(bytes.NewReader(landscape))
+}

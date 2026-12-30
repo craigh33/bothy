@@ -79,7 +79,9 @@ func TestDashboard(t *testing.T) {
 	}
 	// Exercise the switch inside the recycled list item, including the hit target.
 	rowHeight := columns{}.MinSize(nil).Height
-	worker := gui.Driver().AbsolutePositionForObject(d.table).AddXY(d.table.Size().Width-trackWidth, rowHeight+theme.Padding()+rowHeight/2)
+	worker := gui.Driver().
+		AbsolutePositionForObject(d.table).
+		AddXY(d.table.Size().Width-trackWidth, rowHeight+theme.Padding()+rowHeight/2)
 	test.TapCanvas(w.Canvas(), worker)
 	if d.apply.Disabled() || !d.launch.Disabled() || !d.rows[1].Edited ||
 		!d.pending.Visible() || d.apply.Text != "Save for next start" {

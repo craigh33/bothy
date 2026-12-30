@@ -172,31 +172,36 @@ func TestDashboardScroll(t *testing.T) {
 			}
 			d.render()
 			d.window.Resize(fyne.NewSize(1240, 800))
-			c := d.window.Canvas()
 			for _, list := range []*widget.List{d.table, d.details.list} {
 				if list == d.details.list && d.panes.switcher.Visible() {
 					test.Tap(d.panes.switcher)
 				}
-				pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(list)
-				test.Scroll(c, pos.AddXY(8, 8), 0, -130)
-				if list.GetScrollOffset() <= 0 {
-					t.Fatal("wheel did not scroll", list.Length())
-				}
-				list.ScrollToBottom()
-				end := list.GetScrollOffset()
-				list.ScrollToTop()
-				x, y := list.Size().Width-2, list.Size().Height
-				test.Drag(c, pos.AddXY(x, 5), 0, y+20)
-				d.render()
-				if offset := list.GetScrollOffset(); offset != end || end <= 0 {
-					t.Fatalf("%d rows at %v, want %v after refresh", list.Length(), offset, end)
-				}
-				test.Drag(c, pos.AddXY(x, y-5), 0, -y-20)
-				if list.GetScrollOffset() != 0 {
-					t.Fatal("could not drag back to start", list.Length())
-				}
+				checkScrollbar(t, d, list)
 			}
 		})
+	}
+}
+
+func checkScrollbar(t *testing.T, d *dashboard, list *widget.List) {
+	t.Helper()
+	c := d.window.Canvas()
+	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(list)
+	test.Scroll(c, pos.AddXY(8, 8), 0, -130)
+	if list.GetScrollOffset() <= 0 {
+		t.Fatal("wheel did not scroll", list.Length())
+	}
+	list.ScrollToBottom()
+	end := list.GetScrollOffset()
+	list.ScrollToTop()
+	x, y := list.Size().Width-2, list.Size().Height
+	test.Drag(c, pos.AddXY(x, 5), 0, y+20)
+	d.render()
+	if offset := list.GetScrollOffset(); offset != end || end <= 0 {
+		t.Fatalf("%d rows at %v, want %v after refresh", list.Length(), offset, end)
+	}
+	test.Drag(c, pos.AddXY(x, y-5), 0, -y-20)
+	if list.GetScrollOffset() != 0 {
+		t.Fatal("could not drag back to start", list.Length())
 	}
 }
 
