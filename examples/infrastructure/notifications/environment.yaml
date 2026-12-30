@@ -1,0 +1,13 @@
+apiVersion: bothy.dev/v1alpha1
+kind: Environment
+project: notifications
+environment: dev
+source:
+  tool: opentofu
+  stack: notifications/dev
+  revision: build-482
+  expiresAt: '2099-01-01T00:00:00Z'
+resources:
+  events: {type: aws.sns.topic, name: shared-events}
+  jobs: {type: aws.sqs.queue, name: shared-jobs}
+  delivery: {type: aws.sns.subscription, topic: events, queue: jobs}

@@ -4,7 +4,7 @@
 
 Run Google Cloud Storage, Pub/Sub and Azure Storage emulators in your workspace. Bothy starts the containers without a cloud account. For AWS services, see [MiniStack and Lambda](../reference/dev-config.md#local-aws-and-lambda).
 
-For Docker-only function workers, see [local queue triggers](queue-triggers.md).
+To route local SNS messages to SQS, [import a topic and subscription](infrastructure.md#route-an-sns-topic-to-sqs). For Docker-only function workers, see [local queue triggers](queue-triggers.md).
 
 ## Try it
 
