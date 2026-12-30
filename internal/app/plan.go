@@ -143,6 +143,9 @@ func (p *Plan) build(v map[string]string) error {
 		}
 	}
 	switch id {
+	case "plan":
+		p.flags(v, profileField)
+		return nil
 	case importInfra, undoInfra:
 		review, err := config.ReviewInfrastructure(w.File, v[inputField], "")
 		p.infra = &review

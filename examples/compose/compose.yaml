@@ -1,0 +1,23 @@
+services:
+  cache:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    volumes:
+      - data:/data
+  seed:
+    image: redis:7.4-alpine
+    depends_on:
+      cache: {condition: service_healthy}
+    command: [redis-cli, -h, cache, SETNX, counter, "1"]
+  inspect:
+    image: redis:7.4-alpine
+    profiles: [tools]
+    depends_on:
+      seed: {condition: service_completed_successfully}
+    command: [redis-cli, -h, cache, GET, counter]
+volumes:
+  data: {}

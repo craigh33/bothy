@@ -1,0 +1,53 @@
+package workspace
+
+import (
+	"cmp"
+	"errors"
+
+	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/compose"
+	"github.com/craigh33/bothy/internal/config"
+)
+
+func (w *Workspace) composePlan(cfg config.Config, opt config.Options, target cluster.Options) (LaunchPlan, error) {
+	if target != (cluster.Options{}) || opt.Published || len(opt.Services) > 0 {
+		return LaunchPlan{}, errors.New(
+			"compose plans accept a profile and environment without Kubernetes or image options",
+		)
+	}
+	spec, err := cfg.Compose.Preview(config.ProjectDir(w.File), w.Owner, opt.Profile)
+	if err != nil {
+		return LaunchPlan{}, err
+	}
+	plan := LaunchPlan{
+		SchemaVersion: 1,
+		Name:          cfg.Name,
+		ID:            w.Owner,
+		Environment:   cmp.Or(w.State.Environment, defaultChoice),
+		Runtime:       compose.Runtime,
+		Compose:       &spec,
+		Profile:       opt.Profile,
+		Actions:       []string{"review Compose services offline"},
+		Permissions:   []string{},
+		Blockers:      []string{"Compose launch is unavailable in this preview"},
+		Unknowns: []string{
+			"Docker context",
+			"merged configuration and interpolated values",
+			"resource ownership and port availability",
+		},
+	}
+	for _, service := range spec.Services {
+		plan.Services = append(
+			plan.Services,
+			ServiceSelection{
+				Name:     service.Name,
+				Owner:    config.OwnerBothy,
+				Enabled:  service.Enabled,
+				Default:  service.Enabled,
+				Source:   compose.Runtime,
+				Override: defaultChoice,
+			},
+		)
+	}
+	return plan, nil
+}

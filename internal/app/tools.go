@@ -96,6 +96,18 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 	}
 	var names, profiles, previews []string
 	if cfg, err := config.Read(w.File, false); err == nil {
+		if cfg.Compose != nil {
+			return append(
+				tools,
+				Tool{
+					ID:          "plan",
+					Group:       projectGroup,
+					Title:       "Review Compose",
+					Description: "Check services, profiles and shared resources offline.",
+					Fields:      []Field{{Key: profileField, Label: "Profile", Hint: "Blank for project defaults"}},
+				},
+			)
+		}
 		if cfg.Infrastructure != nil {
 			tools = append(tools, infrastructureTools()...)
 		}

@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/infrastructure"
 )
 
@@ -92,6 +93,7 @@ type Addon struct {
 
 // Config holds the projects and infrastructure declared by one configuration file.
 type Config struct {
+	Compose        *compose.Spec
 	inputDigest    [sha256.Size]byte `yaml:"-"`
 	Infrastructure *infrastructure.Policy
 	Imported       *Inventory `yaml:"-"`
@@ -170,6 +172,16 @@ func Read(file string, checkout bool) (Config, error) {
 	if cfg.Infrastructure != nil {
 		cfg.inputDigest = sha256.Sum256(data)
 	}
+	if cfg.Compose != nil {
+		if checkout {
+			return cfg, errors.New("use Compose in a project configuration")
+		}
+		for i := 0; i < len(doc.Content); i += 2 {
+			if !slices.Contains([]string{"name", "compose"}, doc.Content[i].Value) {
+				return cfg, errors.New("use a separate configuration for Compose and Kubernetes projects")
+			}
+		}
+	}
 	err = cfg.validateProjects(checkout)
 	return cfg, err
 }
@@ -242,6 +254,9 @@ func (c *Config) validateProjects(checkout bool) error {
 	}
 	if !Slug.MatchString(c.Name) {
 		return errors.New("name must be a lowercase DNS label of up to 40 characters")
+	}
+	if c.Compose != nil {
+		return nil
 	}
 	if len(c.Projects) == 0 && (checkout || len(c.Skaffold) == 0) {
 		return errors.New("add at least one service under projects")
@@ -356,11 +371,12 @@ func (p *Project) validateDeployment(name, base string, jobOrCheckout bool) erro
 }
 
 func (c *Config) validateSelection(o Options) error {
-	if len(c.Projects) == 0 && len(c.Skaffold) > 0 {
+	switch {
+	case c.Compose != nil:
+		return errors.New("use bothy plan to review this Compose workspace")
+	case len(c.Projects) == 0 && len(c.Skaffold) > 0:
 		return errors.New("use bothy skaffold plan NAME for a standalone Skaffold configuration")
-	}
-
-	if o.Published && len(o.Services) > 0 {
+	case o.Published && len(o.Services) > 0:
 		return errors.New("choose local services or --published")
 	}
 	for _, n := range o.Services {
