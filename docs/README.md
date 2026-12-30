@@ -23,8 +23,8 @@ These pages follow `main`. Run `bothy version` and [check the guide for your rel
 A **project** is a service under `projects`. A **workspace** combines a configuration path and an environment. A **profile** chooses which services run together. Use [named environments](reference/dev-config.md#named-environments) to run two copies side by side.
 
 - **Reference** · [Project settings](reference/projects.md) · [Commands](reference/cli.md) · [Portable settings](reference/cli.md#share-workspace-settings)
-- **Terminal** · [Manage a workspace](guides/observability.md#manage-a-workspace) · [Switch services](guides/observability.md#switch-services) · [Troubleshoot](guides/observability.md#when-a-service-fails)
-- **Desktop** · [Install on macOS or Linux](desktop/install.md) · [Themes, text size and language](desktop/settings.md)
+- **Terminal** · [TUI walkthrough](guides/tui.md) · [Manage a workspace](guides/observability.md#manage-a-workspace) · [Switch services](guides/observability.md#switch-services) · [Troubleshoot](guides/observability.md#when-a-service-fails)
+- **Desktop** · [Install on macOS or Linux](desktop/install.md) · [Desktop walkthrough](desktop/install.md#open-a-project) · [Themes, text size and language](desktop/settings.md)
 
 ## Work on Bothy
 

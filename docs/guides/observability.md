@@ -1,6 +1,6 @@
 # Workspace dashboard
 
-[All docs](../README.md)
+[All docs](../README.md) · [Terminal walkthrough](tui.md) · [Desktop walkthrough](../desktop/install.md#open-a-project)
 
 Start the [welcome API](../tutorials/getting-started.md#run-the-welcome-api) with `bothy up`. Run `bothy ui` in the same directory and select `api` with ↑ or ↓. The overview shows its pods, readiness and actual host address. In a second terminal, send a request using the port shown for `api:8080`.
 
