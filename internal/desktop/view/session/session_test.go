@@ -183,3 +183,53 @@ func TestLogPanelScroll(t *testing.T) {
 		t.Fatal("failed to resume tail")
 	}
 }
+
+func TestLogPanelFollow(t *testing.T) {
+	gui := test.NewTempApp(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
+	panel := newLogPanel()
+	panel.status = widget.NewLabel("")
+	w := test.NewTempWindow(t, panel.list)
+	w.Resize(fyne.NewSize(560, 280))
+	if _, err := io.WriteString(&panel.tail, strings.Repeat("some output\n", 100)); err != nil {
+		t.Fatal(err)
+	}
+	panel.refresh()
+	for _, height := range []float32{480, 230} {
+		w.Resize(fyne.NewSize(560, height))
+		panel.refresh()
+		if _, err := io.WriteString(&panel.tail, "after resize\n"); err != nil {
+			t.Fatal(err)
+		}
+		panel.refresh()
+		offset := panel.list.GetScrollOffset()
+		panel.list.ScrollToBottom()
+		if panel.paused || panel.rows[len(panel.rows)-1] != "after resize" || offset != panel.list.GetScrollOffset() {
+			t.Fatalf("resizing to %v interrupted follow", height)
+		}
+	}
+
+	test.Scroll(w.Canvas(), fyne.NewPos(50, 50), 0, 120)
+	panel.refresh()
+	if !panel.paused || panel.status.Text != "Paused" {
+		t.Fatalf("scrolled up, status %q", panel.status.Text)
+	}
+	if _, err := io.WriteString(&panel.tail, "latest\n"); err != nil {
+		t.Fatal(err)
+	}
+	panel.list.ScrollToBottom()
+	panel.refresh()
+	if panel.paused || panel.status.Text != "Following logs" || panel.rows[len(panel.rows)-1] != "latest" {
+		t.Fatal("scrolling back to the bottom did not resume follow")
+	}
+
+	test.Tap(panel.pause)
+	w.Resize(fyne.NewSize(560, 410))
+	panel.refresh()
+	if !panel.paused || panel.status.Text != "Paused" {
+		t.Fatal("resize cancelled a manual pause")
+	}
+}
