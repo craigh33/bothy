@@ -18,3 +18,8 @@ packages:
     interfaces:
       Platform:
       Routes:
+  github.com/craigh33/bothy/internal/queue:
+    config:
+      dir: tests/mocks/queue
+    interfaces:
+      Broker:

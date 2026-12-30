@@ -15,6 +15,7 @@ import (
 )
 
 type order struct {
+	Fail  bool   `json:"failAfterWrite"`
 	ID    string `json:"order"`
 	Crash bool   `json:"crashAfterWrite"`
 }
@@ -30,6 +31,8 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("POST /orders", receive)
+	mux.HandleFunc("POST /queue", receive)
+	mux.HandleFunc("POST /pubsub", receive)
 	mux.HandleFunc("POST /events", receive)
 	server := http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(server.ListenAndServe())
@@ -42,22 +45,13 @@ func receive(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	var event order
-	if r.URL.Path == "/events" {
-		var envelope struct {
-			Data order `json:"data"`
-		}
-		if r.Header.Get("Content-Type") != "application/cloudevents+json" {
-			w.WriteHeader(http.StatusUnsupportedMediaType)
-			return
-		}
-		err = json.Unmarshal(payload, &envelope)
-		event = envelope.Data
-	} else {
-		err = json.Unmarshal(payload, &event)
-	}
+	event, err := decodeOrder(r, payload)
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil || !orderID.MatchString(event.ID) {
+		if r.URL.Path == "/queue" || r.URL.Path == "/pubsub" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
 		file := fmt.Sprintf("quarantine/%x.json", sha256.Sum256(payload))
 		if os.WriteFile(file, payload, 0600) != nil {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -70,6 +64,10 @@ func receive(w http.ResponseWriter, r *http.Request) {
 	result, err := save(event)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	if event.Fail && result["duplicate"] == false {
+		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(result)
@@ -100,4 +98,32 @@ func save(event order) (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{"order": event.ID, "receipt": path, "duplicate": duplicate, "count": len(entries)}, nil
+}
+
+func decodeOrder(r *http.Request, payload []byte) (order, error) {
+	var event order
+	if r.URL.Path == "/events" || r.URL.Path == "/pubsub" {
+		var envelope struct {
+			Type string          `json:"type"`
+			Data json.RawMessage `json:"data"`
+		}
+		if r.Header.Get("Content-Type") != "application/cloudevents+json" || json.Unmarshal(payload, &envelope) != nil {
+			return event, errors.New("invalid CloudEvent")
+		}
+		payload = envelope.Data
+		if r.URL.Path == "/pubsub" {
+			var body struct {
+				Message struct {
+					Data []byte `json:"data"`
+				} `json:"message"`
+			}
+			if envelope.Type != "google.cloud.pubsub.topic.v1.messagePublished" ||
+				json.Unmarshal(payload, &body) != nil {
+				return event, errors.New("invalid Pub/Sub envelope")
+			}
+			payload = body.Message.Data
+		}
+	}
+	err := json.Unmarshal(payload, &event)
+	return event, err
 }

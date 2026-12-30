@@ -1,17 +1,19 @@
 package config
 
+import "github.com/craigh33/bothy/internal/queue"
+
 const (
 	listenHost    = "0.0.0.0"
 	GCS           = "gcs"
 	PubSub        = "pubsub"
 	Azurite       = "azurite"
-	ministackPort = 4566
+	ministackPort = queue.SQSPort
 	gcsPort       = 4443
-	pubsubPort    = 8085
+	pubsubPort    = queue.PubSubPort
 	BlobPort      = 10000
-	QueuePort     = 10001
+	QueuePort     = queue.AzurePort
 	tablePort     = 10002
-	CloudProject  = "bothy-local"
+	CloudProject  = queue.Project
 )
 
 // AzuriteSecretName and AzureConnectionString identify the workspace connection string.
@@ -51,7 +53,7 @@ func cloudServices() map[string]Service {
 		PubSub: {
 			Provider:    "gcp",
 			Description: "Google Cloud Pub/Sub emulator",
-			Image:       "gcr.io/google.com/cloudsdktool/google-cloud-cli:596.0.2-emulators@sha256:a3c59aaecf004bc3f1d17fa32e2603480b443357886350aed6a7089ee9a6f836",
+			Image:       queue.PubSubImage,
 			Ports:       []Port{{Port: pubsubPort, Local: pubsubPort}},
 			command: []string{
 				"gcloud",
@@ -68,7 +70,7 @@ func cloudServices() map[string]Service {
 		Azurite: {
 			Provider:    "azure",
 			Description: "Azure Blob, Queue and Table Storage emulator",
-			Image:       "mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec",
+			Image:       queue.AzuriteImage,
 			Ports: []Port{
 				{Port: BlobPort, Local: BlobPort},
 				{Port: QueuePort, Local: QueuePort},

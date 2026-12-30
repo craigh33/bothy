@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/function"
+	"github.com/craigh33/bothy/internal/queue"
 )
 
 func TestPreview(t *testing.T) {
@@ -108,5 +109,39 @@ func TestFunctionPlan(t *testing.T) {
 	s.Functions["events"] = function.Target{Protocol: "http", Port: 80, Path: "https://remote.example"}
 	if _, err = s.Preview(dir, "sample", ""); err == nil {
 		t.Fatal("accepted remote path")
+	}
+}
+
+func TestQueuePlan(t *testing.T) {
+	const dir = "../../examples/function"
+	target := function.Target{
+		Protocol: "lambda",
+		Port:     8080,
+		Trigger:  &queue.Trigger{Provider: queue.SQS, Queue: "orders"},
+	}
+	s := Spec{Files: []string{"compose.yaml"}, Functions: map[string]function.Target{"echo": target}}
+	p, err := s.Preview(dir, "demo", "")
+	if err != nil || len(p.Services) != 3 {
+		t.Fatal("inactive trigger started an emulator", err)
+	}
+	p, err = s.Preview(dir, "demo", "lambda")
+	if err != nil || len(p.Services) != 4 || p.Services[0].Name != "bothy-sqs" || !p.Services[0].Enabled {
+		t.Fatal(p, err)
+	}
+	s.Functions["events"] = target
+	if _, err = s.Preview(dir, "demo", "lambda"); err == nil {
+		t.Error("accepted competing consumers")
+	}
+	delete(s.Functions, "events")
+	file := t.TempDir()
+	if err = os.WriteFile(
+		filepath.Join(file, "compose.yaml"),
+		[]byte("services: {echo: {image: demo}, bothy-sqs: {image: demo}}"),
+		0600,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Preview(file, "demo", ""); err == nil {
+		t.Error("allowed reserved emulator replacement")
 	}
 }

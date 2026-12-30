@@ -1,12 +1,16 @@
 package emulator
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +34,7 @@ func (c client) storage(port int, r config.CloudResources) error {
 	}
 	for _, name := range names {
 		path := accountPath + name
-		if err := c.create(path+lookup, path+create, "", ""); err != nil {
+		if err := c.create(context.Background(), path+lookup, path+create, "", ""); err != nil {
 			return fmt.Errorf("storage resource %s: %w", name, err)
 		}
 	}
@@ -43,12 +47,16 @@ func (c client) authorize(req *http.Request) {
 	date := time.Now().UTC().Format(http.TimeFormat)
 	req.Header.Set("X-Ms-Date", date)
 	req.Header.Set("X-Ms-Version", version)
-	resource := "/" + account + req.URL.Path
-	if req.URL.RawQuery != "" {
-		resource += "\n" + strings.Replace(req.URL.RawQuery, "=", ":", 1)
+	resource := []string{"/" + account + req.URL.Path}
+	query := req.URL.Query()
+	for _, key := range slices.Sorted(maps.Keys(query)) {
+		resource = append(resource, strings.ToLower(key)+":"+query.Get(key))
 	}
-	headers := [12]string{req.Method}
-	signature := append(headers[:], "x-ms-date:"+date, "x-ms-version:"+version, resource)
+	headers := [12]string{req.Method, 5: req.Header.Get("Content-Type")}
+	if req.ContentLength > 0 {
+		headers[3] = strconv.FormatInt(req.ContentLength, 10)
+	}
+	signature := append(headers[:], "x-ms-date:"+date, "x-ms-version:"+version, strings.Join(resource, "\n"))
 	mac := hmac.New(sha256.New, c.key)
 	mac.Write([]byte(strings.Join(signature, "\n")))
 	req.Header.Set("Authorization", "SharedKey "+account+":"+base64.StdEncoding.EncodeToString(mac.Sum(nil)))

@@ -19,6 +19,7 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | Services another team runs | [Declare service ownership](projects.md#service-ownership) |
 | A Docker Compose project | [Review and run an isolated Compose project](compose.md) |
 | A local HTTP, CloudEvents or Lambda handler | [Replay a JSON fixture](functions.md) |
+| A queue consumer | [Run local SQS, Pub/Sub or Azure Queue triggers](queue-triggers.md) |
 | Terraform, OpenTofu or Pulumi | [Map a CI export to a local workspace](infrastructure.md) |
 | A Skaffold build result from CI | [Pin a worker while rebuilding the API](projects.md#use-a-skaffold-build-result) |
 | A team Skaffold configuration | [Preview, deploy or watch selected modules](skaffold.md) |

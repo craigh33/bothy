@@ -2,6 +2,8 @@
 
 Run Google Cloud Storage, Pub/Sub and Azure Storage emulators in your workspace. Bothy starts the containers without a cloud account. For AWS services, see [MiniStack and Lambda](dev-config.md#local-aws-and-lambda).
 
+For Docker-only function workers, see [local queue triggers](queue-triggers.md).
+
 ## Try it
 
 [Build Bothy from `main`](getting-started.md#install-with-go) and open [examples/cloud](../examples/cloud/bothy.yaml) in the checkout. Its `bothy.yaml` connects a sample web container to all three emulators.

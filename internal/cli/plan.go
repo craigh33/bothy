@@ -116,6 +116,12 @@ func writeCompose(report *strings.Builder, selector string, spec *compose.Plan) 
 	for _, svc := range spec.Services {
 		if f := svc.Function; f != nil && svc.Enabled {
 			fmt.Fprintf(report, "  Function %s  %s  port %d\n", svc.Name, f.Protocol, f.Port)
+			if t := f.Trigger; t != nil {
+				fmt.Fprintf(report, "    %s  %s  poison %s\n", t.Provider, t.Consumer(), t.Poison())
+				if t.Topic != "" {
+					fmt.Fprintf(report, "    Topic %s\n", t.Topic)
+				}
+			}
 		}
 	}
 	for _, item := range spec.Findings {

@@ -15,6 +15,8 @@ const (
 	reset          = "reset"
 	OpenProject    = "open"
 	Init           = "init"
+	Publish        = "publish"
+	Listen         = "listen"
 	Invoke         = "invoke"
 	Proxy          = "proxy"
 	Up             = "up"
@@ -476,15 +478,7 @@ func composeTools(tools []Tool, state workspace.State, profile Field) []Tool {
 	if state.Compose != nil && state.Phase == phaseRunning && !state.CleanupPending &&
 		len(state.Compose.Functions) > 0 {
 		names := slices.Sorted(maps.Keys(state.Compose.Functions))
-		tools = append(tools, Tool{
-			ID: Invoke, Group: launchGroup, Title: "Invoke function",
-			Description: "Replay a JSON fixture against a local container.",
-			Confirm:     "Send this fixture to the running function?",
-			Fields: []Field{
-				{Key: Service, Label: "Function", Default: names[0], Choices: names, Required: true},
-				{Key: inputField, Label: "JSON fixture", Hint: "Path from the project root", Required: true},
-			},
-		})
+		tools = append(tools, functionTools(names, state)...)
 	}
 	if state.Allows(workspace.Start) {
 		tools = append(tools, Tool{
@@ -492,8 +486,7 @@ func composeTools(tools []Tool, state workspace.State, profile Field) []Tool {
 			Description: "Start published images on local Docker.",
 			Confirm:     "Start this trusted Compose project?",
 			Fields:      []Field{profile},
-		},
-		)
+		})
 	}
 	return append(
 		tools,
@@ -505,4 +498,40 @@ func composeTools(tools []Tool, state workspace.State, profile Field) []Tool {
 			Fields:      []Field{profile},
 		},
 	)
+}
+
+func functionTools(names []string, state workspace.State) []Tool {
+	file := Field{Key: inputField, Label: "JSON fixture", Hint: "Path from the project root", Required: true}
+	service := Field{Key: Service, Label: "Function", Default: names[0], Choices: names, Required: true}
+	tools := []Tool{{
+		ID: Invoke, Group: launchGroup, Title: "Invoke function",
+		Description: "Replay a JSON fixture against a local container.",
+		Confirm:     "Send this fixture to the running function?", Fields: []Field{service, file},
+	}}
+	var triggered []string
+	for _, name := range names {
+		if state.Compose.Functions[name].Trigger != nil {
+			triggered = append(triggered, name)
+		}
+	}
+	if len(triggered) == 0 {
+		return tools
+	}
+	service.Default, service.Choices = triggered[0], triggered
+	return append(tools, Tool{
+		ID:          Publish,
+		Group:       launchGroup,
+		Title:       "Publish message",
+		Description: "Queue a JSON fixture locally.",
+		Confirm:     "Publish this fixture to the local emulator?",
+		Fields:      []Field{service, file},
+	},
+		Tool{
+			ID:          Listen,
+			Group:       launchGroup,
+			Title:       "Process one message",
+			Description: "Poll the function’s queue once.",
+			Confirm:     "Deliver one message with up to three attempts?",
+			Fields:      []Field{service},
+		})
 }

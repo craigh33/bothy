@@ -46,6 +46,7 @@ Managed workspaces require `projects`. Give each project or job a unique lowerca
 | `infrastructure` | [Import a reviewed Terraform, OpenTofu or Pulumi export](infrastructure.md). Pin the source and map each resource. |
 | `compose` | [Review ordered Compose files and profiles](compose.md). Use with `name` in its own project configuration. |
 | `compose.functions` | Optional [local handlers](functions.md#use-your-own-handler) keyed by Compose service name. Set `protocol` and container `port`. HTTP and CloudEvents default to `path: /`. Lambda uses a fixed path. |
+| `compose.functions.<service>.trigger` | Optional [local queue source](queue-triggers.md#configure-your-project). Set `provider` and `queue` for `sqs` or `azurite`, or `topic` and `subscription` for `pubsub`. Omit it for direct invocation only. |
 | `connections` | Named [existing Secret references](#existing-connections) for projects and jobs. |
 | `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets, including [local cloud services](cloud-services.md). Explicit entries start in every profile. |
 | `jobs` | Named [one-off tasks](#jobs) that run before the applications. |

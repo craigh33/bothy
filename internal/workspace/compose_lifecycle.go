@@ -64,6 +64,9 @@ func (w *Workspace) StartCompose(
 	if !instance.Matches(live) || len(live.Containers)+len(live.Networks) != 0 {
 		return compose.ErrOwnership
 	}
+	if err = w.prepareQueueKey(cfg.Compose, *spec); err != nil {
+		return err
+	}
 	data, err := engine.Resolve(ctx, config.ProjectDir(w.File), *cfg.Compose, *spec, instance.Owner)
 	if err != nil {
 		return err
@@ -105,6 +108,9 @@ func (w *Workspace) recordCompose(ctx context.Context, engine compose.Engine, la
 		rows, err = engine.Status(cleanup, live)
 		if err == nil {
 			err = w.updateComposePorts(rows)
+		}
+		if err == nil {
+			err = w.prepareQueues(ctx)
 		}
 		if err == nil {
 			w.State.Phase = phaseRunning
