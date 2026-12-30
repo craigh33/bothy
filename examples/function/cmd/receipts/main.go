@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const pubsubRoute = "/pubsub"
+
 type order struct {
 	Fail  bool   `json:"failAfterWrite"`
 	ID    string `json:"order"`
@@ -32,7 +34,7 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("POST /orders", receive)
 	mux.HandleFunc("POST /queue", receive)
-	mux.HandleFunc("POST /pubsub", receive)
+	mux.HandleFunc("POST "+pubsubRoute, receive)
 	mux.HandleFunc("POST /events", receive)
 	server := http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(server.ListenAndServe())
@@ -48,7 +50,7 @@ func receive(w http.ResponseWriter, r *http.Request) {
 	event, err := decodeOrder(r, payload)
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil || !orderID.MatchString(event.ID) {
-		if r.URL.Path == "/queue" || r.URL.Path == "/pubsub" {
+		if r.URL.Path == "/queue" || r.URL.Path == pubsubRoute {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			return
 		}
@@ -102,7 +104,7 @@ func save(event order) (map[string]any, error) {
 
 func decodeOrder(r *http.Request, payload []byte) (order, error) {
 	var event order
-	if r.URL.Path == "/events" || r.URL.Path == "/pubsub" {
+	if r.URL.Path == "/events" || r.URL.Path == pubsubRoute {
 		var envelope struct {
 			Type string          `json:"type"`
 			Data json.RawMessage `json:"data"`
@@ -111,7 +113,7 @@ func decodeOrder(r *http.Request, payload []byte) (order, error) {
 			return event, errors.New("invalid CloudEvent")
 		}
 		payload = envelope.Data
-		if r.URL.Path == "/pubsub" {
+		if r.URL.Path == pubsubRoute {
 			var body struct {
 				Message struct {
 					Data []byte `json:"data"`
