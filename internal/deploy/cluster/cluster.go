@@ -159,7 +159,7 @@ func (s *Target) setupKind(ctx context.Context) error {
 	} else {
 		config := os.Getenv("KIND_CONFIG")
 		if config == "" {
-			config = filepath.Join(s.Root, deployments.LocalOverlay, "resources/kind-config.yaml")
+			config = filepath.Join(s.Root, deployments.LocalOverlay, "kind/config.yaml")
 		}
 		cmd = exec.CommandContext(ctx, backendKind, "create", "cluster")
 		cmd.Args = append(cmd.Args, "--config", config)
@@ -187,7 +187,7 @@ func (s *Target) setupApple(ctx context.Context) error {
 	if err = s.Reclaim(); err != nil {
 		return err
 	}
-	storage := filepath.Join(s.Root, deployments.LocalOverlay, "apple-storage")
+	storage := filepath.Join(s.Root, deployments.LocalOverlay, "apple")
 	apply := exec.CommandContext(ctx, "kubectl")
 	apply.Args = append(apply.Args, "--context", s.Context, "apply", "-k", storage)
 	if err = s.Commands.Run(apply); err != nil {

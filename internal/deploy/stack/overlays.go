@@ -40,7 +40,7 @@ func (r *renderer) addons(c config.Config) error {
 }
 
 func (r *renderer) writeAddon(name string, a config.Addon) error {
-	source := filepath.Join(r.Root, deployments.LocalOverlay, name)
+	source := filepath.Join(r.Root, deployments.AddonBase, name)
 	if a.Overlay != "" {
 		source = config.ResolvePath(r.Root, a.Overlay)
 	}
@@ -51,7 +51,7 @@ func (r *renderer) writeAddon(name string, a config.Addon) error {
 	}
 	resources := []string{path}
 	if name == config.LGTM && r.enabled[config.Ministack] {
-		vector, err := filepath.Rel(dir, filepath.Join(r.Root, deployments.LocalOverlay, "vector"))
+		vector, err := filepath.Rel(dir, filepath.Join(r.Root, deployments.AddonBase, "vector"))
 		if err != nil {
 			return err
 		}

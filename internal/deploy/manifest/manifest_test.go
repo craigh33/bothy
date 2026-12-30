@@ -58,7 +58,7 @@ func TestResolveInvalid(t *testing.T) {
 
 func TestClaim(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, deployments.LocalOverlay, "db", "resources/pvc.yaml")
+	path := filepath.Join(root, deployments.AddonBase, "db", "resources/pvc.yaml")
 	spec := object{"storageClassName": "standard", "resources": object{"requests": object{"storage": "1Gi"}}}
 	want := object{"metadata": object{"name": "db-data"}, "spec": spec}
 	if err := Write(path, want); err != nil {
@@ -86,7 +86,7 @@ func TestClaimInvalid(t *testing.T) {
 	if _, err := Claim(root, "db", true); err == nil {
 		t.Fatal("accepted missing claim")
 	}
-	path := filepath.Join(root, deployments.LocalOverlay, "db", "resources/pvc.yaml")
+	path := filepath.Join(root, deployments.AddonBase, "db", "resources/pvc.yaml")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}

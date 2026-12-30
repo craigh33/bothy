@@ -26,7 +26,7 @@ func (k kindSuite) postgresRestart(t *testing.T, scenario, major string) {
 	runKind(t, k.root, "kubectl", "create", "namespace", ns)
 	t.Cleanup(func() { runKind(t, k.root, "kubectl", "delete", "namespace", ns, "--wait=false") })
 	if scenario == "legacy" {
-		const pvc = "deployments/k8s/overlays/local/postgres/resources/pvc.yaml"
+		const pvc = "deployments/k8s/base/postgres/resources/pvc.yaml"
 		runKind(t, k.root, "kubectl", "-n", ns, "create", "-f", pvc)
 		runKind(t, k.root, "kubectl", "-n", ns, "label", "pvc/postgres-data", "bothy.dev/postgres-major-")
 	}

@@ -70,7 +70,7 @@ func Resolve(dir, digest, version string) error {
 // Claim loads a built-in volume template, leaving storage selection to
 // Kubernetes on clusters where Bothy does not provision the storage class.
 func Claim(root, service string, useDefault bool) (map[string]any, error) {
-	path := filepath.Join(root, deployments.LocalOverlay, service, "resources/pvc.yaml")
+	path := filepath.Join(root, deployments.AddonBase, service, "resources/pvc.yaml")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

@@ -54,6 +54,18 @@ For [Bothy Desktop](desktop-install.md), install the native build dependencies a
 | Checkout Make targets | [tools/checkout](../tools/checkout) |
 | Release archives and verification | [tools/release](../tools/release) |
 
+### Kubernetes resources
+
+Use `bothy addons` to see the service catalogue. Each service has one source for its Kubernetes workload.
+
+| Resource | Where to edit it |
+| --- | --- |
+| Image presets such as MongoDB, Redis and Pub/Sub | [Service catalogue](../internal/project/config/services.go) and [cloud presets](../internal/project/config/cloud.go). The [renderer](../internal/deploy/stack/project.go) generates their manifests. |
+| PostgreSQL, Valkey, Unleash, MiniStack and LGTM | [Kustomize bases](../deployments/k8s/base). LGTM includes Vector when MiniStack is enabled. Bothy applies storage claims separately to retain data. |
+| Kind configuration and Apple Container storage | [Local cluster setup](../deployments/k8s/overlays/local). Existing clusters skip this step. |
+
+The CLI embeds these files. Each run generates workspace overlays under `deployments/k8s/overlays/.bothy-*` in the installed bundle. The checkout’s `make dev-config` writes `.local-dev` instead. To verify the bundle offline, run `go test -tags integration ./tests/integration -run TestRenderServiceCatalog` with kubectl installed.
+
 ### Desktop features
 
 [Desktop startup](../cmd/bothy-desktop/main.go) connects the shared client to Fyne. Views own widgets and dispatch callbacks on the UI thread. View models own state and actions and have no Fyne dependencies. [Messages](../internal/desktop/i18n) and [portable preferences](../internal/desktop/preferences) are shared across features.
