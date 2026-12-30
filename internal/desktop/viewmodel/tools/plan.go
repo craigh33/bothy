@@ -25,7 +25,7 @@ func Prepare(w workspace.Workspace, tool app.Tool, values map[string]string) (ap
 		return app.Plan{}, errors.New("enter a filename for the snapshot")
 	}
 	project := filepath.Dir(w.File)
-	for _, key := range []string{directory, file, compose, input, output, kubeconfig} {
+	for _, key := range []string{directory, file, compose, input, output, kubeconfig, "library"} {
 		value := inputs[key]
 		if value == "" {
 			continue
@@ -56,6 +56,9 @@ func Prepare(w workspace.Workspace, tool app.Tool, values map[string]string) (ap
 func Review(w workspace.Workspace, tool app.Tool, plan app.Plan) string {
 	var b strings.Builder
 	b.WriteString(i18n.T(plan.Confirmation()))
+	if diff := plan.SettingsDiff(i18n.T); diff != "" {
+		b.WriteString("\n\n" + diff)
+	}
 	if w.File != "" && tool.ID != app.Init {
 		fmt.Fprintf(&b, "\n\n%s   %s\n%s", i18n.T("Workspace"), w.State, w.File)
 		if w.State.Cluster != "" {

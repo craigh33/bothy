@@ -142,6 +142,49 @@ Use `bothy addons` to see local services and ports. Filter by [cloud provider](c
 
 `bothy services` previews the next `up` without contacting a cluster. Use `bothy status` to see what is running. Keep at least one project enabled for a launch or reload. Running `bothy dev api` keeps `api` enabled for that session even if you disable it.
 
+## Share workspace settings
+
+Use a preset to give a teammate the same starting point before either of you runs a cluster. Start in the [two-service project](getting-started.md#share-code-across-services) with Git and a credential-free HTTPS or Git SSH `origin`. These commands need a [build from source](getting-started.md#install-with-go).
+
+### Export from your checkout
+
+```sh
+bothy disable web -e work
+bothy use local api -e work
+bothy settings export backend -e work --profile frontend
+```
+
+Check the diff, then repeat the last command with the displayed `--apply` argument. The optional library lives at `$XDG_CONFIG_HOME/bothy/library.yaml` or `~/.config/bothy/library.yaml`. Use `--library ./team.yaml` on both calls for a separate file you can share. Inspect the whole file before sharing it, including other presets and repository names.
+
+```yaml
+version: 1
+workspaces:
+  backend:
+    repository: https://example.org/team/shop
+    config: bothy.yaml
+    environment: work
+    profile: frontend
+    services: {web: false}
+    sources: {api: local}
+```
+
+### Import in a second checkout
+
+Copy the library to the same dotfile location or pass `--library FILE`. Open the same repository and config path. Use `-f` for a nested file and `-e` for the matching environment. Bothy checks local Git metadata without fetching or cloning.
+
+```sh
+bothy settings import backend -e work
+bothy settings import backend -e work --apply REVIEW_ID
+bothy plan -e work
+```
+
+Replace `REVIEW_ID` with the value from the import preview. Check that the API builds locally and the web app is disabled. Run `bothy up -e work` separately when ready. Credentials, cluster targets, approvals, attachments, data and runtime ownership stay local.
+
+- Existing local choices win. Use `bothy services --reset web -e work` or `bothy use default api -e work` to fall back to imported defaults. Explicit launch flags still apply for one invocation.
+- Import takes a snapshot. Repeat it to review edits to the library. Preview `bothy settings undo -e work` to swap back to the previous defaults. Stop an active development watch before applying.
+- In Desktop or the `bothy ui` command palette (`:`), choose **Export settings**, **Import settings** or **Undo import**. Each shows the diff before saving.
+- For scripts, add `--json`. Schema version 1 includes `changes`, any local choices `kept`, and `reviewId`. A stale review fails. An identical import has an empty `changes` list.
+
 ## Watch service changes
 
 By default, `dev` watches application sources and [chart files](manifests.md#helm). Configuration edits and switches take effect on the next `up` or `dev`. Add `--watch-config` to reload `bothy.yaml`, its [local override](projects.md#files-and-overrides) and workspace switches during development.

@@ -443,5 +443,22 @@
   "Workspace metrics": "Messwerte des Arbeitsbereichs",
   "Unknown project.": "Unbekanntes Projekt.",
   "Started in agent mode": "Im Agentenmodus gestartet",
-  "Already using defaults.": "Standardwerte sind bereits aktiv."
+  "Already using defaults.": "Standardwerte sind bereits aktiv.",
+  "Preset": "Vorlage",
+  "imported default": "importierte Vorgabe",
+  "Short lowercase name": "Kurzer Name in Kleinbuchstaben",
+  "Library file": "Bibliotheksdatei",
+  "Leave blank for the Bothy library": "Für die Bothy-Bibliothek leer lassen",
+  "Export settings": "Einstellungen exportieren",
+  "Save this selection as a portable preset.": "Diese Auswahl als portable Vorlage speichern.",
+  "Save this preset?": "Diese Vorlage speichern?",
+  "Import settings": "Einstellungen importieren",
+  "Review defaults for this checkout.": "Vorgaben für diese Arbeitskopie prüfen.",
+  "Apply these defaults to the next launch?": "Diese Vorgaben für den nächsten Start übernehmen?",
+  "Undo import": "Import rückgängig machen",
+  "Review the previous workspace defaults.": "Bisherige Vorgaben des Arbeitsbereichs prüfen.",
+  "Restore these defaults?": "Diese Vorgaben wiederherstellen?",
+  "No changes.": "Keine Änderungen.",
+  "Keep local %s = %s": "Lokal beibehalten %s = %s",
+  "Settings saved.": "Einstellungen gespeichert."
 }

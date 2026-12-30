@@ -45,7 +45,10 @@ func (w *Workspace) Launch(action string, opt config.Options, watch bool) error 
 	if w.Approval != nil && (action != "up" || watch) {
 		return errors.New("only one-shot up is available for approved launches")
 	}
-	opt.File, opt.Sources = w.File, w.State.Sources
+	opt.File = w.File
+	if opt.Profile == "" {
+		opt.Profile = w.defaults.Current.Profile
+	}
 	ctx := context.Background()
 	var changes *configWatch
 	if action == actionDev {
@@ -98,6 +101,9 @@ func (w *Workspace) resolve(opt config.Options) (config.Config, error) {
 	}
 	opt.Enabled, err = w.ServiceOverrides()
 	if err != nil {
+		return cfg, err
+	}
+	if err = w.applyDefaults(&opt); err != nil {
 		return cfg, err
 	}
 	if err = cfg.Resolve(opt); err != nil {

@@ -18,6 +18,7 @@ type invocation struct {
 	commands                                  cluster.Runner
 	flags                                     *pflag.FlagSet
 	opt                                       config.Options
+	library, apply                            string
 	addons, connect                           []string
 	image, composeFile                        string
 	target                                    cluster.Options
@@ -47,7 +48,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 	}
 	if slices.Contains(
 		[]string{
-			actionWait,
+			actionSettings, actionWait,
 			actionCheck,
 			actionList,
 			actionPorts,
@@ -111,6 +112,8 @@ func (cmd *invocation) parse(action string, args []string) error {
 
 func (cmd *invocation) commandFlags(action string) error {
 	switch action {
+	case actionSettings:
+		cmd.settingsFlags()
 	case actionSkaffold:
 		cmd.flags.StringVar(&cmd.target.Context, "context", "", "trusted context matching the team pipeline")
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
@@ -232,6 +235,8 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
 			return errors.New("usage: bothy check APP CONNECTION")
 		}
+	case actionSettings:
+		return cmd.settingsArgs(args)
 	case actionSkaffold:
 		return cmd.skaffoldArgs(args)
 	case actionTrust:

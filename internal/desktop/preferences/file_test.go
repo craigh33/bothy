@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/desktop/viewmodel/settings"
+	"github.com/craigh33/bothy/internal/store"
 )
 
 func TestOpen(t *testing.T) {
@@ -21,8 +22,8 @@ func TestOpen(t *testing.T) {
 		if !filepath.IsAbs(root) {
 			root = filepath.Join(home, ".config")
 		}
-		if file.path != filepath.Join(root, "bothy", "desktop.yaml") {
-			t.Fatal(file.path)
+		if file.document.Path() != filepath.Join(root, "bothy", "desktop.yaml") {
+			t.Fatal(file.document.Path())
 		}
 		if file.Values() != (settings.Appearance{}).Validated() {
 			t.Fatal(file.Values())
@@ -57,16 +58,16 @@ func TestSave(t *testing.T) {
 		t.Fatal(reopened.Values(), err)
 	}
 	const want = "mode: dark\nlightTheme: Heather\ndarkTheme: Peat\ntextScale: 150\ncodeSize: 16\nlanguage: de\n"
-	if string(reopened.original) != want {
-		t.Fatalf("unexpected desktop settings %q", reopened.original)
+	if string(reopened.document.Bytes()) != want {
+		t.Fatalf("unexpected desktop settings %q", reopened.document.Bytes())
 	}
-	for _, path := range []string{file.path, filepath.Dir(file.path)} {
+	for _, path := range []string{file.document.Path(), filepath.Dir(file.document.Path())} {
 		info, err := os.Stat(path)
 		if err != nil || info.Mode().Perm()&0077 != 0 {
 			t.Fatalf("%s should be private: %v %v", path, info, err)
 		}
 	}
-	if entries, err := os.ReadDir(filepath.Dir(file.path)); err != nil || len(entries) != 1 {
+	if entries, err := os.ReadDir(filepath.Dir(file.document.Path())); err != nil || len(entries) != 1 {
 		t.Fatal(entries, err)
 	}
 }
@@ -121,20 +122,20 @@ func TestSaveStale(t *testing.T) {
 		if err := file.Save(next); err != nil {
 			t.Fatal(err)
 		}
-		if err := stale.Save(next); !errors.Is(err, errChanged) {
+		if err := stale.Save(next); !errors.Is(err, store.ErrChanged) {
 			t.Fatalf("expected stale write failure, got %v", err)
 		}
 		stale = file
 	}
 	const external = "language: de\n"
-	if err := os.WriteFile(file.path, []byte(external), 0600); err != nil {
+	if err := os.WriteFile(file.document.Path(), []byte(external), 0600); err != nil {
 		t.Fatal(err)
 	}
 	next.Mode = settings.System
-	if err := file.Save(next); !errors.Is(err, errChanged) {
+	if err := file.Save(next); !errors.Is(err, store.ErrChanged) {
 		t.Fatalf("expected external edit detection, got %v", err)
 	}
-	if got, err := os.ReadFile(file.path); err != nil || string(got) != external {
+	if got, err := os.ReadFile(file.document.Path()); err != nil || string(got) != external {
 		t.Fatalf("external edit lost: %q, %v", got, err)
 	}
 }
@@ -172,7 +173,7 @@ func TestSaveSymlink(t *testing.T) {
 	if link, err := os.Readlink(path); err != nil || link != "../dotfile" {
 		t.Fatalf("lost symlink %q, %v", link, err)
 	}
-	if got, err := os.ReadFile(target); err != nil || string(got) != string(file.original) {
+	if got, err := os.ReadFile(target); err != nil || string(got) != string(file.document.Bytes()) {
 		t.Fatalf("unexpected target contents %q, %v", got, err)
 	}
 	if err := os.Chmod(target, 0400); err != nil {
@@ -185,10 +186,10 @@ func TestSaveSymlink(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, file.original, 0600); err != nil {
+	if err := os.WriteFile(path, file.document.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = file.Save(values); !errors.Is(err, errChanged) {
+	if err = file.Save(values); !errors.Is(err, store.ErrChanged) {
 		t.Fatalf("expected replaced symlink detection, got %v", err)
 	}
 }

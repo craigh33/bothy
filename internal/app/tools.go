@@ -106,7 +106,7 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 		}
 	}
 	profile := Field{
-		Key: profileField, Label: "Profile", Default: w.State.Profile,
+		Key: profileField, Label: "Profile", Default: w.Profile(),
 		Hint: "Blank for project defaults",
 	}
 	if len(profiles) != 0 {
@@ -114,6 +114,7 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 	}
 	tools = append(launchTools(w.State, profile), tools...)
 	tools = append(tools, serviceTools(names, selected, profile)...)
+	tools = append(tools, settingsTools(profile)...)
 	if len(previews) > 0 {
 		choice := previews[0]
 		if slices.Contains(previews, selected) {

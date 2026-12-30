@@ -128,6 +128,9 @@ func savedSettings(s app.Snapshot, name string) []string {
 		if s.State.Profile != "" {
 			from = i18n.T("profile %s", s.State.Profile)
 		}
+		if c.Preset {
+			from = i18n.T("imported default")
+		}
 		if c.Pinned {
 			lines = append(lines, i18n.T("Dev session    Enabled by name"))
 			enabled = c.Default

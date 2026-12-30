@@ -24,6 +24,7 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | A Helm chart | [Use a local chart](manifests.md#use-an-existing-chart) or [pin an HTTPS or OCI chart](manifests.md#remote-charts-and-oci) |
 | Kubernetes manifests | [Use a Kustomize overlay](manifests.md#kustomize) |
 | AWS, Google Cloud or Azure dependencies | [Run local cloud services](cloud-services.md) |
+| A teammate’s workspace settings | [Import or share a portable preset](cli.md#share-workspace-settings) |
 | An existing Bothy setup | [Manage workspaces](observability.md#manage-a-workspace) and [switch services](observability.md#switch-services) in the dashboard |
 | A coding agent | [Install the Bothy skill in my project](agents.md) |
 
