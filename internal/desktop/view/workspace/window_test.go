@@ -71,7 +71,8 @@ func TestDashboard(t *testing.T) {
 	}
 	d.render()
 	w.Resize(fyne.NewSize(990, 660))
-	if d.welcome.Visible() || !d.workspace.Visible() || d.name.Text != "shop@preview" || !d.apply.Disabled() {
+	if d.welcome.Visible() || !d.workspace.Visible() || d.name.Text != "shop" || d.environments.Text != "preview" ||
+		!d.apply.Disabled() {
 		t.Fatal("wrong initial dashboard state")
 	}
 	if len(d.rows) != 2 || d.rows[1].Enabled || d.rows[1].State != "Not running" {

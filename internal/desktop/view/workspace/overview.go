@@ -53,7 +53,11 @@ func valueRow(label, value string) fyne.CanvasObject {
 	field.TextStyle.Monospace = true
 	field.SizeName = ui.SizeNameCode
 	field.Selectable = true
-	copyValue := ui.Button("", theme.ContentCopyIcon(), func() { fyne.CurrentApp().Clipboard().SetContent(value) })
+	copyValue := ui.Button(
+		"",
+		ui.Glyph{Symbol: ui.CopyIcon},
+		func() { fyne.CurrentApp().Clipboard().SetContent(value) },
+	)
 	if label == "" {
 		field.Importance = widget.HighImportance
 		field.TextStyle.Bold = true
@@ -105,7 +109,7 @@ func (d *dashboard) overviewContent(info viewmodel.Overview) fyne.CanvasObject {
 	if address != "" {
 		endpoint := valueRow("", address)
 		if info.Address != "" && !d.paused {
-			open := ui.Button("", theme.NavigateNextIcon(), func() { d.browse(info.Address) })
+			open := ui.Button("", ui.Glyph{Symbol: ui.OpenIcon}, func() { d.browse(info.Address) })
 			endpoint = container.NewBorder(nil, nil, nil, open, endpoint)
 		}
 		left.Objects[0] = outlined(container.NewBorder(nil, nil, head, nil, endpoint))
@@ -144,7 +148,7 @@ func (d *dashboard) deploymentDetails() {
 		value.Selectable = true
 		title := widget.NewLabel(f.Label)
 		title.Importance = widget.LowImportance
-		cp := ui.Button("", theme.ContentCopyIcon(), func() { fyne.CurrentApp().Clipboard().SetContent(f.Value) })
+		cp := ui.Button("", ui.Glyph{Symbol: ui.CopyIcon}, func() { fyne.CurrentApp().Clipboard().SetContent(f.Value) })
 		fields.Add(container.NewBorder(nil, nil, title, cp, value))
 	}
 	for _, line := range info.Notes {
@@ -155,7 +159,7 @@ func (d *dashboard) deploymentDetails() {
 	}
 	copyAll := ui.Button(
 		i18n.T("Copy output"),
-		theme.ContentCopyIcon(),
+		ui.Glyph{Symbol: ui.CopyIcon},
 		func() { fyne.CurrentApp().Clipboard().SetContent(strings.Join(full, "\n")) },
 	)
 	body := container.NewBorder(nil, copyAll, nil, nil, container.NewVScroll(fields))

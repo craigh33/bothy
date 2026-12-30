@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
@@ -54,25 +55,25 @@ func (d *dashboard) servicesContent() fyne.CanvasObject {
 	p.search.SetPlaceHolder(i18n.T("Search services"))
 	p.search.Hide()
 	p.search.OnChanged = func(string) { d.updateRows() }
-	p.find = ui.Button("", theme.SearchIcon(), nil)
+	p.find = ui.Button("", ui.Glyph{Symbol: ui.SearchIcon}, nil)
 	p.find.OnTapped = func() {
 		if p.search.Visible() {
 			p.search.Hide()
 			p.search.SetText("")
-			p.find.SetIcon(theme.SearchIcon())
+			p.find.SetIcon(ui.Glyph{Symbol: ui.SearchIcon})
 			return
 		}
 		p.search.Show()
-		p.find.SetIcon(theme.CancelIcon())
+		p.find.SetIcon(ui.Glyph{Symbol: "x"})
 		d.window.Canvas().Focus(p.search)
 	}
 	p.status = ui.Clipped("")
 	p.status.SizeName = theme.SizeNameCaptionText
-	p.retry = ui.Button(i18n.T("Retry"), theme.ViewRefreshIcon(), d.model.Refresh)
+	p.retry = ui.Button(i18n.T("Retry"), ui.Glyph{Symbol: "refresh"}, d.model.Refresh)
 	p.retry.Hide()
 	bar := container.NewBorder(nil, nil, p.title, container.NewHBox(p.retry, p.find), p.status)
 
-	header := p.headings()
+	header := container.NewStack(canvas.NewRectangle(ui.Color(ui.ColorNameColumns)), p.headings())
 	d.table = ui.ItemList(func() int { return len(d.rows) }, d.serviceItem)
 	d.table.OnSelected = func(i int) {
 		if i >= 0 && i < len(d.rows) && d.model.Busy == "" {
@@ -99,27 +100,19 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 		n.Alignment = fyne.TextAlignTrailing
 	}
 	restarts.Alignment = fyne.TextAlignCenter
-	open := ui.Button("", theme.NavigateNextIcon(), nil)
+	open := ui.Button("", ui.Glyph{Symbol: ui.OpenIcon, Tone: theme.ColorNamePrimary}, nil)
 	choice, bind := d.serviceChoice()
 	icon := widget.NewIcon(nil)
 	name := container.NewBorder(nil, nil, container.NewCenter(icon), nil, labels.name)
-	body := container.New(columns{}, name, labels.health, labels.source, labels.ready, restarts,
+	marker := widget.NewIcon(nil)
+	health := container.NewBorder(nil, nil, container.NewCenter(marker), nil, labels.health)
+	body := container.New(columns{}, name, health, labels.source, labels.ready, restarts,
 		container.NewBorder(nil, nil, nil, open, ports), cpu, ram, choice)
 	return body, func(i int) {
 		row := d.rows[i]
 		labels.update(row)
-		switch {
-		case row.State == viewmodel.ReadOnly:
-			icon.SetResource(theme.NewColoredResource(theme.ComputerIcon(), ui.ColorNameInfo))
-		case row.Source == "add-on":
-			icon.SetResource(theme.NewColoredResource(theme.StorageIcon(), ui.ColorNameInfo))
-		case row.State == viewmodel.NotRunning:
-			icon.SetResource(theme.NewColoredResource(theme.HistoryIcon(), theme.ColorNamePlaceHolder))
-		case row.Source == "local":
-			icon.SetResource(theme.NewColoredResource(theme.FileApplicationIcon(), ui.ColorNameInfo))
-		default:
-			icon.SetResource(theme.NewColoredResource(theme.FileApplicationIcon(), theme.ColorNamePrimary))
-		}
+		icon.SetResource(serviceIcon(row))
+		marker.SetResource(healthIcon(row))
 		restarts.SetText("—")
 		if row.Ready != "" {
 			restarts.SetText(strconv.Itoa(row.Restarts))
@@ -139,6 +132,37 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 		cpu.SetText(cmp.Or(row.CPU, "—"))
 		ram.SetText(cmp.Or(row.Memory, "—"))
 		bind(row)
+	}
+}
+
+func serviceIcon(row viewmodel.Row) ui.Glyph {
+	switch {
+	case row.State == viewmodel.ReadOnly:
+		return ui.Glyph{Symbol: "cluster", Tone: ui.ColorNameInfo}
+	case row.Source == "add-on":
+		if row.Name == "valkey" || row.Name == "redis" {
+			return ui.Glyph{Symbol: "bolt", Tone: theme.ColorNameError}
+		}
+		return ui.Glyph{Symbol: "db", Tone: ui.ColorNameInfo}
+	case row.State == viewmodel.NotRunning:
+		return ui.Glyph{Symbol: "clock"}
+	case row.Source == "local":
+		return ui.Glyph{Symbol: "web", Tone: ui.ColorNameInfo}
+	case row.Ports == "" && row.Address == "":
+		return ui.Glyph{Symbol: "worker", Tone: ui.ColorNameInfo}
+	default:
+		return ui.Glyph{Symbol: "api", Tone: theme.ColorNamePrimary}
+	}
+}
+
+func healthIcon(row viewmodel.Row) ui.Glyph {
+	switch {
+	case row.Stale || row.State == viewmodel.NotRunning || row.State == viewmodel.ReadOnly || row.State == viewmodel.Unknown:
+		return ui.Glyph{Symbol: "minus"}
+	case row.State == viewmodel.Ready:
+		return ui.Glyph{Symbol: "check", Tone: theme.ColorNameSuccess}
+	default:
+		return ui.Glyph{Symbol: "warning", Tone: theme.ColorNameWarning}
 	}
 }
 
@@ -223,7 +247,7 @@ func (d *dashboard) updateRows() {
 		if p.search.Visible() {
 			p.search.Hide()
 			p.search.SetText("")
-			p.find.SetIcon(theme.SearchIcon())
+			p.find.SetIcon(ui.Glyph{Symbol: ui.SearchIcon})
 		}
 	}
 	d.rows = viewmodel.Rows(m.Selection, m.Snapshot)

@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -25,31 +26,40 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	d.name.TextStyle.Bold = true
 	d.name.SizeName = theme.SizeNameSubHeadingText
 	d.phase = ui.Clipped("")
-	d.environments = ui.Button("", theme.MenuDropDownIcon(), d.environmentMenu)
-	heading := container.NewBorder(nil, nil, nil, container.NewCenter(d.environments), d.name)
-	d.launch = ui.Button("", theme.MoreHorizontalIcon(), d.workspaceMenu)
+	d.environments = ui.Button("", ui.Glyph{Symbol: "down"}, d.environmentMenu)
+	d.environments.IconPlacement = widget.ButtonIconTrailingText
+	heading := container.NewBorder(nil, nil, nil, container.NewCenter(outlined(d.environments)), d.name)
+	d.launch = ui.Button("", ui.Glyph{Symbol: "more"}, d.workspaceMenu)
 	d.lifecycle = widget.NewButton("", nil)
-	d.watch = ui.Button("", theme.VisibilityIcon(), nil)
+	d.watch = ui.Button("", ui.Glyph{Symbol: "watch"}, nil)
+	d.watchFrame, d.lifecycleFrame = outlined(d.watch), outlined(d.lifecycle)
 	d.header = container.NewBorder(
 		nil,
 		nil,
 		nil,
-		container.NewCenter(container.NewHBox(d.watch, d.lifecycle, d.launch)),
+		container.NewCenter(
+			container.New(
+				layout.NewCustomPaddedHBoxLayout(gap),
+				d.watchFrame,
+				d.lifecycleFrame,
+				outlined(d.launch),
+			),
+		),
 		container.New(&headingLayout{name: d.name, extra: d.environments}, heading, d.phase),
 	)
 	d.readAt = ui.Clipped("")
 	d.readAt.SizeName = theme.SizeNameCaptionText
 	d.readAt.Importance = widget.LowImportance
-	d.refresh = ui.Button("", theme.ViewRefreshIcon(), func() { d.model.Refresh(); d.model.RefreshInventory() })
-	d.pause = ui.Button("", theme.MediaPauseIcon(), func() {
+	d.refresh = ui.Button("", ui.Glyph{Symbol: "refresh"}, func() { d.model.Refresh(); d.model.RefreshInventory() })
+	d.pause = ui.Button("", ui.Glyph{Symbol: "pause"}, func() {
 		d.paused = !d.paused
 		if !d.paused {
 			d.model.Refresh()
 		}
 		d.render()
 	})
-	d.warning = ui.Button(i18n.T("Warnings"), theme.WarningIcon(), func() { d.showScope(app.Warnings) })
-	d.metrics = ui.Button(i18n.T("Metrics"), theme.GridIcon(), func() { d.showScope(app.Metrics) })
+	d.warning = ui.Button(i18n.T("Warnings"), ui.Glyph{Symbol: "warning"}, func() { d.showScope(app.Warnings) })
+	d.metrics = ui.Button(i18n.T("Metrics"), ui.Glyph{Symbol: "metrics"}, func() { d.showScope(app.Metrics) })
 	d.statusBar = container.NewBorder(
 		nil,
 		nil,
@@ -116,13 +126,13 @@ func (d *dashboard) updateActions() {
 		switch change.Action {
 		case workspace.Start:
 			button.Importance = widget.HighImportance
-			button.SetIcon(theme.MediaPlayIcon())
+			button.SetIcon(ui.Glyph{Symbol: "play"})
 		case workspace.Stop:
 			if w.State.Allows(workspace.Start) {
 				continue
 			}
 			button.Importance = widget.MediumImportance
-			button.SetIcon(theme.NewErrorThemedResource(theme.MediaStopIcon()))
+			button.SetIcon(ui.Glyph{Symbol: "stop", Tone: theme.ColorNameError})
 		default:
 			button = d.watch
 		}
@@ -141,6 +151,8 @@ func (d *dashboard) updateActions() {
 		d.watch.Hide()
 		d.lifecycle.Hide()
 	}
+	d.watchFrame.Hidden = !d.watch.Visible()
+	d.lifecycleFrame.Hidden = !d.lifecycle.Visible()
 	d.header.Refresh()
 	d.updateReadTime()
 }
@@ -155,10 +167,10 @@ func (d *dashboard) updateReadTime() {
 		d.warning.Show()
 	}
 	if d.paused {
-		d.pause.SetIcon(theme.MediaPlayIcon())
+		d.pause.SetIcon(ui.Glyph{Symbol: "play"})
 		d.readAt.SetText(i18n.T("Refresh paused"))
 	} else {
-		d.pause.SetIcon(theme.MediaPauseIcon())
+		d.pause.SetIcon(ui.Glyph{Symbol: "pause"})
 		d.readAt.SetText("")
 		if !m.LastObserved.IsZero() {
 			d.readAt.SetText(i18n.T("Updated %s", i18n.Time(m.LastObserved)))

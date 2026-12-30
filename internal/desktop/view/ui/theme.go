@@ -8,10 +8,12 @@ import (
 )
 
 const (
-	SizeNameTable  fyne.ThemeSizeName  = "bothyTable"
-	SizeNameCode   fyne.ThemeSizeName  = "bothyCode"
-	ColorNamePanel fyne.ThemeColorName = "bothyPanel"
-	ColorNameInfo  fyne.ThemeColorName = "bothyInfo"
+	ColorNameColumns fyne.ThemeColorName = "bothyColumns"
+	ColorNameOutput  fyne.ThemeColorName = "bothyOutput"
+	SizeNameTable    fyne.ThemeSizeName  = "bothyTable"
+	SizeNameCode     fyne.ThemeSizeName  = "bothyCode"
+	ColorNamePanel   fyne.ThemeColorName = "bothyPanel"
+	ColorNameInfo    fyne.ThemeColorName = "bothyInfo"
 )
 
 // Color resolves a canvas primitive's colour again when the theme changes.

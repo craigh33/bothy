@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/mattn/go-runewidth"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/assets"
@@ -38,33 +39,33 @@ type Options struct {
 }
 
 type dashboard struct {
-	sessions                             session.Group
-	tools                                tools.Panel
-	ctx                                  context.Context
-	window                               fyne.Window
-	model                                *viewmodel.Workspace
-	version                              string
-	history                              *library.Library
-	library                              *libraryview.View
-	opened                               uint64
-	workspaceNav, libraryNav, consoleNav *widget.Button
-	toolbar, active                      *fyne.Container
-	pageTabs                             [3]tab
-	returnDraft                          *widget.Button
-	consolePanel                         consolePanel
-	statusBar                            *fyne.Container
-	body                                 *fyne.Container
-	panes                                *panelLayout
-	console                              *widget.List
-	refresh                              *widget.Button
-	header                               *fyne.Container
-	pause                                *widget.Button
-	watch                                *widget.Button
-	lifecycle                            *widget.Button
-	environments                         *widget.Button
-	warning                              *widget.Button
-	metrics                              *widget.Button
-	readAt                               *widget.Label
+	sessions                   session.Group
+	tools                      tools.Panel
+	ctx                        context.Context
+	window                     fyne.Window
+	model                      *viewmodel.Workspace
+	version                    string
+	history                    *library.Library
+	library                    *libraryview.View
+	opened                     uint64
+	watchFrame, lifecycleFrame *fyne.Container
+	toolbar, active            *fyne.Container
+	pageTabs                   [3]*tab
+	returnDraft                *widget.Button
+	consolePanel               consolePanel
+	statusBar                  *fyne.Container
+	body                       *fyne.Container
+	panes                      *panelLayout
+	console                    *widget.List
+	refresh                    *widget.Button
+	header                     *fyne.Container
+	pause                      *widget.Button
+	watch                      *widget.Button
+	lifecycle                  *widget.Button
+	environments               *widget.Button
+	warning                    *widget.Button
+	metrics                    *widget.Button
+	readAt                     *widget.Label
 
 	paused, smoke      bool
 	welcome, workspace fyne.CanvasObject
@@ -268,7 +269,9 @@ func (d *dashboard) render() {
 	if w.File == "" || m.Page == viewmodel.LibraryPage {
 		return
 	}
-	d.name.SetText(w.State.String())
+	d.name.SetText(w.State.Name)
+	const envWidth = 12
+	d.environments.SetText(runewidth.Truncate(cmp.Or(w.State.Environment, i18n.T("default")), envWidth, "…"))
 
 	phase := i18n.T(cmp.Or(w.State.Phase, "Not started"))
 	switch w.State.Phase {

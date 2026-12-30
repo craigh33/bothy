@@ -20,6 +20,7 @@ func (c shade) RGBA() (uint32, uint32, uint32, uint32) {
 }
 
 type palette struct {
+	columns, output                                    shade
 	base, panel, text, dim, divider, border, selection shade
 	accent, onAccent, good, warn, bad, info            shade
 }
@@ -44,6 +45,8 @@ func colors(name string) palette {
 	type row [count]shade
 	return palette{
 		// Birch, Heather, Loch and Peat, from left to right.
+		columns:   row{0xf3f6f5, 0xf7f5f9, 0x1a2733, 0x3a3130}[col],
+		output:    row{0xf9fcfb, 0xf9f6fc, 0x111a23, 0x282424}[col],
 		base:      row{0xf3f6f5, 0xf7f5f9, 0x0e151e, 0x221e1f}[col],
 		panel:     row{0xffffff, 0xfffdff, 0x151f2a, 0x302a2a}[col],
 		text:      row{0x152e32, 0x2e2139, 0xe9f0f3, 0xfcf4ec}[col],
@@ -110,6 +113,10 @@ func (t desktopTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant)
 		return focus
 	case theme.ColorNamePlaceHolder, theme.ColorNameDisabled:
 		return p.dim
+	case ui.ColorNameColumns:
+		return p.columns
+	case ui.ColorNameOutput:
+		return p.output
 	case ui.ColorNameInfo:
 		return p.info
 	}

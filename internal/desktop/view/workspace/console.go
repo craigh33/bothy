@@ -30,16 +30,16 @@ func (d *dashboard) consoleContent() fyne.CanvasObject {
 	p.search.SetPlaceHolder(i18n.T("Search services"))
 	p.search.OnChanged = func(string) { d.updateConsole() }
 	p.search.Hide()
-	find := ui.Button("", theme.SearchIcon(), nil)
+	find := ui.Button("", ui.Glyph{Symbol: ui.SearchIcon}, nil)
 	find.OnTapped = func() {
 		if p.search.Visible() {
 			p.search.Hide()
 			p.search.SetText("")
-			find.SetIcon(theme.SearchIcon())
+			find.SetIcon(ui.Glyph{Symbol: ui.SearchIcon})
 			return
 		}
 		p.search.Show()
-		find.SetIcon(theme.CancelIcon())
+		find.SetIcon(ui.Glyph{Symbol: "x"})
 		d.window.Canvas().Focus(p.search)
 	}
 	d.console = ui.ItemList(func() int { return len(d.consoleRows) }, func() (fyne.CanvasObject, func(int)) {

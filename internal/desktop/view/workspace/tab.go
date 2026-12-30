@@ -15,27 +15,58 @@ import (
 )
 
 type tab struct {
-	mark *canvas.Rectangle
+	widget.Button
+
+	mark    *canvas.Rectangle
+	caption *widget.Label
+	icon    *widget.Icon
+	symbol  string
 }
 
-func (t *tab) build(button *widget.Button) fyne.CanvasObject {
-	t.mark = canvas.NewRectangle(color.Transparent)
+func newTab(title, symbol string, tapped func()) *tab {
+	t := &tab{caption: widget.NewLabel(title), symbol: symbol, mark: canvas.NewRectangle(color.Transparent)}
+	t.Importance = widget.LowImportance
+	t.OnTapped = tapped
+	t.ExtendBaseWidget(t)
+	t.caption.Importance = widget.LowImportance
 	t.mark.SetMinSize(fyne.NewSize(1, 2))
-	return container.NewBorder(nil, t.mark, nil, nil, button)
+	if symbol != "" {
+		t.icon = widget.NewIcon(ui.Glyph{Symbol: symbol})
+	}
+	return t
+}
+
+func (t *tab) AccessibilityLabel() string { return t.caption.Text }
+
+func (t *tab) CreateRenderer() fyne.WidgetRenderer {
+	var icon fyne.CanvasObject
+	if t.icon != nil {
+		icon = container.NewCenter(t.icon)
+	}
+	content := container.NewBorder(nil, t.mark, icon, nil, t.caption)
+	return &buttonRenderer{WidgetRenderer: t.Button.CreateRenderer(), label: content}
 }
 
 func (t *tab) selectTab(selected bool) {
-	var ink color.Color = color.Transparent
+	if t.caption.TextStyle.Bold == selected {
+		return
+	}
+	t.caption.TextStyle.Bold = selected
+	t.caption.Importance = widget.LowImportance
+	t.mark.FillColor = color.Transparent
+	tone := theme.ColorNamePlaceHolder
 	if selected {
-		ink = ui.Color(theme.ColorNamePrimary)
+		t.caption.Importance = widget.HighImportance
+		t.mark.FillColor = ui.Color(theme.ColorNamePrimary)
+		tone = theme.ColorNamePrimary
 	}
-	if t.mark.FillColor != ink {
-		t.mark.FillColor = ink
-		t.mark.Refresh()
+	if t.icon != nil {
+		t.icon.SetResource(ui.Glyph{Symbol: t.symbol, Tone: tone})
 	}
+	t.Refresh()
 }
 
-func outlined(b fyne.CanvasObject) fyne.CanvasObject {
+func outlined(b fyne.CanvasObject) *fyne.Container {
 	bg := canvas.NewRectangle(ui.Color(ui.ColorNamePanel))
 	bg.CornerRadius = theme.Size(theme.SizeNameButtonRadius)
 	bg.StrokeColor = ui.Color(theme.ColorNameSeparator)

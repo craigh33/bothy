@@ -4,6 +4,7 @@ package workspace
 
 import (
 	"cmp"
+	"runtime"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -78,32 +79,43 @@ func (d *dashboard) navigation() fyne.CanvasObject {
 	logo.FillMode = canvas.ImageFillContain
 	title := widget.NewLabelWithStyle("Bothy", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	title.SizeName = theme.SizeNameSubHeadingText
-	d.workspaceNav = ui.Button(
-		i18n.T("Workspace"),
-		theme.GridIcon(),
-		func() { d.panes.detail = false; d.model.Navigate(viewmodel.WorkspacePage) },
-	)
-	d.libraryNav = ui.Button(i18n.T("Library"), theme.FolderIcon(), func() { d.model.Navigate(viewmodel.LibraryPage) })
-	d.consoleNav = ui.Button(
-		i18n.T("Console"),
-		theme.ComputerIcon(),
-		func() { d.panes.detail = true; d.model.Navigate(viewmodel.ConsolePage) },
-	)
-	d.active = container.NewHBox(
-		d.pageTabs[0].build(d.workspaceNav),
-		d.pageTabs[1].build(d.libraryNav),
-		d.pageTabs[2].build(d.consoleNav),
-	)
-	cmds := ui.Button(i18n.T("Commands"), theme.SearchIcon(), func() { d.tools.Show("") })
-	prefs := ui.Button("", theme.SettingsIcon(), func() { settings.ShowWithLanguage(d.window, d.rebuild) })
+	d.pageTabs = [3]*tab{
+		newTab(
+			i18n.T("Workspace"),
+			"workspace",
+			func() { d.panes.detail = false; d.model.Navigate(viewmodel.WorkspacePage) },
+		),
+		newTab(i18n.T("Library"), "folder", func() { d.model.Navigate(viewmodel.LibraryPage) }),
+		newTab(i18n.T("Console"), "console", func() { d.panes.detail = true; d.model.Navigate(viewmodel.ConsolePage) }),
+	}
+	d.active = container.NewHBox(d.pageTabs[0], d.pageTabs[1], d.pageTabs[2])
+	cmds := ui.Button(i18n.T("Commands"), ui.Glyph{Symbol: ui.SearchIcon}, func() { d.tools.Show("") })
+	prefs := ui.Button("", ui.Glyph{Symbol: "settings"}, func() { settings.ShowWithLanguage(d.window, d.rebuild) })
 	docs := ui.Button(
 		"",
-		theme.HelpIcon(),
+		ui.Glyph{Symbol: "help"},
 		func() { d.browse("https://github.com/craigh33/bothy/blob/main/docs/README.md") },
 	)
-	brand := container.NewHBox(logo, title)
-	d.toolbar = container.New(&navLayout{}, brand, d.active, container.NewHBox(outlined(cmds), docs, prefs))
-	return container.NewVBox(inset(navMargin, gap, d.toolbar), widget.NewSeparator())
+	brand := container.NewHBox(logo, title, container.NewCenter(widget.NewSeparator()))
+	cmds.Alignment = widget.ButtonAlignLeading
+	shortcut := widget.NewLabel("Ctrl K")
+	if fyne.CurrentDevice().IsMobile() {
+		shortcut.Hide()
+	} else if runtime.GOOS == "darwin" {
+		shortcut.SetText("⌘ K")
+	}
+	shortcut.SizeName = theme.SizeNameCaptionText
+	shortcut.Importance = widget.LowImportance
+	const commandWidth = 13
+	zone := canvas.NewRectangle(ui.Color(theme.ColorNameBackground))
+	zone.CornerRadius = theme.Size(theme.SizeNameButtonRadius)
+	zone.SetMinSize(fyne.NewSize(commandWidth*theme.TextSize(), 1))
+	command := outlined(container.NewStack(zone, container.NewBorder(nil, nil, nil, shortcut), cmds))
+	d.toolbar = container.New(&navLayout{}, brand, d.active, container.NewHBox(command, docs, prefs))
+	return container.NewStack(
+		canvas.NewRectangle(ui.Color(ui.ColorNamePanel)),
+		container.NewVBox(inset(navMargin, gap, d.toolbar), widget.NewSeparator()),
+	)
 }
 
 func (d *dashboard) updatePage() {

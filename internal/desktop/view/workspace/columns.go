@@ -41,7 +41,7 @@ func (c columns) Layout(cells []fyne.CanvasObject, size fyne.Size) {
 	const gutter = 12
 	unit := theme.TextSize()
 	width := max(0, size.Width-gutter)
-	units := [fieldCount]float32{10, 10, 8, 7, 7, 13, 7, 8, 10}
+	units := [fieldCount]float32{12, 10, 8, 7, 7, 13, 7, 8, 10}
 	var total float32
 	for _, u := range units {
 		total += u

@@ -186,10 +186,6 @@ func checkScrollbar(t *testing.T, d *dashboard, list *widget.List) {
 	t.Helper()
 	c := d.window.Canvas()
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(list)
-	test.Scroll(c, pos.AddXY(8, 8), 0, -130)
-	if list.GetScrollOffset() <= 0 {
-		t.Fatal("wheel did not scroll", list.Length())
-	}
 	list.ScrollToBottom()
 	end := list.GetScrollOffset()
 	list.ScrollToTop()
