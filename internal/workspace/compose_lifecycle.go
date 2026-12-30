@@ -156,17 +156,20 @@ func (w *Workspace) StopCompose(ctx context.Context) error {
 			return err
 		}
 	}
-	if err = engine.Stop(ctx, i); err != nil {
+	before := i
+	err = engine.Stop(ctx, &i)
+	if err != nil && i.Matches(before) {
 		return err
 	}
-	i.Containers = nil
-	i.Networks = nil
 	w.State.Compose = &i
 	w.State.Phase = Stopped
+	if err != nil {
+		w.State.Phase = phaseFailed
+	}
 	w.State.Selected = nil
-	w.State.CleanupPending = false
+	w.State.CleanupPending = err != nil
 	w.State.Ports = nil
-	return store.Save(w.StatePath, w.State)
+	return errors.Join(err, store.Save(w.StatePath, w.State))
 }
 
 func (w *Workspace) applyCompose(ctx context.Context, change Transition) (err error) {

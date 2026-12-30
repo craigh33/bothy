@@ -111,9 +111,10 @@ func (e Engine) Start(ctx context.Context, i Instance, data []byte) error {
 	return err
 }
 
-// Stop removes only the recorded IDs. Never remove named volumes or project-wide orphans.
-func (e Engine) Stop(ctx context.Context, i Instance) error {
-	live, err := e.Inventory(ctx, i)
+// Stop clears IDs after each successful removal so the caller can persist partial progress.
+// Named volumes stay in the inventory for the next launch.
+func (e Engine) Stop(ctx context.Context, i *Instance) error {
+	live, err := e.Inventory(ctx, *i)
 	if err != nil {
 		return err
 	}
@@ -126,9 +127,13 @@ func (e Engine) Stop(ctx context.Context, i Instance) error {
 				return err
 			}
 		}
+		i.Containers = nil
 	}
 	if len(live.Networks) > 0 {
-		_, err = e.output(ctx, nil, append([]string{network, "rm"}, live.Networks...)...)
+		if _, err = e.output(ctx, nil, append([]string{network, "rm"}, live.Networks...)...); err != nil {
+			return err
+		}
+		i.Networks = nil
 	}
-	return err
+	return nil
 }

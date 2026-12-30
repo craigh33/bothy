@@ -42,7 +42,8 @@ func TestStop(t *testing.T) {
 				}
 			}}
 			e := Engine{Runner: r}
-			err := e.Stop(t.Context(), i)
+			current := i
+			err := e.Stop(t.Context(), &current)
 			if !tc.stop {
 				if !errors.Is(err, ErrOwnership) || len(actions) != 0 {
 					t.Fatal(err, actions)

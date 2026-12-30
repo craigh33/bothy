@@ -14,6 +14,7 @@ import (
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/store"
 	"github.com/craigh33/bothy/tests/mocks"
 )
 
@@ -145,5 +146,97 @@ func TestComposeStatus(t *testing.T) {
 	w := Workspace{}
 	if _, err := w.ComposeStatus(t.Context()); !errors.Is(err, compose.ErrOwnership) {
 		t.Fatal(err)
+	}
+}
+
+type cleanupRunner struct {
+	composeRunner
+
+	ids         map[string]string
+	actions     []string
+	failNetwork bool
+}
+
+func (r *cleanupRunner) output(cmd *exec.Cmd) (string, error) {
+	args := cmd.Args[1:]
+	if len(args) < 4 {
+		return r.composeRunner.output(cmd)
+	}
+	kind, verb := args[2], args[3]
+	if _, ok := r.ids[kind]; !ok {
+		return r.composeRunner.output(cmd)
+	}
+	switch verb {
+	case "ls":
+		return r.ids[kind], nil
+	case "inspect":
+		return "ours", nil
+	}
+	r.actions = append(r.actions, strings.Join(args[2:], " "))
+	if verb == "rm" {
+		if kind == "network" && r.failNetwork {
+			r.failNetwork = false
+			return "", errors.New("network in use")
+		}
+		r.ids[kind] = ""
+	}
+	return "", nil
+}
+
+func TestStopComposeRetry(t *testing.T) {
+	t.Setenv("DOCKER_HOST", "")
+	w := Workspace{StatePath: filepath.Join(t.TempDir(), "state.json")}
+	w.Owner = "test"
+	w.Namespace = "bothy-test"
+	w.State = State{
+		Namespace: w.Namespace, Runtime: compose.Runtime, Cluster: "local", ClusterID: "first", Phase: phaseRunning,
+		Selected: []string{"api"}, Ports: map[string]Binding{"api:80": {Service: "api", Local: 48000}},
+		Compose: &compose.Instance{
+			Owner: "ours", Project: w.Namespace, Containers: []string{"original"},
+			Networks: []string{"net"}, Volumes: []string{"data"},
+		},
+	}
+	if err := store.Save(w.StatePath, w.State); err != nil {
+		t.Fatal(err)
+	}
+	docker := cleanupRunner{
+		composeRunner: composeRunner{w: &w, id: "first"},
+		ids:           map[string]string{"container": "original", "network": "net", "volume": "data"},
+		failNetwork:   true,
+	}
+	w.Commands = &mocks.MockRunner{OutputFunc: docker.output}
+	if err := w.StopCompose(t.Context()); err == nil || docker.failNetwork {
+		t.Fatal("expected network removal failure", err)
+	}
+	var err error
+	w.State, err = readState(w.StatePath, w.Owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !w.State.CleanupPending || w.State.Phase != phaseFailed ||
+		len(w.State.Ports)+len(w.State.Selected)+len(w.State.Compose.Containers) != 0 ||
+		!slices.Equal(w.State.Compose.Networks, []string{"net"}) ||
+		!slices.Equal(w.State.Compose.Volumes, []string{"data"}) {
+		t.Fatal("incorrect pending state", w.State)
+	}
+	docker.ids["container"] = "replacement"
+	if err = w.StopCompose(t.Context()); !errors.Is(err, compose.ErrOwnership) || len(docker.actions) != 3 {
+		t.Fatal("touched a replacement", err, docker.actions)
+	}
+	docker.ids["container"] = ""
+	if err = w.StopCompose(t.Context()); err != nil {
+		t.Fatal("retry", err)
+	}
+	if !slices.Equal(
+		docker.actions,
+		[]string{"container stop original", "container rm original", "network rm net", "network rm net"},
+	) {
+		t.Fatal(docker.actions)
+	}
+	saved, err := readState(w.StatePath, w.Owner)
+	if err != nil || saved.Phase != Stopped || saved.needsCleanup() ||
+		!slices.Equal(saved.Compose.Volumes, []string{"data"}) ||
+		docker.ids["volume"] != "data" {
+		t.Fatal(saved, err)
 	}
 }
