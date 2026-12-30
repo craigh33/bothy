@@ -9,6 +9,7 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | I have… | Start here |
 | --- | --- |
 | A Dockerfile or published image | [Set up my project](getting-started.md#configure-your-own-project) |
+| Time-series data | [Group order latency by minute with QuestDB](../examples/questdb/README.md) |
 | MongoDB transactions or change streams | [Run a local replica set](dev-config.md#local-mongodb) |
 | A team MongoDB database | [Read it through an existing Secret](projects.md#existing-mongodb) |
 | Docker Desktop Kubernetes, OrbStack, Minikube or another cluster | [Choose a runtime and build images](providers.md) |

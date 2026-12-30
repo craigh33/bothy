@@ -211,6 +211,10 @@ jobs:
         env:
           BOTHY_TEST_COMPOSE: "1"
         run: go test -v -tags integration -timeout 8m ./tests/integration -run '^TestCompose(Lifecycle|Functions|Queues)$'
+      - name: Verify QuestDB time buckets and retained orders
+        env:
+          BOTHY_TEST_COMPOSE: "1"
+        run: go test -v -tags integration -timeout 3m ./tests/integration -run '^TestComposeQuestDB$'
 
   kind:
     if: always() && github.event_name != 'schedule'
