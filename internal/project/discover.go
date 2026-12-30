@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/command"
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/host/command"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // Discover finds service checkouts and optionally clones missing repositories.

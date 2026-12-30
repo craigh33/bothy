@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/stack"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/stack"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // validateOwnership runs before both a launch and a proposed watch replacement.

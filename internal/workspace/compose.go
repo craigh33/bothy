@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"errors"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/compose"
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func (w *Workspace) composePlan(cfg config.Config, opt config.Options, target cluster.Options) (LaunchPlan, error) {

@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/command"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/host/command"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 const (

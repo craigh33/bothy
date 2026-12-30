@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/craigh33/bothy/internal/queue"
+	"github.com/craigh33/bothy/internal/cloud/queue"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 

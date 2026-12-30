@@ -10,7 +10,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/mattn/go-runewidth"
 
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 const (

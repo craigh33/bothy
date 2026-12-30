@@ -10,7 +10,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func listAddons(out io.Writer, asJSON bool, provider string) error {

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // ErrPreviewMissing means a managed service has no configured team URL.

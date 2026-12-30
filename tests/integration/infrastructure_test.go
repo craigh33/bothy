@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/infrastructure"
+	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/project/infrastructure"
 )
 
 func TestInfrastructure(t *testing.T) {

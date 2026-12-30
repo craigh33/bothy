@@ -11,8 +11,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/skaffold"
+	"github.com/craigh33/bothy/internal/deploy/skaffold"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func (cmd *invocation) skaffoldArgs(args []string) error {

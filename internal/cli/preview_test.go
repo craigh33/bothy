@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/craigh33/bothy/internal/previewbroker"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 
 	"bytes"
 	"encoding/json"

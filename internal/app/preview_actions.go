@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // ShareUnavailable is the visible boundary between a supplied link and platform access.

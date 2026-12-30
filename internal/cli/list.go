@@ -8,8 +8,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func listWorkspaces(home string, asJSON, offline bool, out, warnings io.Writer) error {

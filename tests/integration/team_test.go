@@ -16,7 +16,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/craigh33/bothy/internal/skaffold"
+	"github.com/craigh33/bothy/internal/deploy/skaffold"
 )
 
 func TestTeamPreview(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func TestProjectDotfiles(t *testing.T) {

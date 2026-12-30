@@ -11,8 +11,8 @@ import (
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
-	"github.com/craigh33/bothy/internal/status"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func TestOverview(t *testing.T) {

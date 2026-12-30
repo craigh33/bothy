@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 // Details returns the current pane as searchable, copyable lines.

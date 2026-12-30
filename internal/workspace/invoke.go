@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/function"
+	"github.com/craigh33/bothy/internal/cloud/function"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // Invoke uses the launch snapshot and the current binding of the recorded Docker container.

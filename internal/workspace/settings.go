@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/library"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/workspace/library"
 )
 
 const (

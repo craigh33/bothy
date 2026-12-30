@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/previewbroker"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 )
 
 func TestReviewShare(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
 )
 
 func TestListProviders(t *testing.T) {

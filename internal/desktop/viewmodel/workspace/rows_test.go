@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func TestRows(t *testing.T) {

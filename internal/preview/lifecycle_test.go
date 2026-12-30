@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/craigh33/bothy/internal/host/store"
 	"github.com/craigh33/bothy/internal/preview"
-	"github.com/craigh33/bothy/internal/store"
 	mocks "github.com/craigh33/bothy/tests/mocks/preview"
 )
 

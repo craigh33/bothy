@@ -2,7 +2,7 @@ package workspace
 
 import (
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 // Samples returns the current service's history only while live metrics are available.

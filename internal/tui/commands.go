@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/proxy"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace/proxy"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 type toolResult struct {

@@ -6,7 +6,7 @@ import (
 	"io"
 	"text/tabwriter"
 
-	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
 )
 
 func listProviders(out io.Writer, asJSON bool) error {

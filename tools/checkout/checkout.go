@@ -9,10 +9,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/command"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/stack"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/stack"
+	"github.com/craigh33/bothy/internal/host/command"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func main() {

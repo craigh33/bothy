@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 // Health is the observed deployment state or the reason reported by Kubernetes.

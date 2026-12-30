@@ -25,26 +25,39 @@ For [Bothy Desktop](desktop-install.md), install the native build dependencies a
 
 ## Package guide
 
+Start with the package that owns the behaviour. The CLI, TUI and Desktop share workspace operations through `app`.
+
+| Under `internal/` | Responsibility |
+| --- | --- |
+| `project/` | Discover checkouts, parse configuration and read infrastructure exports. |
+| `workspace/` | Manage each launch, approvals, presets, linked services, local URLs and status. |
+| `deploy/` | Build images and deploy with Kubernetes, Helm, Skaffold or Compose. |
+| `addons/` and `cloud/` | Provision databases, feature flags and local cloud services. Dispatch queue events to functions. |
+| `preview/` | Coordinate private previews and talk to the platform broker. |
+| `host/` | Run commands and persist local files. |
+| `app/`, `cli/`, `tui/` and `desktop/` | Prepare actions and present them to the user. |
+
+
 For `bothy up` and `bothy dev`, [cmd/main.go](../cmd/main.go) starts the CLI. The CLI selects a workspace and reads the project configuration. The workspace locks its state and asks the stack to generate a plan using the [embedded resources](../deployments). Skaffold runs that plan. The dashboard and status commands read the same saved state.
 
 | Change | Start here |
 | --- | --- |
 | Command flags and output | [cli](../internal/cli) |
 | Project generation, Compose and discovery | [project](../internal/project) |
-| Compose lifecycle and local invocation | [compose](../internal/compose), [function](../internal/function), [workspace](../internal/workspace/invoke.go) |
-| YAML fields, defaults and validation | [config](../internal/config) |
-| Portable preset files and diffs | [library](../internal/library), [workspace settings](../internal/workspace/settings.go) |
-| Workspace identity and port forwards | [workspace](../internal/workspace), [store](../internal/store), [proxy](../internal/proxy) |
-| Skaffold plans and Kubernetes resources | [stack](../internal/stack), [manifest](../internal/manifest), [helm](../internal/helm) |
-| Cluster lifecycle, subprocesses and images | [cluster](../internal/cluster), [command](../internal/command), [images](../internal/images) |
-| Standalone team pipelines | [skaffold](../internal/skaffold) |
+| Compose lifecycle and local invocation | [compose](../internal/deploy/compose), [function](../internal/cloud/function), [workspace](../internal/workspace/invoke.go) |
+| YAML fields, defaults and validation | [config](../internal/project/config) |
+| Portable preset files and diffs | [library](../internal/workspace/library), [workspace settings](../internal/workspace/settings.go) |
+| Workspace identity and port forwards | [workspace](../internal/workspace), [store](../internal/host/store), [proxy](../internal/workspace/proxy) |
+| Skaffold plans and Kubernetes resources | [stack](../internal/deploy/stack), [manifest](../internal/deploy/manifest), [helm](../internal/deploy/helm) |
+| Cluster lifecycle, subprocesses and images | [cluster](../internal/deploy/cluster), [command](../internal/host/command), [images](../internal/deploy/images) |
+| Standalone team pipelines | [skaffold](../internal/deploy/skaffold) |
 | Private preview lifecycle | [Platform integration](private-previews.md), [preview](../internal/preview) |
-| Database, AWS emulation and feature flags | [postgres](../internal/postgres), [ministack](../internal/ministack), [unleash](../internal/unleash) |
-| Local Google and Azure resources | [Declarations](../internal/config/resources.go), [emulator clients](../internal/emulator) |
-| Queue delivery, retries and poison destinations | [queue](../internal/queue), [emulator adapters](../internal/emulator), [workspace](../internal/workspace/queue.go) |
-| MongoDB credentials and storage | [mongodb](../internal/mongodb), [replica set configuration](../internal/config/mongodb.go) |
-| Service health and metrics | [status](../internal/status) |
-| Explicit read-only attachments to team deployments | [linked](../internal/linked) |
+| Database, AWS emulation and feature flags | [postgres](../internal/addons/postgres), [ministack](../internal/cloud/ministack), [unleash](../internal/addons/unleash) |
+| Local Google and Azure resources | [Declarations](../internal/project/config/resources.go), [emulator clients](../internal/cloud/emulator) |
+| Queue delivery, retries and poison destinations | [queue](../internal/cloud/queue), [emulator adapters](../internal/cloud/emulator), [workspace](../internal/workspace/queue.go) |
+| MongoDB credentials and storage | [mongodb](../internal/addons/mongodb), [replica set configuration](../internal/project/config/mongodb.go) |
+| Service health and metrics | [status](../internal/workspace/status) |
+| Explicit read-only attachments to team deployments | [linked](../internal/workspace/linked) |
 | Interactive clients and workspace operations | [app](../internal/app) |
 | Terminal input and rendering | [tui](../internal/tui) |
 | Desktop widgets, artwork and host integration | [ui](../internal/desktop/view/ui), [assets](../internal/desktop/assets), [platform](../internal/desktop/platform) |

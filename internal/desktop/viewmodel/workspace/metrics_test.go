@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/status"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func TestRecordUsage(t *testing.T) {

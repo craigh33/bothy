@@ -11,7 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/previewbroker"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 )
 
 func TestSharePreview(t *testing.T) {

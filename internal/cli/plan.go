@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/compose"
+	"github.com/craigh33/bothy/internal/deploy/compose"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 

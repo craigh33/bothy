@@ -6,10 +6,10 @@ template: matryer
 template-data:
   skip-ensure: true
 packages:
-  github.com/craigh33/bothy/internal/cluster:
+  github.com/craigh33/bothy/internal/deploy/cluster:
     interfaces:
       Runner:
-  github.com/craigh33/bothy/internal/helm:
+  github.com/craigh33/bothy/internal/deploy/helm:
     interfaces:
       ReleaseStore:
   github.com/craigh33/bothy/internal/preview:
@@ -18,7 +18,7 @@ packages:
     interfaces:
       Platform:
       Routes:
-  github.com/craigh33/bothy/internal/queue:
+  github.com/craigh33/bothy/internal/cloud/queue:
     config:
       dir: tests/mocks/queue
     interfaces:

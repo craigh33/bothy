@@ -6,7 +6,7 @@ import (
 	"io"
 
 	"github.com/craigh33/bothy/internal/app"
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func (cmd *invocation) infrastructure(args []string, out io.Writer) error {

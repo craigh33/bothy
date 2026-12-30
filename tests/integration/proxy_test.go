@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craigh33/bothy/internal/proxy"
+	"github.com/craigh33/bothy/internal/workspace/proxy"
 )
 
 // Bind a fresh proxy each time, as when restarting it during a dev session.

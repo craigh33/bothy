@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/proxy"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/proxy"
 )
 
 // RunOptions supplies explicit consent and optional interactive terminal streams.

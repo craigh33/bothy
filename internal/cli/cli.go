@@ -14,14 +14,14 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/craigh33/bothy/deployments"
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/helm"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/helm"
+	"github.com/craigh33/bothy/internal/deploy/stack"
 	"github.com/craigh33/bothy/internal/project"
-	"github.com/craigh33/bothy/internal/proxy"
-	"github.com/craigh33/bothy/internal/stack"
+	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/tui"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/proxy"
 )
 
 const (

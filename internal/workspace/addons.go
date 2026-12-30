@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // pendingAddons keeps both sets until setup and cleanup succeed. Older records

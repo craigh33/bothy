@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 

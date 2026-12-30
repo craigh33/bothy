@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/library"
+	"github.com/craigh33/bothy/internal/project/config"
+	"github.com/craigh33/bothy/internal/workspace/library"
 )
 
 const defaultsFile = "settings.json"

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/compose"
-	"github.com/craigh33/bothy/internal/function"
-	"github.com/craigh33/bothy/internal/queue"
+	"github.com/craigh33/bothy/internal/cloud/function"
+	"github.com/craigh33/bothy/internal/cloud/queue"
+	"github.com/craigh33/bothy/internal/deploy/compose"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/helm"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/helm"
+	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 func TestPreview(t *testing.T) {

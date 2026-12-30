@@ -32,7 +32,7 @@ From the repository root, run the isolated fixtures. They use simulated CI, poli
 
 ```sh
 make generate-mocks
-go test -race ./internal/preview...
+go test -race ./internal/preview/...
 go test -race -tags integration ./tests/integration -run '^TestPreviewBroker$'
 ```
 

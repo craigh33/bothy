@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/command"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/host/command"
 )
 
 func (k kindSuite) existing(t *testing.T) {

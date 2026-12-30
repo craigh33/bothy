@@ -11,12 +11,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/cluster"
-	"github.com/craigh33/bothy/internal/compose"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/helm"
-	"github.com/craigh33/bothy/internal/stack"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
+	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/deploy/helm"
+	"github.com/craigh33/bothy/internal/deploy/stack"
+	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // Binding records the requested port, actual listener and owning forward process.

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 // ServiceSelection describes one project in a workspace launch preview.

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/approval"
-	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/deploy/cluster"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/approval"
 	"github.com/craigh33/bothy/tests/mocks"
 )
 

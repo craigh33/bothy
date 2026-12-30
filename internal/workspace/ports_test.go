@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
 )
 
 func TestAllocate(t *testing.T) {

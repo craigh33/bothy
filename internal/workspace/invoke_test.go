@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/craigh33/bothy/internal/compose"
-	"github.com/craigh33/bothy/internal/config"
-	"github.com/craigh33/bothy/internal/function"
+	"github.com/craigh33/bothy/internal/cloud/function"
+	"github.com/craigh33/bothy/internal/deploy/compose"
+	"github.com/craigh33/bothy/internal/project/config"
 	"github.com/craigh33/bothy/tests/mocks"
 )
 

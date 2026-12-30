@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/project/config"
 )
 
 const unverified = "unverified"

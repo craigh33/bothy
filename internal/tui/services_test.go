@@ -10,9 +10,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/craigh33/bothy/internal/status"
-	"github.com/craigh33/bothy/internal/store"
+	"github.com/craigh33/bothy/internal/host/store"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func switchDashboard(t *testing.T) dashboardSession {

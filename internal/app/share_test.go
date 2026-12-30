@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craigh33/bothy/internal/previewbroker"
+	previewbroker "github.com/craigh33/bothy/internal/preview/broker"
 )
 
 func TestShareIntent(t *testing.T) {
