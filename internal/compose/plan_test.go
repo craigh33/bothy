@@ -1,0 +1,85 @@
+package compose
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestPreview(t *testing.T) {
+	s := Spec{Files: []string{"compose.yaml", "compose.dev.yaml"}}
+	dir := "../../examples/compose"
+	p, err := s.Preview(dir, "first", "")
+	if err != nil || len(p.Services) != 3 || len(p.Findings) != 0 || !p.Services[0].Enabled || p.Services[1].Enabled {
+		t.Fatal(p, err)
+	}
+	s.Profiles = []string{"tools"}
+	if p, err = s.Preview(dir, "second", ""); err != nil || !p.Services[1].Enabled || p.Project != "bothy-second" {
+		t.Fatal(p, err)
+	}
+	if _, err = s.Preview(dir, "second", "absent"); err == nil {
+		t.Fatal("unknown profile")
+	}
+}
+
+func TestPreviewRisks(t *testing.T) {
+	dir := t.TempDir()
+	const data = `services:
+  api:
+    image: PRIVATE
+    container_name: PRIVATE
+    environment: {TOKEN: PRIVATE}
+    env_file: missing.env
+    privileged: true
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [./PRIVATE:/data]
+  worker:
+    build: .
+    profiles: [tools]
+    volumes: [{type: bind, source: /PRIVATE, target: /tmp}]
+    ports: [{target: 80, published: "8080"}]
+volumes:
+  data: {name: PRIVATE}
+networks:
+  default: {external: true}
+`
+	if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := (Spec{Files: []string{"compose.yaml"}}).Preview(dir, "first", "tools")
+	if err != nil || len(p.Findings) != 8 || !p.Services[1].Build {
+		t.Fatal(p, err)
+	}
+	output, err := json.Marshal(p)
+	if err != nil || strings.Contains(string(output), "PRIVATE") {
+		t.Fatal("leaked service values")
+	}
+}
+
+func TestPreviewErrors(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "compose.yaml")
+	if err := os.Symlink(filepath.Join(t.TempDir(), "secret"), filepath.Join(dir, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"../compose.yaml", "outside", "/tmp/compose.yaml", "$HOME/compose.yaml"} {
+		if _, err := (Spec{Files: []string{file}}).Preview(dir, "first", ""); err == nil {
+			t.Fatal(file)
+		}
+	}
+	for _, data := range []string{"services: [PRIVATE", "services: {api: {profiles: [!reset {}]}}", "services: {api: {}, api: {}}", "services: {api: {}}\n---\nservices: {}", "services: {api: {profiles: !reset []}}", "services: {api: {profiles: [$PRIVATE]}}"} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (Spec{Files: []string{"compose.yaml"}}).Preview(
+			dir,
+			"first",
+			"",
+		); err == nil ||
+			strings.Contains(err.Error(), "PRIVATE") {
+			t.Fatal("unexpected input", err)
+		}
+	}
+}

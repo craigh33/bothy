@@ -462,6 +462,8 @@
   "No changes.": "Keine Änderungen.",
   "Keep local %s = %s": "Lokal beibehalten %s = %s",
   "Settings saved.": "Einstellungen gespeichert.",
+  "Review Compose": "Compose prüfen",
+  "Check services, profiles and shared resources offline.": "Dienste, Profile und gemeinsame Ressourcen offline prüfen.",
   "Import infrastructure": "Infrastruktur importieren",
   "Review an environment export.": "Umgebungsexport prüfen.",
   "Save these bindings for this checkout?": "Diese Zuordnungen für diesen Checkout speichern?",

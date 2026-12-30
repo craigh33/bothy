@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/stack"
 )
@@ -19,6 +20,7 @@ const autoRuntime = "auto"
 // LaunchPlan is an allowlist of information safe to show before running any project tools.
 // Never embed the raw config, saved state or command arguments in this report.
 type LaunchPlan struct {
+	Compose        *compose.Plan            `json:"compose,omitempty"`
 	Infrastructure *config.Inventory        `json:"infrastructure,omitempty"`
 	Attempt        string                   `json:"attempt,omitempty"`
 	NamespaceUID   string                   `json:"namespaceUID,omitempty"`
@@ -68,6 +70,9 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 		// YAML decoding errors can contain literal values from local overrides.
 		return plan, errors.New("cannot read project configuration, check the YAML and its local override")
 	}
+	if cfg.Compose != nil {
+		return w.composePlan(cfg, opt, target)
+	}
 	opt.Enabled, err = w.ServiceOverrides()
 	if err != nil {
 		return plan, errors.New("cannot read saved service switches")
@@ -88,9 +93,6 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	}
 	if err = plan.target(&w, target); err != nil {
 		return LaunchPlan{}, err
-	}
-	if cfg.Imported != nil {
-		plan.Unknowns = append(plan.Unknowns, "cloud permissions and data are outside the infrastructure export")
 	}
 	if cfg.Addons[config.MongoDB].Preset {
 		plan.Permissions = append(plan.Permissions, "retain MongoDB data and credentials")
@@ -187,6 +189,10 @@ func (p *LaunchPlan) resources(w *Workspace, cfg config.Config) {
 }
 
 func (p *LaunchPlan) existingConnections(cfg config.Config) {
+	if cfg.Imported != nil {
+		p.Unknowns = append(p.Unknowns, "cloud permissions and data are outside the infrastructure export")
+	}
+
 	for _, name := range append(slices.Sorted(maps.Keys(cfg.Projects)), cfg.JobOrder...) {
 		project := cfg.Projects[name]
 		if project == nil {

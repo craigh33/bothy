@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/stack"
 )
@@ -73,6 +74,10 @@ func (w *Workspace) ServiceInventory(opt config.Options) ([]ServiceSelection, er
 	cfg, err := config.Read(w.File, false)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.Compose != nil {
+		p, err := w.composePlan(cfg, opt, cluster.Options{})
+		return p.Services, err
 	}
 	opt.Enabled, err = w.ServiceOverrides()
 	if err != nil {

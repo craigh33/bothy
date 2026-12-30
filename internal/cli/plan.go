@@ -19,36 +19,8 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 	if cmd.asJSON {
 		return json.NewEncoder(out).Encode(plan)
 	}
-	selector := plan.Name
-	if plan.Environment != defaultChoice {
-		selector += "@" + plan.Environment
-	}
-	target := plan.Cluster
-	if plan.SavedTarget {
-		target += " (saved)"
-	}
 	var report strings.Builder
-	fmt.Fprintf(&report, "Offline plan for %s · %s\nRuntime: %s  Cluster: %s  Namespace: %s\n",
-		selector, plan.ID, plan.Runtime, target, plan.Namespace)
-	if info := plan.Infrastructure; info != nil {
-		fmt.Fprintf(
-			&report,
-			"Infrastructure: %s %s %s %s\n",
-			info.Source.Tool,
-			info.Source.Stack,
-			info.Environment,
-			info.Source.Revision,
-		)
-		for _, id := range slices.Sorted(maps.Keys(info.Resources)) {
-			fmt.Fprintf(&report, "  %s  %s\n", id, info.Resources[id])
-		}
-	}
-	if plan.Attempt != "" {
-		fmt.Fprintf(&report, "Runner attempt: %s\n", plan.Attempt)
-		if plan.NamespaceUID != "" {
-			fmt.Fprintf(&report, "Saved namespace UID: %s\n", plan.NamespaceUID)
-		}
-	}
+	writeTarget(&report, plan)
 	for _, row := range plan.Services {
 		if ref, ok := plan.External[row.Name]; ok {
 			target := strings.Join([]string{ref.Context, ref.Namespace, ref.Deployment}, "/")
@@ -83,4 +55,43 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 	}
 	_, err = io.WriteString(out, report.String())
 	return err
+}
+
+func writeTarget(report *strings.Builder, plan workspace.LaunchPlan) {
+	selector := plan.Name
+	if plan.Environment != defaultChoice {
+		selector += "@" + plan.Environment
+	}
+	target := plan.Cluster
+	if plan.SavedTarget {
+		target += " (saved)"
+	}
+	if spec := plan.Compose; spec != nil {
+		fmt.Fprintf(report, "Compose project %s · %s · %d file(s)\n", spec.Project, selector, spec.FileCount)
+		for _, item := range spec.Findings {
+			fmt.Fprintf(report, "  file %d %s · %s\n", item.File, item.Service, item.Reason)
+		}
+	} else {
+		fmt.Fprintf(report, "Offline plan for %s · %s\nRuntime: %s  Cluster: %s  Namespace: %s\n",
+			selector, plan.ID, plan.Runtime, target, plan.Namespace)
+	}
+	if info := plan.Infrastructure; info != nil {
+		fmt.Fprintf(
+			report,
+			"Infrastructure: %s %s %s %s\n",
+			info.Source.Tool,
+			info.Source.Stack,
+			info.Environment,
+			info.Source.Revision,
+		)
+		for _, id := range slices.Sorted(maps.Keys(info.Resources)) {
+			fmt.Fprintf(report, "  %s  %s\n", id, info.Resources[id])
+		}
+	}
+	if plan.Attempt != "" {
+		fmt.Fprintf(report, "Runner attempt: %s\n", plan.Attempt)
+		if plan.NamespaceUID != "" {
+			fmt.Fprintf(report, "Saved namespace UID: %s\n", plan.NamespaceUID)
+		}
+	}
 }

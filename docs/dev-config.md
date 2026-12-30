@@ -55,6 +55,8 @@ Named dumps stay under `BOTHY_HOME/stacks/<id>/snapshots/<database>` after `down
 
 ### Compose import
 
+To keep your Compose files and inspect them directly, [review an existing Compose project](compose.md).
+
 Run `bothy init --compose path/to/compose.yaml` from the directory where you want `.bothy/bothy.yaml`. The importer accepts literal images, local builds with an optional Dockerfile, short TCP port mappings, list-form entrypoints and commands, and string environment mappings. Review any environment values before committing. Bothy never reads your Compose `.env` file. It stops on unsupported settings such as interpolation, volumes, networks and `depends_on` before writing the config.
 
 ### Connect an application to a service

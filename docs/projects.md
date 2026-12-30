@@ -44,6 +44,7 @@ Managed workspaces require `projects`. Give each project or job a unique lowerca
 | `skaffold` | Map of [standalone team pipelines](skaffold.md). Each entry needs `file`, `modules`, `context` and `namespace`. Optional `profile` selects a Skaffold profile. |
 | `profiles` | Map of names to project lists. Use `profiles: {frontend: [web, api], full: ["*"]}` and `bothy up --profile frontend`. |
 | `infrastructure` | [Import a reviewed Terraform, OpenTofu or Pulumi export](infrastructure.md). Pin the source and map each resource. |
+| `compose` | [Review ordered Compose files and profiles](compose.md). Use with `name` in its own project configuration. |
 | `connections` | Named [existing Secret references](#existing-connections) for projects and jobs. |
 | `addons` | List of names or a map of [add-on settings](dev-config.md#managed-services). Use `bothy addons` to list presets, including [local cloud services](cloud-services.md). Explicit entries start in every profile. |
 | `jobs` | Named [one-off tasks](#jobs) that run before the applications. |
