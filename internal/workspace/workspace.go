@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/craigh33/bothy/internal/cluster"
+	"github.com/craigh33/bothy/internal/compose"
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
 	"github.com/craigh33/bothy/internal/stack"
@@ -29,6 +30,7 @@ type Binding struct {
 
 // State is the on-disk workspace record shared by CLI commands and the dashboard.
 type State struct {
+	Compose          *compose.Instance        `json:"compose,omitempty"`
 	Attempt          cluster.Attempt          `json:"attempt,omitzero"`
 	ConnectionChecks map[string]string        `json:"connectionChecks,omitempty"`
 	External         config.ExternalWorkloads `json:"external,omitempty"`
@@ -140,6 +142,9 @@ func readState(path, owner string) (State, error) {
 	}
 	if state == nil || (state.active() || state.Namespace != "") && state.Namespace != "bothy-"+owner {
 		return State{}, fmt.Errorf("invalid workspace identity in %s, restore it from backup", path)
+	}
+	if !state.validCompose() {
+		return State{}, errors.New("invalid Compose workspace identity")
 	}
 	if !state.validAttempt(owner) {
 		return State{}, errors.New("invalid saved runner attempt")
@@ -341,4 +346,12 @@ func Home() (string, error) {
 		return "", err
 	}
 	return filepath.EvalSymlinks(home)
+}
+
+func (s State) validCompose() bool {
+	if s.Compose == nil {
+		return s.Runtime != compose.Runtime
+	}
+	return s.Runtime == compose.Runtime && s.Namespace != "" && s.Compose.Project == s.Namespace &&
+		s.Compose.Owner != ""
 }

@@ -80,6 +80,10 @@ func selectTarget(w *workspace.Workspace) error {
 	if w.State.Runtime == "" || w.State.Cluster == "" {
 		return errors.New("missing saved runtime or cluster")
 	}
+	if w.State.Compose != nil {
+		w.Backend, w.Cluster, w.Context = w.State.Runtime, w.State.Cluster, w.State.Cluster
+		return nil
+	}
 	if err := w.SelectRuntime(cluster.Options{}); err != nil {
 		return err
 	}

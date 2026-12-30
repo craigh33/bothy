@@ -20,8 +20,16 @@ const Runtime = "compose"
 
 // Spec preserves file order. Paths are relative to the project root.
 type Spec struct {
+	Connect  map[string][]string
+	Links    map[string][]Link `yaml:"-" json:"-"`
 	Files    []string
 	Profiles []string
+}
+
+// Link supplies only explicitly selected, validated endpoints to a Compose service.
+type Link struct {
+	Alias, Variable string
+	URL             string `json:"-" yaml:"-"`
 }
 
 // Plan contains only public service names, selected profiles and static findings.
@@ -80,6 +88,11 @@ func (s Spec) Preview(dir, id, profile string) (Plan, error) {
 	}
 	if len(services) == 0 {
 		return Plan{}, errors.New("expected at least one Compose service")
+	}
+	for name := range s.Connect {
+		if _, ok := services[name]; !ok {
+			return Plan{}, errors.New("compose.connect must name declared services")
+		}
 	}
 	available := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(services)) {

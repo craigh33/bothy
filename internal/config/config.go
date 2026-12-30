@@ -177,7 +177,7 @@ func Read(file string, checkout bool) (Config, error) {
 			return cfg, errors.New("use Compose in a project configuration")
 		}
 		for i := 0; i < len(doc.Content); i += 2 {
-			if !slices.Contains([]string{"name", "compose"}, doc.Content[i].Value) {
+			if !slices.Contains([]string{"name", "compose", "connections"}, doc.Content[i].Value) {
 				return cfg, errors.New("use a separate configuration for Compose and Kubernetes projects")
 			}
 		}
@@ -256,7 +256,7 @@ func (c *Config) validateProjects(checkout bool) error {
 		return errors.New("name must be a lowercase DNS label of up to 40 characters")
 	}
 	if c.Compose != nil {
-		return nil
+		return c.composeConnections()
 	}
 	if len(c.Projects) == 0 && (checkout || len(c.Skaffold) == 0) {
 		return errors.New("add at least one service under projects")

@@ -356,6 +356,17 @@ func (cmd *invocation) execute(action string, args []string, w workspace.Workspa
 }
 
 func (cmd *invocation) managed(action string, args []string, w *workspace.Workspace, listSnapshots bool) error {
+	var cfg config.Config
+	if action == actionUp {
+		var err error
+		cfg, err = config.Read(w.File, false)
+		if err != nil {
+			return err
+		}
+	}
+	if cfg.Compose != nil || w.State.Compose != nil {
+		return cmd.compose(action, w, cfg)
+	}
 	if err := w.SelectRuntime(cmd.target); err != nil {
 		return err
 	}

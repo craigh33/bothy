@@ -1,4 +1,4 @@
-# Review an existing Compose project
+# Run an existing Compose project
 
 Keep your Compose files in place. Create `.bothy/bothy.yaml` at the root of the checkout.
 
@@ -8,7 +8,7 @@ compose:
   files: [compose.yaml, compose.dev.yaml]
 ```
 
-List files in the order you pass them to Docker Compose. Bothy resolves these paths from the project root. A configuration with `compose` uses just `name` and `compose`. Keep Kubernetes projects in a separate configuration.
+List files in the order you pass them to Docker Compose. Bothy resolves these paths from the project root. A configuration with `compose` can also declare `name` and `connections`. Keep Kubernetes projects in a separate configuration.
 
 ## Preview the services
 
@@ -25,6 +25,50 @@ The default plan selects Redis and the seed job. The `tools` profile adds the in
 
 Open the project in the TUI or Desktop and choose **Review Compose** to run the same check. Each checkout and `-e` environment gets a distinct proposed [Compose project name](https://docs.docker.com/compose/how-tos/project-name/).
 
+## Start locally
+
+Use a trusted project, a local Docker context with a Unix socket and Docker Compose v2 or newer. Check the active context with `docker context show` first. The sample needs neither a Kubernetes cluster nor Skaffold.
+
+```sh
+bothy up --profile tools
+bothy wait --timeout 60s
+bothy status
+bothy ports
+bothy down
+```
+
+In the TUI or Desktop, choose **Start Compose** and stop the workspace from its actions. The CLI and both interfaces share the same state. For a second instance, use `bothy up -e review` and include `-e review` on subsequent commands. Use `bothy list --offline` to find saved workspaces.
+
+A successful health check reports **Ready**. A job that exits successfully reports **Completed**. A running service without a health check remains **Unverified** and cannot satisfy `bothy wait`. Use `bothy ports --json` for the assigned loopback addresses.
+
+### Supported projects
+
+Start with published images, the default project network, project-scoped named volumes and dynamic loopback TCP ports. Use `depends_on` for job ordering and health checks for readiness. The sample [base file](../examples/compose/compose.yaml) and [port override](../examples/compose/compose.dev.yaml) show the complete setup.
+
+Compose evaluates your trusted files and environment during startup. Bothy checks the resolved model in memory before sending it to Docker. Local builds, elevated permissions, host mounts, fixed ports, shared networks, additional configuration sources and unsupported fields block launch. Use your regular Compose workflow for those stacks. Config watching and Kubernetes commands are unavailable in Compose workspaces.
+
+### Connect a team service
+
+For a service named `api`, declare an existing endpoint and select its consumer. Bothy injects the URL into that service at launch. The plan shows the connection name and variable. A variable already defined in Compose blocks startup.
+
+```yaml
+name: shop
+compose:
+  files: [compose.yaml]
+  connect: {api: [payments]}
+connections:
+  payments:
+    endpoint: {variable: PAYMENTS_URL, url: https://payments.dev.example.com}
+```
+
+Use a credential-free HTTPS address without a query or fragment. The team manages the remote service. Stopping the workspace leaves it untouched.
+
+### Stop and recover
+
+- Stop before changing profiles or relaunching. Bothy checks the Docker context, engine, ownership labels and recorded IDs before stopping containers and removing their network. Named volumes stay on disk and are reused by the same checkout.
+- If startup fails, inspect `bothy status` and your Docker project, then run `bothy down` before retrying. Use the original Docker context. If a container was replaced outside Bothy, inspect it in Docker. Bothy refuses to remove it using stale state.
+- Keep runtime state private. It records file choices, service names, IDs and ports. The resolved environment is excluded. Docker itself still receives the service environment.
+
 ## Read the report
 
 `compose.findings` identifies the file by its position, starting at 1. Bothy checks every layer and includes disabled services. The review is conservative. A later override can change an earlier finding.
@@ -38,4 +82,4 @@ Open the project in the TUI or Desktop and choose **Review Compose** to run the 
 
 This is a static inspection. It reads only listed files, leaves variables unexpanded and excludes environment values, commands and image references from the report. It does not contact Docker or resolve includes. The final merged configuration, engine and existing resources still need verification.
 
-For now, start an existing stack with your usual Compose commands. To generate a Kubernetes project from a simple Compose file, see [Compose import](dev-config.md#compose-import).
+To generate a Kubernetes project from a simple Compose file, see [Compose import](dev-config.md#compose-import).

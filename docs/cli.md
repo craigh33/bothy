@@ -2,6 +2,10 @@
 
 Run these commands from a directory containing `.bothy/bothy.yaml` or `bothy.yaml` or one of its children. [Create the file](getting-started.md#configure-your-own-project) if you need one. The examples use a workspace named `shop` and a project named `api`. Substitute your own names.
 
+## Docker Compose
+
+For a [Compose workspace](compose.md), use `bothy plan`, `bothy up`, `bothy wait`, `bothy status`, `bothy ports` and `bothy down`. Start with `--profile NAME` to override the configured profiles. Stop before changing the selection.
+
 ## Import infrastructure
 
 Use `bothy infra import environment.json --json` to [review an export](infrastructure.md) or `bothy infra undo` to review the previous one. Repeat with `--apply REVIEW_ID` to save it. Launch separately.
