@@ -1,0 +1,16 @@
+services:
+  graph:
+    image: neo4j:5.26-community@sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5
+    environment:
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?Set a local Neo4j password}"
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 128m
+    healthcheck:
+      test: ["CMD-SHELL", 'NEO4J_PASSWORD="$${NEO4J_AUTH#*/}" cypher-shell -u neo4j "RETURN 1;"']
+      interval: 5s
+      timeout: 15s
+      retries: 20
+    volumes: [orders:/data]
+volumes:
+  orders: {}
