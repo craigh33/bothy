@@ -17,6 +17,7 @@ These guides follow `main`. Run `bothy version` and [choose the matching guide](
 | A temporary preview for your team | [Review and share a deployment](cli.md#share-a-temporary-preview) · [Connect a trusted platform](private-previews.md) |
 | A Compose file | [Import supported services](dev-config.md#compose-import) |
 | Services another team runs | [Declare service ownership](projects.md#service-ownership) |
+| Terraform, OpenTofu or Pulumi | [Map a CI export to a local workspace](infrastructure.md) |
 | A Skaffold build result from CI | [Pin a worker while rebuilding the API](projects.md#use-a-skaffold-build-result) |
 | A team Skaffold configuration | [Preview, deploy or watch selected modules](skaffold.md) |
 | A monorepo with team dependencies | [Develop the shop API with a pinned worker and linked Payments](monorepo.md) |

@@ -65,8 +65,11 @@ func (p *Plan) prepareSettings(v map[string]string) error {
 	return nil
 }
 
-// SettingsDiff renders only the portable choices bound to the confirmation.
+// SettingsDiff renders the reviewed changes bound to the confirmation.
 func (p *Plan) SettingsDiff(tr func(string, ...any) string) string {
+	if p.infra != nil {
+		return DescribeInfrastructure(*p.infra, tr)
+	}
 	if p.settings == nil {
 		return ""
 	}

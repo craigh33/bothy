@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +14,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/craigh33/bothy/internal/infrastructure"
 )
 
 // Name matches a project or Kubernetes resource name.
@@ -89,19 +92,22 @@ type Addon struct {
 
 // Config holds the projects and infrastructure declared by one configuration file.
 type Config struct {
-	Name        string
-	Projects    map[string]*Project
-	Skaffold    map[string]Skaffold
-	External    ExternalWorkloads
-	Profiles    map[string][]string
-	Jobs        map[string]*Project
-	JobOrder    []string `yaml:"-"`
-	Addons      map[string]Addon
-	Flags       map[string]bool
-	Secrets     map[string]string
-	Databases   []string
-	AWS         AWSConfig
-	Connections map[string]Connection
+	inputDigest    [sha256.Size]byte `yaml:"-"`
+	Infrastructure *infrastructure.Policy
+	Imported       *Inventory `yaml:"-"`
+	Name           string
+	Projects       map[string]*Project
+	Skaffold       map[string]Skaffold
+	External       ExternalWorkloads
+	Profiles       map[string][]string
+	Jobs           map[string]*Project
+	JobOrder       []string `yaml:"-"`
+	Addons         map[string]Addon
+	Flags          map[string]bool
+	Secrets        map[string]string
+	Databases      []string
+	AWS            AWSConfig
+	Connections    map[string]Connection
 }
 
 // Options selects projects, profiles and image sources for a command.
@@ -161,6 +167,9 @@ func Read(file string, checkout bool) (Config, error) {
 		return cfg, err
 	}
 
+	if cfg.Infrastructure != nil {
+		cfg.inputDigest = sha256.Sum256(data)
+	}
 	err = cfg.validateProjects(checkout)
 	return cfg, err
 }
@@ -278,8 +287,8 @@ func ResolvePath(base, path string) string {
 
 // Resolve validates the configuration and applies source, path and service defaults in place.
 func (c *Config) Resolve(o Options) error {
-	if len(c.Projects) == 0 && len(c.Skaffold) > 0 {
-		return errors.New("use bothy skaffold plan NAME for a standalone Skaffold configuration")
+	if err := c.loadInfrastructure(o); err != nil {
+		return fmt.Errorf("%w: %w", ErrInfrastructure, err)
 	}
 	base := ProjectDir(o.File)
 	if o.Checkout {
@@ -347,6 +356,10 @@ func (p *Project) validateDeployment(name, base string, jobOrCheckout bool) erro
 }
 
 func (c *Config) validateSelection(o Options) error {
+	if len(c.Projects) == 0 && len(c.Skaffold) > 0 {
+		return errors.New("use bothy skaffold plan NAME for a standalone Skaffold configuration")
+	}
+
 	if o.Published && len(o.Services) > 0 {
 		return errors.New("choose local services or --published")
 	}
@@ -363,7 +376,7 @@ func (c *Config) validateSelection(o Options) error {
 			return fmt.Errorf("empty profile %s", n)
 		}
 		for _, key := range members {
-			wildcard := len(members) == 1 && key == "*"
+			wildcard := slices.Equal(members, []string{"*"})
 			if !wildcard && c.Projects[key] == nil {
 				return fmt.Errorf("invalid service for profile %s", n)
 			}

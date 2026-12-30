@@ -17,6 +17,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/config"
 	"github.com/craigh33/bothy/internal/helm"
+	"github.com/craigh33/bothy/internal/infrastructure"
 	"github.com/craigh33/bothy/internal/store"
 )
 
@@ -42,6 +43,9 @@ func (w *Workspace) reviewID(inputs *configWatch) string {
 	}
 	sum := sha256.New()
 	sum.Write(inputs.seen[:])
+	if h, _, err := infrastructure.Load(w.File); err == nil && h.Current != nil {
+		sum.Write(h.Bytes())
+	}
 	if err := json.NewEncoder(sum).Encode(state); err != nil {
 		return ""
 	}
@@ -98,6 +102,9 @@ func (c *configWatch) prepare(w *Workspace) (err error) {
 	cfg, err := w.resolve(c.opts)
 	if err != nil || reflect.DeepEqual(c.current, cfg) {
 		return err
+	}
+	if !reflect.DeepEqual(c.current.Imported, cfg.Imported) {
+		return errors.New("infrastructure changed, restart development after reviewing the plan")
 	}
 	candidate := *w
 	candidate.Out, err = os.MkdirTemp(filepath.Dir(w.Out), ".bothy-preview-")

@@ -1,0 +1,22 @@
+name: shop
+infrastructure:
+  tool: terraform
+  stack: shop-dev
+  environment: team-dev
+  resources:
+    orders: {mode: local, name: shop}
+    receipts: {mode: local}
+    jobs: {mode: local}
+    worker: {mode: project, project: worker}
+    payments: {mode: linked, variable: PAYMENTS_URL}
+projects:
+  api:
+    image: nginx:stable-alpine
+    connect: [postgres, ministack, payments]
+    env: {PGDATABASE: shop}
+    port: 80
+  worker:
+    image: busybox:1.37
+    connect: [ministack]
+    container:
+      command: [sleep, "3600"]

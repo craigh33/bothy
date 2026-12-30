@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/craigh33/bothy/internal/workspace"
@@ -28,6 +30,19 @@ func (cmd *invocation) plan(home, namespace string, out io.Writer) error {
 	var report strings.Builder
 	fmt.Fprintf(&report, "Offline plan for %s · %s\nRuntime: %s  Cluster: %s  Namespace: %s\n",
 		selector, plan.ID, plan.Runtime, target, plan.Namespace)
+	if info := plan.Infrastructure; info != nil {
+		fmt.Fprintf(
+			&report,
+			"Infrastructure: %s %s %s %s\n",
+			info.Source.Tool,
+			info.Source.Stack,
+			info.Environment,
+			info.Source.Revision,
+		)
+		for _, id := range slices.Sorted(maps.Keys(info.Resources)) {
+			fmt.Fprintf(&report, "  %s  %s\n", id, info.Resources[id])
+		}
+	}
 	if plan.Attempt != "" {
 		fmt.Fprintf(&report, "Runner attempt: %s\n", plan.Attempt)
 		if plan.NamespaceUID != "" {

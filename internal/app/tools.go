@@ -96,6 +96,9 @@ func Tools(w workspace.Workspace, selected string) []Tool {
 	}
 	var names, profiles, previews []string
 	if cfg, err := config.Read(w.File, false); err == nil {
+		if cfg.Infrastructure != nil {
+			tools = append(tools, infrastructureTools()...)
+		}
 		names = slices.Sorted(maps.Keys(cfg.Projects))
 		profiles = slices.Sorted(maps.Keys(cfg.Profiles))
 		for _, name := range names {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/cluster"
 	"github.com/craigh33/bothy/internal/config"
+	"github.com/craigh33/bothy/internal/infrastructure"
 	"github.com/craigh33/bothy/internal/postgres"
 	"github.com/craigh33/bothy/internal/workspace"
 )
@@ -24,6 +25,7 @@ type Plan struct {
 	args              []string
 	change            *workspace.Transition
 	settings          *settingsPlan
+	infra             *infrastructure.Review
 	file, environment string
 	port              int
 }
@@ -141,6 +143,10 @@ func (p *Plan) build(v map[string]string) error {
 		}
 	}
 	switch id {
+	case importInfra, undoInfra:
+		review, err := config.ReviewInfrastructure(w.File, v[inputField], "")
+		p.infra = &review
+		return err
 	case exportPreset, importPreset, undoPreset:
 		return p.prepareSettings(v)
 	case Up, Dev, doctor, render:

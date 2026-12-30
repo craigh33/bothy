@@ -19,28 +19,29 @@ const autoRuntime = "auto"
 // LaunchPlan is an allowlist of information safe to show before running any project tools.
 // Never embed the raw config, saved state or command arguments in this report.
 type LaunchPlan struct {
-	Attempt       string                   `json:"attempt,omitempty"`
-	NamespaceUID  string                   `json:"namespaceUID,omitempty"`
-	Endpoints     []string                 `json:"endpoints,omitempty"`
-	SchemaVersion int                      `json:"schemaVersion"`
-	Name          string                   `json:"name"`
-	ID            string                   `json:"id"`
-	Environment   string                   `json:"environment"`
-	Profile       string                   `json:"profile,omitempty"`
-	Runtime       string                   `json:"runtime"`
-	Cluster       string                   `json:"cluster"`
-	Namespace     string                   `json:"namespace"`
-	SavedTarget   bool                     `json:"savedTarget"`
-	Services      []ServiceSelection       `json:"services"`
-	External      config.ExternalWorkloads `json:"external,omitempty"`
-	Addons        []string                 `json:"addons"`
-	Jobs          []string                 `json:"jobs"`
-	Actions       []string                 `json:"actions"`
-	Permissions   []string                 `json:"permissions"`
-	Unknowns      []string                 `json:"unknowns"`
-	MissingTools  []string                 `json:"missingTools"`
-	Blockers      []string                 `json:"blockers"`
-	SecretRefs    []string                 `json:"secretRefs,omitempty"`
+	Infrastructure *config.Inventory        `json:"infrastructure,omitempty"`
+	Attempt        string                   `json:"attempt,omitempty"`
+	NamespaceUID   string                   `json:"namespaceUID,omitempty"`
+	Endpoints      []string                 `json:"endpoints,omitempty"`
+	SchemaVersion  int                      `json:"schemaVersion"`
+	Name           string                   `json:"name"`
+	ID             string                   `json:"id"`
+	Environment    string                   `json:"environment"`
+	Profile        string                   `json:"profile,omitempty"`
+	Runtime        string                   `json:"runtime"`
+	Cluster        string                   `json:"cluster"`
+	Namespace      string                   `json:"namespace"`
+	SavedTarget    bool                     `json:"savedTarget"`
+	Services       []ServiceSelection       `json:"services"`
+	External       config.ExternalWorkloads `json:"external,omitempty"`
+	Addons         []string                 `json:"addons"`
+	Jobs           []string                 `json:"jobs"`
+	Actions        []string                 `json:"actions"`
+	Permissions    []string                 `json:"permissions"`
+	Unknowns       []string                 `json:"unknowns"`
+	MissingTools   []string                 `json:"missingTools"`
+	Blockers       []string                 `json:"blockers"`
+	SecretRefs     []string                 `json:"secretRefs,omitempty"`
 }
 
 // Preview reads the inputs of the next up without installing assets, probing a runtime,
@@ -73,13 +74,13 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	}
 	rows, err := w.resolveServices(&cfg, opt)
 	if err != nil {
-		if errors.Is(err, config.ErrImage) {
+		if errors.Is(err, config.ErrImage) || errors.Is(err, config.ErrInfrastructure) {
 			return plan, err
 		}
 		return plan, errors.New("cannot resolve project settings, check the profile, sources and connections")
 	}
 	plan = LaunchPlan{
-		SchemaVersion: 1, Name: cfg.Name, ID: w.Owner, Namespace: w.Namespace,
+		Infrastructure: cfg.Imported, SchemaVersion: 1, Name: cfg.Name, ID: w.Owner, Namespace: w.Namespace,
 		Environment: cmp.Or(environment, defaultChoice), Profile: cmp.Or(opt.Profile, w.defaults.Current.Profile),
 		Services: inventory(rows, cfg.External), External: cfg.External,
 		Addons: []string{}, Jobs: []string{}, Blockers: []string{},
@@ -87,6 +88,9 @@ func Preview(home, environment, namespace string, opt config.Options, target clu
 	}
 	if err = plan.target(&w, target); err != nil {
 		return LaunchPlan{}, err
+	}
+	if cfg.Imported != nil {
+		plan.Unknowns = append(plan.Unknowns, "cloud permissions and data are outside the infrastructure export")
 	}
 	if cfg.Addons[config.MongoDB].Preset {
 		plan.Permissions = append(plan.Permissions, "retain MongoDB data and credentials")

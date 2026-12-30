@@ -461,5 +461,21 @@
   "Restore these defaults?": "Diese Vorgaben wiederherstellen?",
   "No changes.": "Keine Änderungen.",
   "Keep local %s = %s": "Lokal beibehalten %s = %s",
-  "Settings saved.": "Einstellungen gespeichert."
+  "Settings saved.": "Einstellungen gespeichert.",
+  "Import infrastructure": "Infrastruktur importieren",
+  "Review an environment export.": "Umgebungsexport prüfen.",
+  "Save these bindings for this checkout?": "Diese Zuordnungen für diesen Checkout speichern?",
+  "Environment export": "Umgebungsexport",
+  "Undo infrastructure import": "Infrastrukturimport rückgängig machen",
+  "Review the previous bindings.": "Vorherige Zuordnungen prüfen.",
+  "Restore these bindings for this checkout?": "Diese Zuordnungen für diesen Checkout wiederherstellen?",
+  "%s · %s · %s · %s": "%s · %s · %s · %s",
+  "Expires: %s": "Gültig bis: %s",
+  "Previous revision: %s": "Vorherige Revision: %s",
+  "Bindings saved.": "Zuordnungen gespeichert.",
+  "add": "hinzufügen",
+  "remove": "entfernen",
+  "change": "ändern",
+  "project": "Projekt",
+  "omit": "auslassen"
 }

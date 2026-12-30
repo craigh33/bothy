@@ -1,0 +1,15 @@
+apiVersion: bothy.dev/v1alpha1
+kind: Environment
+project: shop
+environment: team-dev
+source:
+  tool: terraform
+  stack: shop-dev
+  revision: build-482
+  expiresAt: '2099-01-01T00:00:00Z'
+resources:
+  orders: {type: postgres.database, secretRef: orders-client/uri}
+  receipts: {type: aws.s3.bucket, name: shop-dev-receipts}
+  jobs: {type: aws.sqs.queue, name: shop-dev-orders}
+  worker: {type: aws.lambda.function, artifactRef: order-worker}
+  payments: {type: https, url: https://payments.dev.example.com}
