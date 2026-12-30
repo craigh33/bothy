@@ -1,0 +1,8 @@
+services:
+  questdb:
+    image: questdb/questdb:10.4.0@sha256:0f76204aadafb6ce23a82807a272f219ad56a5685e78d6dbca71ef7478e85d00
+    ports:
+      - {target: 9000, host_ip: 127.0.0.1}
+    volumes: [orders:/var/lib/questdb]
+volumes:
+  orders: {}
