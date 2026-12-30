@@ -46,45 +46,40 @@ func TestMetricsLayout(t *testing.T) {
 	if err := settings.Apply(gui); err != nil {
 		t.Fatal(err)
 	}
-	history := map[string][]status.Usage{"api": {{CPU: 23, Memory: 65536}}}
-	d := dashboard{model: &viewmodel.Workspace{Selected: "api", History: history}}
-	d.model.View = app.Logs
-	d.model.Snapshot.Rows = []status.Service{{Name: "api", Usage: &history["api"][0]}}
-	w := test.NewWindow(d.detailContent())
+	w := gui.NewWindow("Bothy")
 	defer w.Close()
-	w.Resize(fyne.NewSize(800, 480))
+	d := newDashboard(t.Context(), w, app.Client{Home: t.TempDir()}, "dev")
+	defer d.model.Close()
 	w.Show()
-	d.updateDetails()
+	w.Resize(fyne.NewSize(1280, 800))
+	history := map[string][]status.Usage{"api": {{CPU: 23, Memory: 65536}}}
+	m := d.model
+	m.Current.File, m.Selected, m.History, m.View = "bothy.yaml", "api", history, app.Logs
+	m.Snapshot.Rows = []status.Service{{Name: "api", Usage: &history["api"][0]}}
+	d.render()
+	pos := gui.Driver().AbsolutePositionForObject
 	p := &d.details
-	original := gui.Driver().AbsolutePositionForObject(p.list).Y
-	d.model.View = app.Metrics
-	d.updateDetails()
-	bottom := gui.Driver().AbsolutePositionForObject(p.graphs).Y + p.graphs.Size().Height
-	top := gui.Driver().AbsolutePositionForObject(p.list).Y
-	if !p.graphs.Visible() || top <= original || top < bottom {
-		t.Fatalf("list %v, plot bottom %v, original %v", top, bottom, original)
+	if !p.graphs.Visible() || pos(p.graphs).X < pos(p.list).X+p.list.Size().Width ||
+		pos(p.list).Y < pos(d.table).Y+d.table.Size().Height {
+		t.Fatal("expected full-width table above output with plots to its right")
 	}
-	d.model.Page = viewmodel.ConsolePage
-	d.model.View = app.Logs
-	w.Resize(fyne.NewSize(1100, 500))
-	d.updateDetails()
-	start := gui.Driver().AbsolutePositionForObject(p.graphs).X
-	right := gui.Driver().AbsolutePositionForObject(p.list).X + p.list.Size().Width
-	if !p.graphs.Visible() || start < right {
-		t.Fatalf("console chart starts at %v, output ends at %v", start, right)
+	original := p.list.Size().Width
+	m.Page = viewmodel.ConsolePage
+	d.render()
+	if !p.graphs.Visible() || pos(p.graphs).X+p.graphs.Size().Width > pos(p.list).X ||
+		pos(p.graphs).Y < pos(d.console).Y+d.console.Size().Height {
+		t.Fatal("console must put metrics below the service list")
 	}
-	d.model.Page = viewmodel.WorkspacePage
-	d.model.View = app.Metrics
-	w.Resize(fyne.NewSize(800, 480))
-	d.model.Snapshot.Rows[0].Usage = nil
-	d.updateDetails()
-	if p.graphs.Visible() {
-		t.Fatal("chart still visible without a current sample")
+	m.Page = viewmodel.WorkspacePage
+	m.Snapshot.Rows[0].Usage = nil
+	d.render()
+	if p.graphs.Visible() || p.list.Size().Width <= original {
+		t.Fatal("missing measurements must release plot space")
 	}
-	d.model.View = app.Logs
-	d.updateDetails()
-	if p.graphs.Visible() || gui.Driver().AbsolutePositionForObject(p.list).Y != original {
-		t.Fatal("graph space left on logs tab")
+	m.Snapshot.Rows[0].Usage = &history["api"][0]
+	m.ToggleMetrics()
+	if p.graphs.Visible() || p.list.Size().Width <= original {
+		t.Fatal("hidden charts reserved output space")
 	}
 }
 

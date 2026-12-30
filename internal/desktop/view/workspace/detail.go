@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -32,7 +33,13 @@ type reading struct {
 
 type detailPanel struct {
 	owner                                    string
-	console                                  bool
+	overview                                 *container.Scroll
+	output                                   *fyne.Container
+	marks                                    map[app.View]*tab
+	shell, expand, find                      *widget.Button
+	wrap                                     *widget.Check
+	raw                                      []string
+	sourceRows                               []int
 	current                                  outputScope
 	saved                                    map[outputScope]reading
 	filter                                   *widget.Entry
@@ -49,7 +56,7 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 	p.saved = make(map[outputScope]reading)
 	d.selected = ui.Clipped("")
 	d.selected.TextStyle.Bold = true
-	d.selected.SizeName = theme.SizeNameSubHeadingText
+	d.selected.SizeName = theme.SizeNameText
 	p.actions = ui.Button(i18n.T("Actions"), theme.MenuDropDownIcon(), d.serviceMenu)
 	p.link = ui.Button("Grafana", theme.NavigateNextIcon(), func() {
 		if g := d.model.Snapshot.Grafana; g != nil && g.URL != "" {
@@ -71,8 +78,24 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 		}
 		d.model.Select(d.model.Selected, view)
 	})
-	p.search = container.NewBorder(nil, nil, p.previous, container.NewHBox(p.clear, copyButton), p.filter)
-	title := container.NewBorder(nil, nil, nil, container.NewHBox(p.link, p.collapse, p.actions), d.selected)
+	p.wrap = widget.NewCheck(i18n.T("Wrap lines"), func(bool) { d.refreshLines() })
+	p.search = container.NewBorder(nil, nil, p.previous, container.NewHBox(p.wrap, p.clear, copyButton), p.filter)
+	p.shell = ui.Button(i18n.T("Shell"), theme.ComputerIcon(), func() { d.tools.Show(app.Shell) })
+	p.expand = ui.Button("", theme.ViewFullScreenIcon(), d.expandOutput)
+	p.find = ui.Button("", theme.SearchIcon(), func() {
+		if p.search.Visible() {
+			p.filter.SetText("")
+			p.search.Hide()
+			p.body.Refresh()
+			return
+		}
+		p.search.Show()
+		p.body.Refresh()
+		d.window.Canvas().Focus(p.filter)
+	})
+	p.search.Hide()
+	p.marks = make(map[app.View]*tab)
+
 	p.tabs = make(map[app.View]*widget.Button)
 	tabs := container.NewHBox()
 	for _, v := range []struct {
@@ -81,33 +104,54 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 	}{{"Overview", app.Overview}, {"Logs", app.Logs}, {"Events", app.Events}} {
 		b := ui.Button(i18n.T(v.title), nil, func() { d.model.Select(d.model.Selected, v.view) })
 		p.tabs[v.view] = b
-		tabs.Add(b)
+		mark := &tab{}
+		p.marks[v.view] = mark
+		tabs.Add(mark.build(b))
 	}
 	p.list = ui.OutputList(&p.lines, false)
 	p.list.OnSelected = func(i int) {
 		p.list.UnselectAll()
 		if i >= 0 && i < len(p.lines) {
-			ui.Transcript(d.window, d.selected.Text, p.lines[i])
+			if len(p.sourceRows) > i {
+				i = p.sourceRows[i]
+			}
+			ui.Transcript(d.window, d.selected.Text, p.raw[i])
 		}
 	}
 	p.empty = ui.Clipped("")
 	p.empty.Alignment = fyne.TextAlignCenter
-	p.graphs = container.NewGridWithColumns(2)
+	p.graphs = container.NewVBox()
 	p.usage = ui.Clipped("")
 	p.usage.SizeName = theme.SizeNameCaptionText
 	p.usage.Importance = widget.LowImportance
+	p.overview = container.NewVScroll(container.NewVBox())
+	p.output = container.New(outputLayout{layout.NewStackLayout(), p}, p.list, container.NewCenter(p.empty))
+	actions := container.NewHBox(p.find, p.link, p.shell, p.collapse, p.actions, p.expand)
+	title := container.NewBorder(
+		nil,
+		nil,
+		nil,
+		actions,
+		container.New(&headingLayout{name: d.selected}, d.selected, tabs),
+	)
 	p.body = container.NewBorder(
-		container.NewVBox(title, tabs, p.search),
+		container.NewVBox(title, widget.NewSeparator(), p.search),
 		nil,
 		nil,
 		nil,
-		container.New(
-			&outputLayout{panel: p},
-			container.NewStack(p.list, container.NewCenter(p.empty)),
-			container.NewVBox(p.graphs, p.usage),
-		),
+		container.NewStack(p.output, p.overview),
 	)
 	return surface(p.body)
+}
+
+func (d *dashboard) expandOutput() {
+	if d.model.Page != viewmodel.ConsolePage {
+		d.model.Navigate(viewmodel.ConsolePage)
+		return
+	}
+	d.panes.expanded = !d.panes.expanded
+	d.body.Refresh()
+	d.updateSources()
 }
 
 func (d *dashboard) updateDetails() {
@@ -127,6 +171,7 @@ func (d *dashboard) updateDetails() {
 	}
 	changed := p.current != scope || p.owner != m.Current.Owner
 	if changed {
+		p.overview.ScrollToTop()
 		if p.owner != m.Current.Owner {
 			p.owner = m.Current.Owner
 			clear(p.saved)
@@ -152,19 +197,16 @@ func (d *dashboard) updateSources() {
 		active = app.Logs
 	}
 	external := m.Snapshot.ExternalOwner(m.Selected) != ""
+	compose := m.Snapshot.State.Compose != nil
 	for view, b := range p.tabs {
-		if external && view != app.Overview {
+		if (external || compose) && view != app.Overview {
 			b.Hide()
 			continue
 		}
 		b.Show()
-		b.Importance = widget.LowImportance
-		if view == active {
-			b.Importance = widget.HighImportance
-		}
-		b.Refresh()
+		p.marks[view].selectTab(view == active)
 	}
-	if m.View == app.Metrics || m.View == app.Warnings || external {
+	if m.View == app.Metrics || m.View == app.Warnings || external || compose {
 		p.actions.Hide()
 	} else {
 		p.actions.Show()
@@ -174,7 +216,11 @@ func (d *dashboard) updateSources() {
 			p.actions.Enable()
 		}
 	}
-	available := !external && m.Snapshot.Selected >= 0 && m.View != app.Metrics && m.View != app.Warnings
+	d.updateTools(!external && !compose && m.Snapshot.Selected >= 0 && m.View != app.Metrics && m.View != app.Warnings)
+	d.updateSearch(active)
+}
+func (d *dashboard) updateTools(available bool) {
+	m, p := d.model, &d.details
 	if available && slices.ContainsFunc(m.Snapshot.Rows, func(svc status.Service) bool {
 		return svc.Name == "lgtm" && svc.Source == "add-on"
 	}) {
@@ -182,7 +228,17 @@ func (d *dashboard) updateSources() {
 	} else {
 		p.link.Hide()
 	}
-	d.updateSearch(active)
+	p.shell.Hide()
+	p.expand.SetIcon(theme.ViewFullScreenIcon())
+	if m.Page == viewmodel.ConsolePage {
+		if d.panes != nil && d.panes.expanded {
+			p.expand.SetIcon(theme.ViewRestoreIcon())
+		}
+		if available && m.Busy == "" &&
+			slices.ContainsFunc(m.ServiceActions(), func(t app.Tool) bool { return t.ID == app.Shell }) {
+			p.shell.Show()
+		}
+	}
 }
 
 func (d *dashboard) updateSearch(active app.View) {
@@ -197,26 +253,40 @@ func (d *dashboard) updateSearch(active app.View) {
 	} else {
 		p.previous.Hide()
 	}
-	if active == app.Overview {
+	p.find.Hide()
+	switch {
+	case active == app.Overview:
 		p.search.Hide()
-	} else {
+	case m.Page == viewmodel.ConsolePage || m.View == app.Previous || m.View == app.Metrics || m.View == app.Warnings:
 		p.search.Show()
+	default:
+		p.find.Show()
+		if p.filter.Text != "" {
+			p.search.Show()
+		}
 	}
-	if m.Page == viewmodel.ConsolePage {
+	if m.Snapshot.State.Compose != nil || m.Snapshot.ExternalOwner(m.Selected) != "" {
+		p.collapse.Hide()
+	} else {
 		p.collapse.Show()
 		if m.HideMetrics {
 			p.collapse.SetIcon(theme.VisibilityIcon())
 		} else {
 			p.collapse.SetIcon(theme.VisibilityOffIcon())
 		}
+	}
+	if m.Page == viewmodel.ConsolePage {
+		p.wrap.Show()
 	} else {
-		p.collapse.Hide()
+		p.wrap.Hide()
 	}
 }
 
 func (d *dashboard) updateCharts() {
 	m, p := d.model, &d.details
-	p.console = m.Page == viewmodel.ConsolePage
+	if d.panes != nil {
+		defer func() { d.panes.measured = p.graphs.Visible() || p.usage.Visible() }()
+	}
 	history := m.Samples()
 	if len(history) == 0 {
 		p.graphs.Hide()
@@ -245,7 +315,21 @@ func (d *dashboard) updateCharts() {
 
 func (d *dashboard) refreshLines() {
 	p, m := &d.details, d.model
-	p.lines = viewmodel.Details(m.Snapshot, m.Selected, m.View, p.filter.Text)
+	if m.View == app.Overview {
+		p.output.Hide()
+		p.overview.Content = d.overviewContent()
+		p.overview.Show()
+		p.overview.Refresh()
+		p.raw, p.lines, p.sourceRows = nil, nil, nil
+		return
+	}
+	p.overview.Hide()
+	p.output.Show()
+	p.raw = viewmodel.Details(m.Snapshot, m.Selected, m.View, p.filter.Text)
+	p.lines, p.sourceRows = p.raw, nil
+	if p.wrap.Checked && p.wrap.Visible() {
+		p.wrapLines()
+	}
 	if p.filter.Text == "" {
 		p.clear.Hide()
 	} else {
@@ -254,6 +338,8 @@ func (d *dashboard) refreshLines() {
 	if len(p.lines) == 0 {
 		msg := "No output yet"
 		switch {
+		case m.Snapshot.State.Compose != nil:
+			msg = "Unavailable for Compose"
 		case p.filter.Text != "":
 			msg = "No matching lines"
 		case m.View == app.Overview:
@@ -298,8 +384,6 @@ func plot(label string, points []float64, unit string, role fyne.ThemeColorName)
 	const chartWidth, chartHeight = 90, 53
 	chart.SetMinSize(fyne.NewSize(chartWidth, chartHeight))
 	title := ui.Clipped(i18n.T("%s    %.1f %s", label, points[len(points)-1], unit))
-	legend := ui.Clipped(i18n.T("Peak %.1f %s", peak, unit))
-	legend.SizeName = theme.SizeNameCaptionText
-	legend.Importance = widget.LowImportance
-	return container.NewVBox(title, chart, legend)
+	title.TextStyle.Bold = true
+	return container.NewVBox(title, chart)
 }

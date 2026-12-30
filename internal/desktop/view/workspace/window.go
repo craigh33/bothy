@@ -44,13 +44,15 @@ type dashboard struct {
 	window                               fyne.Window
 	model                                *viewmodel.Workspace
 	version                              string
-	list                                 *widget.List
-	projects                             []workspace.State
 	history                              *library.Library
 	library                              *libraryview.View
 	opened                               uint64
 	workspaceNav, libraryNav, consoleNav *widget.Button
 	toolbar, active                      *fyne.Container
+	pageTabs                             [3]tab
+	returnDraft                          *widget.Button
+	consolePanel                         consolePanel
+	statusBar                            *fyne.Container
 	body                                 *fyne.Container
 	panes                                *panelLayout
 	console                              *widget.List
@@ -144,7 +146,7 @@ func newDashboard(ctx context.Context, w fyne.Window, client app.Client, version
 	d.tools = tools.Panel{Window: w, Client: client, Context: ctx, Sessions: &d.sessions, Model: d.model}
 	d.history = library.New(client.Home, fyne.CurrentApp().Preferences())
 	d.rebuild()
-	const windowWidth, windowHeight = 1160, 760
+	const windowWidth, windowHeight = 1280, 800
 	w.Resize(fyne.NewSize(windowWidth, windowHeight))
 	for _, binding := range []struct {
 		key fyne.KeyName
@@ -186,10 +188,7 @@ func (d *dashboard) poll() {
 	}
 }
 
-const (
-	navMargin    = 16
-	sidebarWidth = 204
-)
+const navMargin = 20
 
 func (d *dashboard) browse(address string) {
 	u, err := url.Parse(address)
@@ -215,9 +214,7 @@ func (d *dashboard) render() {
 		d.paused = false
 		d.panes.detail = false
 	}
-	d.projects = d.history.Entries(m.Workspaces, "")
 	d.library.Update(m.Workspaces, m.InventoryHint)
-	d.list.Refresh()
 	d.message.Importance = widget.MediumImportance
 	d.more.Hide()
 	if m.Busy == "" && m.Problem != "" {
@@ -270,7 +267,13 @@ func (d *dashboard) rebuild() {
 		Open: func() { d.tools.Show(app.OpenProject) }, Create: func() { d.tools.Show(app.Init) },
 		Refresh: d.model.RefreshInventory, Choose: d.choose,
 	})
-	d.welcome = d.library.Container
+	d.returnDraft = ui.Button(
+		i18n.T("Review unsaved changes"),
+		theme.NavigateBackIcon(),
+		func() { d.model.Navigate(viewmodel.WorkspacePage) },
+	)
+	d.returnDraft.Hide()
+	d.welcome = container.NewBorder(d.returnDraft, nil, nil, nil, d.library.Container)
 	d.workspace = d.workspaceContent()
 	d.workspace.Hide()
 	d.more = ui.Button(
@@ -280,9 +283,10 @@ func (d *dashboard) rebuild() {
 	)
 	d.more.Hide()
 	d.footer = container.NewBorder(nil, nil, nil, d.more, d.message)
-	main := container.NewBorder(d.navigation(), d.footer, nil, nil, container.NewStack(d.welcome, d.workspace))
+	pages := container.NewStack(d.welcome, d.workspace)
+	main := container.NewBorder(d.navigation(), d.footer, nil, nil, inset(navMargin, gap, pages))
 	w.SetPadded(false)
-	w.SetContent(inset(navMargin, navMargin, main))
+	w.SetContent(main)
 
 	d.panes.detail = wasDetail
 	if old.filter != nil {

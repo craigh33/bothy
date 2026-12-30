@@ -17,7 +17,10 @@ func (m *Workspace) Navigate(page Page) {
 		return
 	}
 	m.Page = page
-	if page == ConsolePage && m.View != app.Logs && m.View != app.Previous && m.View != app.Events {
+	if page == ConsolePage && m.Snapshot.ExternalOwner(m.Selected) == "" && m.Snapshot.State.Compose == nil &&
+		m.View != app.Logs &&
+		m.View != app.Previous &&
+		m.View != app.Events {
 		m.Select(m.Selected, app.Logs)
 		return
 	}
@@ -30,17 +33,15 @@ func (m *Workspace) Navigate(page Page) {
 // ChartsVisible limits optional measurements to a visible inspector.
 func (m *Workspace) ChartsVisible() bool {
 	switch m.Page {
-	case WorkspacePage:
-		return m.View == app.Overview || m.View == app.Metrics
-	case ConsolePage:
-		return !m.HideMetrics
+	case WorkspacePage, ConsolePage:
+		return !m.HideMetrics && m.Snapshot.State.Compose == nil && m.View != app.Warnings
 	case LibraryPage:
 		return false
 	}
 	return false
 }
 
-// ToggleMetrics expands or collapses the console's service measurements.
+// ToggleMetrics expands or collapses the dashboard’s service measurements.
 func (m *Workspace) ToggleMetrics() {
 	m.HideMetrics = !m.HideMetrics
 	if !m.HideMetrics {

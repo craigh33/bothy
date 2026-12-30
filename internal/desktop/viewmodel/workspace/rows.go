@@ -2,6 +2,9 @@ package workspace
 
 import (
 	"fmt"
+	"maps"
+	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/craigh33/bothy/internal/app"
@@ -21,6 +24,8 @@ const (
 // Row keeps the requested project state separate from the observed deployment.
 type Row struct {
 	Name, Source, Ready, Ports string
+	CPU, Memory, Address       string
+	Restarts                   int
 	State                      Health
 	Saved, Overridden, Stale   bool
 	Selection                  int
@@ -80,6 +85,21 @@ func (r *Row) observe(svc status.Service, err error) {
 	r.Source = svc.Source
 	r.Stale = err != nil
 	r.State = Health(svc.Status)
+	r.Restarts = svc.Restarts
+	if svc.Usage != nil && err == nil {
+		const mib = 1 << 20
+		r.CPU = fmt.Sprintf("%.0f mCPU", svc.Usage.CPU)
+		r.Memory = fmt.Sprintf("%.0f MiB", float64(svc.Usage.Memory)/mib)
+	}
+	if err == nil && svc.Status != "PortOffline" {
+		for _, k := range slices.Sorted(maps.Keys(svc.Endpoints)) {
+			address := svc.Endpoints[k]
+			if u, e := url.Parse(address); e == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https") {
+				r.Address = address
+				break
+			}
+		}
+	}
 	r.Ready = fmt.Sprintf("%d/%d", svc.Ready, svc.Desired)
 	r.Ports = strings.Join(svc.Ports, ", ")
 }

@@ -30,10 +30,10 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	d.watch = ui.Button("", theme.VisibilityIcon(), nil)
 	d.header = container.NewBorder(
 		nil,
-		d.phase,
+		nil,
 		nil,
 		container.NewCenter(container.NewHBox(d.watch, d.lifecycle, d.launch)),
-		d.name,
+		container.New(&headingLayout{name: d.name}, d.name, d.phase),
 	)
 	d.readAt = ui.Clipped("")
 	d.readAt.SizeName = theme.SizeNameCaptionText
@@ -48,21 +48,22 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	})
 	d.warning = ui.Button(i18n.T("Warnings"), theme.WarningIcon(), func() { d.showScope(app.Warnings) })
 	d.metrics = ui.Button(i18n.T("Metrics"), theme.GridIcon(), func() { d.showScope(app.Metrics) })
-	foot := container.NewBorder(
+	d.statusBar = container.NewBorder(
 		nil,
 		nil,
 		container.NewHBox(d.pause, d.refresh),
-		container.NewHBox(d.metrics, d.warning),
+		container.NewHBox(widget.NewLabel(i18n.T("Workspace")), widget.NewSeparator(), d.metrics, d.warning),
 		d.readAt,
 	)
-	top := container.NewVBox(d.header, d.pendingChanges())
+	foot := container.NewStack(d.statusBar, d.pendingChanges())
 	d.panes = &panelLayout{model: d.model}
 	compact := widget.NewButtonWithIcon("", theme.NavigateNextIcon(), nil)
 	compact.OnTapped = func() { d.panes.detail = !d.panes.detail; d.body.Refresh() }
 	d.panes.switcher = compact
-	d.body = container.New(d.panes, d.servicesContent(), d.consoleContent(), d.detailContent(), compact)
-	main := container.NewBorder(top, foot, nil, nil, d.body)
-	return container.New(&railLayout{model: d.model}, d.sidebar(), main)
+	inspector := d.detailContent()
+	charts := surface(container.NewVBox(d.details.graphs, d.details.usage))
+	d.body = container.New(d.panes, d.servicesContent(), d.consoleContent(), inspector, charts, compact)
+	return container.NewBorder(inset(0, gap, d.header), foot, nil, nil, d.body)
 }
 
 func (d *dashboard) showScope(view app.View) {
@@ -84,6 +85,11 @@ func (d *dashboard) workspaceMenu() {
 	items = append(items, fyne.NewMenuItem(i18n.T("Start with options"), func() { d.tools.Show(app.Up) }),
 		fyne.NewMenuItem(i18n.T("Develop with options"), func() { d.tools.Show(app.Dev) }),
 		fyne.NewMenuItem(i18n.T("Project file"), func() { ui.Transcript(d.window, w.State.String(), w.File) }))
+	if d.version != "" {
+		version := fyne.NewMenuItem("Bothy "+d.version, nil)
+		version.Disabled = true
+		items = append(items, fyne.NewMenuItemSeparator(), version)
+	}
 	menu := fyne.NewMenu(w.State.String(), items...)
 	pop := widget.NewPopUpMenu(menu, d.window.Canvas())
 	pop.ShowAtRelativePosition(fyne.NewPos(0, d.launch.Size().Height), d.launch)
@@ -113,7 +119,7 @@ func (d *dashboard) updateActions() {
 				continue
 			}
 			button.Importance = widget.MediumImportance
-			button.SetIcon(theme.MediaStopIcon())
+			button.SetIcon(theme.NewErrorThemedResource(theme.MediaStopIcon()))
 		default:
 			button = d.watch
 		}
@@ -128,12 +134,23 @@ func (d *dashboard) updateActions() {
 			b.Enable()
 		}
 	}
+	if m.Page == viewmodel.ConsolePage {
+		d.watch.Hide()
+		d.lifecycle.Hide()
+	}
 	d.header.Refresh()
 	d.updateReadTime()
 }
 
 func (d *dashboard) updateReadTime() {
 	m := d.model
+	if m.Snapshot.State.Compose != nil {
+		d.metrics.Hide()
+		d.warning.Hide()
+	} else {
+		d.metrics.Show()
+		d.warning.Show()
+	}
 	if d.paused {
 		d.pause.SetIcon(theme.MediaPlayIcon())
 		d.readAt.SetText(i18n.T("Refresh paused"))
@@ -225,5 +242,5 @@ func (d *dashboard) serviceMenu() {
 }
 
 func (d *dashboard) copyDetails() {
-	fyne.CurrentApp().Clipboard().SetContent(strings.Join(d.details.lines, "\n"))
+	fyne.CurrentApp().Clipboard().SetContent(strings.Join(d.details.raw, "\n"))
 }

@@ -92,16 +92,7 @@ func overview(s app.Snapshot, name string) []string {
 		for _, pod := range r.Pods {
 			lines = append(lines, fmt.Sprintf("%s    %s    %s", pod.Name, pod.Phase, pod.Node))
 		}
-		if r.Status == "PortOffline" {
-			if s.State.Phase == "watching" {
-				lines = append(lines, i18n.T("Waiting for dev to reconnect."))
-			} else {
-				lines = append(lines, i18n.T("Port forward offline. Use Repair port forwards in Tools."))
-			}
-		}
-		if r.AgentLaunch {
-			lines = append(lines, i18n.T("Started in agent mode"))
-		}
+		lines = append(lines, serviceNotes(s, r)...)
 		if r.Context != "" {
 			lines = append(lines, r.Context+"    ·    "+r.Namespace)
 		}
@@ -114,6 +105,21 @@ func overview(s app.Snapshot, name string) []string {
 	}
 	lines = append(lines, savedSettings(s, name)...)
 	lines = append(lines, sharing.Lines(s.Preview(name), s.Updated, i18n.T)...)
+	return lines
+}
+
+func serviceNotes(s app.Snapshot, r status.Service) []string {
+	var lines []string
+	if r.Status == "PortOffline" {
+		if s.State.Phase == "watching" {
+			lines = append(lines, i18n.T("Waiting for dev to reconnect."))
+		} else {
+			lines = append(lines, i18n.T("Port forward offline. Use Repair port forwards in Tools."))
+		}
+	}
+	if r.AgentLaunch {
+		lines = append(lines, i18n.T("Started in agent mode"))
+	}
 	return lines
 }
 

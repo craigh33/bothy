@@ -29,7 +29,7 @@ func TestServiceLabels(t *testing.T) {
 	}
 	row := viewmodel.Row{Name: "local", Source: "local", State: viewmodel.Ready, Ports: "3000", Ready: "1/1"}
 	l.update(row)
-	if l.name.Text != "local" || l.source.Text != "lokal · 3000" || l.health.Text != "Bereit" || l.ready.Text != "1/1" {
+	if l.name.Text != "local" || l.source.Text != "lokal" || l.health.Text != "Bereit" || l.ready.Text != "1/1" {
 		t.Fatal(l.name.Text, l.source.Text, l.health.Text, l.ready.Text)
 	}
 	if l.health.Importance != widget.SuccessImportance {
@@ -89,5 +89,28 @@ func TestServiceMessages(t *testing.T) {
 	d.updateRows()
 	if d.services.status.Text != "Veraltet · 14:03:00" || !d.services.retry.Visible() {
 		t.Fatal(d.services.status.Text)
+	}
+}
+
+func TestServiceSwitch(t *testing.T) {
+	test.NewTempApp(t)
+	toggle := newSwitch()
+	var tapped string
+	for _, row := range []viewmodel.Row{{Name: "api", Enabled: true}, {Name: "worker"}} {
+		toggle.bind(row, func() { tapped = row.Name })
+		test.Tap(toggle)
+		label := "Off"
+		if row.Enabled {
+			label = "On"
+		}
+		if tapped != row.Name || toggle.AccessibilityLabel() != row.Name+" · "+label {
+			t.Fatal(tapped, toggle.AccessibilityLabel())
+		}
+	}
+	toggle.Disable()
+	tapped = ""
+	test.Tap(toggle)
+	if tapped != "" {
+		t.Fatal("disabled switch fired", tapped)
 	}
 }

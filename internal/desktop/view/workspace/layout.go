@@ -4,7 +4,6 @@ package workspace
 
 import (
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -12,32 +11,12 @@ import (
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 )
 
-// Library remains accessible through navigation when the rail will not fit.
-type railLayout struct{ model *viewmodel.Workspace }
-
-func (l *railLayout) MinSize(objects []fyne.CanvasObject) fyne.Size { return objects[1].MinSize() }
-
-func (l *railLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	rail, main := objects[0], objects[1]
-	const panelWidth = 60
-	var left float32
-	if l.model.Page == viewmodel.WorkspacePage &&
-		size.Width >= rail.MinSize().Width+max(main.MinSize().Width, panelWidth*theme.TextSize())+navMargin {
-		rail.Show()
-		rail.Resize(fyne.NewSize(rail.MinSize().Width, size.Height))
-		left = rail.MinSize().Width + navMargin
-	} else {
-		rail.Hide()
-	}
-	main.Move(fyne.NewPos(left, 0))
-	main.Resize(fyne.NewSize(size.Width-left, size.Height))
-}
-
-// panelLayout replaces the split with a single pane and a back button at large type sizes.
+// panelLayout keeps the table and inspector independently scrollable.
+// Only a single copy of the plots exists as they change position between pages.
 type panelLayout struct {
-	model    *viewmodel.Workspace
-	switcher *widget.Button
-	detail   bool
+	model                      *viewmodel.Workspace
+	switcher                   *widget.Button
+	detail, expanded, measured bool
 }
 
 func (l *panelLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
@@ -49,33 +28,81 @@ func (l *panelLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 }
 
 func (l *panelLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	services, console, inspector := objects[0], objects[1], objects[2]
-	left, hidden := services, console
-	const serviceWidth, inspectorWidth, consoleWidth = 29, 27, 14
-	units := float32(serviceWidth)
+	services, console, inspector, charts := objects[0], objects[1], objects[2], objects[3]
 	if l.model.Page == viewmodel.ConsolePage {
-		left, hidden = console, services
-		units = consoleWidth
+		services.Hide()
+		l.console(console, inspector, charts, size)
+		return
 	}
-	hidden.Hide()
-	minLeft := max(left.MinSize().Width, units*theme.TextSize())
-	minRight := max(inspector.MinSize().Width, inspectorWidth*theme.TextSize())
-	if size.Width < minLeft+minRight+sectionPadding {
-		l.single(left, inspector, size)
+	console.Hide()
+	const minRows = 4
+	minTable := services.MinSize().Height + float32(minRows-1)*theme.TextSize()
+	minOutput := inspector.MinSize().Height + theme.TextSize()
+	if size.Height < minTable+minOutput+sectionPadding ||
+		size.Width < max(services.MinSize().Width, inspector.MinSize().Width) {
+		charts.Hide()
+		l.single(services, inspector, size)
 		return
 	}
 	l.switcher.Hide()
-	left.Show()
+	services.Show()
 	inspector.Show()
-	width := minLeft
-	if left == services {
-		const proportion = 0.54
-		width = max(minLeft, min(size.Width*proportion, size.Width-minRight-sectionPadding))
+	const tableShare = 0.56
+	height := min(max(minTable, size.Height*tableShare), size.Height-minOutput-sectionPadding)
+	services.Move(fyne.NewPos(0, 0))
+	services.Resize(fyne.NewSize(size.Width, height))
+	y := height + sectionPadding
+	width := size.Width
+	const plotUnits = 21
+	plotWidth := plotUnits * theme.TextSize()
+	if l.measured && size.Height-y >= charts.MinSize().Height &&
+		width-plotWidth-sectionPadding >= inspector.MinSize().Width {
+		width -= plotWidth + sectionPadding
+		charts.Move(fyne.NewPos(width+sectionPadding, y))
+		charts.Resize(fyne.NewSize(plotWidth, size.Height-y))
+		charts.Show()
+	} else {
+		charts.Hide()
 	}
-	left.Move(fyne.NewPos(0, 0))
-	left.Resize(fyne.NewSize(width, size.Height))
-	inspector.Move(fyne.NewPos(width+sectionPadding, 0))
-	inspector.Resize(fyne.NewSize(size.Width-width-sectionPadding, size.Height))
+	inspector.Move(fyne.NewPos(0, y))
+	inspector.Resize(fyne.NewSize(width, size.Height-y))
+}
+
+func (l *panelLayout) console(list, inspector, charts fyne.CanvasObject, size fyne.Size) {
+	const sidebarUnits = 18
+	sidebar := max(sidebarUnits*theme.TextSize(), list.MinSize().Width)
+	if l.expanded {
+		charts.Hide()
+		l.switcher.Hide()
+		list.Hide()
+		inspector.Show()
+		inspector.Move(fyne.NewPos(0, 0))
+		inspector.Resize(size)
+		return
+	}
+	if size.Width < sidebar+sectionPadding+inspector.MinSize().Width {
+		charts.Hide()
+		l.single(list, inspector, size)
+		return
+	}
+	l.switcher.Hide()
+	list.Show()
+	inspector.Show()
+	height := size.Height
+	chartHeight := charts.MinSize().Height
+	const serviceLines = 6
+	if l.measured && height-chartHeight-sectionPadding >= list.MinSize().Height+serviceLines*theme.TextSize() {
+		height -= chartHeight + sectionPadding
+		charts.Move(fyne.NewPos(0, height+sectionPadding))
+		charts.Resize(fyne.NewSize(sidebar, chartHeight))
+		charts.Show()
+	} else {
+		charts.Hide()
+	}
+	list.Move(fyne.NewPos(0, 0))
+	list.Resize(fyne.NewSize(sidebar, height))
+	inspector.Move(fyne.NewPos(sidebar+sectionPadding, 0))
+	inspector.Resize(fyne.NewSize(size.Width-sidebar-sectionPadding, size.Height))
 }
 
 func (l *panelLayout) single(left, right fyne.CanvasObject, size fyne.Size) {
@@ -120,60 +147,42 @@ func (*navLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	room := actions.Position().X - gap
 	needed := brand.MinSize().Width
 	if sections.Visible() {
-		needed += sections.MinSize().Width + gap
+		needed += sections.MinSize().Width + navMargin
 	}
 	if room >= needed {
 		brand.Show()
 		brand.Resize(brand.MinSize())
-		left = brand.Size().Width + gap
+		brand.Move(fyne.NewPos(0, (size.Height-brand.Size().Height)/2))
+		left = brand.Size().Width + navMargin
 	} else {
 		brand.Hide()
 	}
 	if sections.Visible() {
 		sections.Resize(sections.MinSize())
-		sections.Move(fyne.NewPos(left+(room-left-sections.Size().Width)/2, (size.Height-sections.Size().Height)/2))
+		sections.Move(fyne.NewPos(left, (size.Height-sections.Size().Height)/2))
 	}
 }
 
-// In Console keep log lines beside the resource plots. On smaller screens
-// reserve the available width for output before stacking optional charts.
-type outputLayout struct{ panel *detailPanel }
+type headingLayout struct{ name *widget.Label }
 
-func (*outputLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
-	return objects[0].MinSize().Max(fyne.NewSize(0, theme.TextSize()*3))
+func (*headingLayout) MinSize(o []fyne.CanvasObject) fyne.Size {
+	minSize := o[0].MinSize().Max(o[1].MinSize())
+	minSize.Width += gap + theme.TextSize()*3
+	return minSize
 }
-
-func (l *outputLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	list, charts := objects[0], objects[1]
-	p := l.panel
-	const sideWidth, wideWidth = 18, 52
-	wide := size.Width > wideWidth*theme.TextSize() && p.console
-	if p.graphs.Visible() || p.usage.Visible() {
-		if wide {
-			p.graphs.Layout = layout.NewVBoxLayout()
-		} else {
-			p.graphs.Layout = layout.NewGridLayoutWithColumns(2)
-		}
-		charts.Resize(fyne.NewSize(size.Width, charts.MinSize().Height))
-		if wide && size.Height >= charts.MinSize().Height {
-			charts.Show()
-			width := sideWidth * theme.TextSize()
-			charts.Resize(fyne.NewSize(width, charts.MinSize().Height))
-			charts.Move(fyne.NewPos(size.Width-width, 0))
-			list.Move(fyne.NewPos(0, 0))
-			list.Resize(fyne.NewSize(size.Width-width-sectionPadding, size.Height))
-			return
-		}
-		top := charts.MinSize().Height + gap
-		if size.Height > top+theme.TextSize()*2 {
-			charts.Show()
-			charts.Move(fyne.NewPos(0, 0))
-			list.Move(fyne.NewPos(0, top))
-			list.Resize(fyne.NewSize(size.Width, size.Height-top))
-			return
-		}
-	}
-	charts.Hide()
-	list.Move(fyne.NewPos(0, 0))
-	list.Resize(size)
+func (l *headingLayout) Layout(o []fyne.CanvasObject, size fyne.Size) {
+	name, phase := o[0], o[1]
+	const maxName = 0.52
+	width := min(
+		size.Width*maxName, max(0, size.Width-phase.MinSize().Width-gap),
+		fyne.MeasureText(
+			l.name.Text,
+			theme.Size(l.name.SizeName),
+			fyne.TextStyle{Bold: true},
+		).Width+2*theme.InnerPadding()+theme.TextSize(),
+	)
+	name.Move(fyne.NewPos(0, 0))
+	name.Resize(fyne.NewSize(width, size.Height))
+	phase.Move(fyne.NewPos(width+gap, (size.Height-phase.MinSize().Height)/2))
+	phase.Resize(fyne.NewSize(max(0, size.Width-width-gap), phase.MinSize().Height))
 }

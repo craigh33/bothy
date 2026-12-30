@@ -4,7 +4,9 @@ package workspace
 
 import (
 	"strconv"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
@@ -83,6 +85,12 @@ func checkToolbar(t *testing.T, d *dashboard) {
 		sections.Position().X+sections.Size().Width > actions.Position().X {
 		t.Fatalf("page %v overlapping navigation at %v", page, sections.Position())
 	}
+	if page == viewmodel.ConsolePage {
+		if d.watch.Visible() || d.lifecycle.Visible() {
+			t.Fatal("workspace actions shown on Console")
+		}
+		return
+	}
 	if page == viewmodel.LibraryPage {
 		return
 	}
@@ -108,5 +116,40 @@ func TestRetryLaunch(t *testing.T) {
 	cancel, ok := d.window.Canvas().Focused().(*widget.Button)
 	if !ok || cancel.Text != i18n.T("Cancel") {
 		t.Fatal("review must focus cancel")
+	}
+}
+
+func TestWrapLines(t *testing.T) {
+	d := scaledDashboard(t, 100)
+	m, p := d.model, &d.details
+	m.Page, m.View, m.Selected = viewmodel.ConsolePage, app.Logs, "api"
+	line := strings.Repeat("a界", 30)
+	m.Snapshot.Logs = []string{line, strings.Repeat("界", 512), "last"}
+	d.render()
+	p.wrap.SetChecked(true)
+	p.output.Resize(fyne.NewSize(220, 160))
+	if len(p.lines) <= len(p.raw) || len(p.lines) != len(p.sourceRows) {
+		t.Fatal("not wrapped", p.lines)
+	}
+	var joined strings.Builder
+	for i, line := range p.lines {
+		if !utf8.ValidString(line) {
+			t.Fatal(line)
+		}
+		if p.sourceRows[i] == 0 {
+			joined.WriteString(line)
+		}
+	}
+	if joined.String() != line || p.sourceRows[len(p.lines)-1] != 2 {
+		t.Fatal(p.lines, p.sourceRows)
+	}
+	before := len(p.lines)
+	p.output.Resize(fyne.NewSize(740, 160))
+	if len(p.lines) >= before {
+		t.Fatal("did not reflow", before, len(p.lines))
+	}
+	d.copyDetails()
+	if fyne.CurrentApp().Clipboard().Content() != strings.Join(m.Snapshot.Logs, "\n") {
+		t.Fatal("copied wrapped previews")
 	}
 }

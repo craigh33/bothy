@@ -155,3 +155,32 @@ func TestCanOpenPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestDescribe(t *testing.T) {
+	const image = "registry.example.com/team/service@sha256:deadbeef"
+	s := app.Snapshot{
+		Selections: []workspace.ServiceSelection{{Name: "web", Image: image}},
+		Rows: []status.Service{
+			{Name: "api"},
+			{
+				Name:      "web",
+				Status:    "Ready",
+				Ready:     1,
+				Desired:   1,
+				Context:   "kind-shop",
+				Namespace: "team",
+				Pods:      []status.Pod{{Name: "web-1", Phase: "Running"}},
+			},
+		},
+	}
+	info := Describe(s, "web")
+	if info.Image != image || info.Ready != "1/1" || !slices.Contains(info.Metadata, Field{"Phase", "Running"}) ||
+		!slices.Contains(info.Metadata, Field{"Namespace", "team"}) {
+		t.Fatal(info)
+	}
+	s.Err = errors.New("stale")
+	info = Describe(s, "web")
+	if info.Ready != "" || info.Image != image || len(info.Metadata) > 0 {
+		t.Fatal(info)
+	}
+}
