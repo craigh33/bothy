@@ -2,7 +2,7 @@
 
 [Install Bothy](tutorials/getting-started.md#install) and [run the welcome API](tutorials/getting-started.md#run-the-welcome-api), or [configure your own application](tutorials/getting-started.md#configure-your-own-project). Commit [`.bothy/bothy.yaml`](reference/projects.md#files-and-overrides) so teammates can start the workspace with `bothy up`.
 
-These pages follow `main`. Run `bothy version` and [check the guide for your release](tutorials/getting-started.md#install).
+These pages follow `main`. Run `bothy version` to check your CLI, or browse the [v0.9.0 documentation](https://github.com/craigh33/bothy/tree/v0.9.0/docs).
 
 ## Start with what you have
 

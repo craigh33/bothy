@@ -6,7 +6,7 @@ Keep `bothy.yaml` portable. Set [`context`](../tutorials/getting-started.md#choo
 
 ## Try an existing cluster
 
-[Build Bothy from `main`](../tutorials/getting-started.md#install-with-go) and enable Kubernetes in Docker Desktop. The v0.8.0 release supports managed Kind and Apple Container clusters only. In an empty directory, try a published image.
+[Install Bothy](../tutorials/getting-started.md#install) and enable Kubernetes in Docker Desktop. In an empty directory, try a published image.
 
 ```sh
 bothy providers

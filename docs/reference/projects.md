@@ -116,7 +116,7 @@ projects:
 
 To rebuild one service while keeping another at the version built by CI, copy the trusted JSON from [`skaffold build --file-output=builds.json`](https://skaffold.dev/docs/references/cli/#skaffold-build) into the config directory. Bothy reads the file when selecting a published source. Disabled projects and local builds skip it.
 
-Try [the example](../../examples/artifacts) with a [build from `main`](../tutorials/getting-started.md#install-with-go). Its [sample result](../../examples/artifacts/builds.json) pins BusyBox as the worker. The API uses the [welcome project](../../examples/welcome/api).
+Try [the example](../../examples/artifacts). Its [sample result](../../examples/artifacts/builds.json) pins BusyBox as the worker. The API uses the [welcome project](../../examples/welcome/api).
 
 ```yaml
 name: artifacts

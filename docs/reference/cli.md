@@ -158,7 +158,7 @@ Use `bothy addons` to see local services and ports. Filter by [cloud provider](.
 
 ## Share workspace settings
 
-Use a preset to give a teammate the same starting point before either of you runs a cluster. Start in the [two-service project](../tutorials/getting-started.md#share-code-across-services) with Git and a credential-free HTTPS or Git SSH `origin`. These commands need a [build from source](../tutorials/getting-started.md#install-with-go).
+Use a preset to give a teammate the same starting point before either of you runs a cluster. Start in the [two-service project](../tutorials/getting-started.md#share-code-across-services) with Git and a credential-free HTTPS or Git SSH `origin`.
 
 ### Export from your checkout
 

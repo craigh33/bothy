@@ -2,8 +2,8 @@ class Bothy < Formula
   desc "Run and watch local Kubernetes development stacks"
   homepage "https://github.com/craigh33/bothy"
   url "https://github.com/craigh33/bothy.git",
-      tag:      "v0.8.0",
-      revision: "11b7c1696b05fbab91add743de1c60883c387a4b"
+      tag:      "v0.9.0",
+      revision: "43cc227c7fffc912d6fbc63bb4c33fb138b784d7"
   head "https://github.com/craigh33/bothy.git", branch: "main"
 
   depends_on "go" => :build
@@ -18,8 +18,7 @@ class Bothy < Formula
 
   def install
     ldflags = "-X main.version=v#{version}" unless build.head?
-    target = File.exist?("cmd/main.go") ? "./cmd" : "."
-    system "go", "build", *std_go_args(ldflags:, output: libexec/"bothy"), target
+    system "go", "build", *std_go_args(ldflags:, output: libexec/"bothy"), "./cmd"
     (bin/"bothy").write_env_script libexec/"bothy", PATH: "#{formula_opt_bin("helm@3")}:$PATH"
   end
 

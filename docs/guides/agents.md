@@ -4,7 +4,7 @@
 
 The [Bothy skill](../../.agents/skills/bothy/SKILL.md) helps a coding agent inspect an application, write `bothy.yaml` and diagnose a workspace. Bothy runs without an AI account or model. The skill gives instructions to an external agent.
 
-Use the CLI and skill from [the same checkout of `main`](../tutorials/getting-started.md#install-with-go). On the machine where the agent runs, check `bothy version` and `bothy --help`. Homebrew’s v0.8.0 lacks commands such as `bothy providers`, `bothy services` and `bothy wait`.
+[Install Bothy](../tutorials/getting-started.md#install) and use the skill from the matching release. For the Homebrew CLI, use the [v0.9.0 skill](https://github.com/craigh33/bothy/tree/v0.9.0/.agents/skills/bothy). Check `bothy version` and `bothy --help` on the machine where the agent runs.
 
 ## Permissions and data
 

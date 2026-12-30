@@ -4,7 +4,7 @@
 
 [The shop](../../examples/shop/bothy.yaml) runs a PostgreSQL migration, a PostgREST API and a worker. A request creates an order and the worker marks it processed. The [image digests](../../examples/shop/builds.json) are the same in every checkout. Bothy generates database credentials for each workspace.
 
-Use a disposable Kind cluster, a trusted checkout, [Bothy built from `main`](../tutorials/getting-started.md#install-with-go) and `jq`. The API allows anonymous order reads and inserts. Keep it on the test cluster. Give each job its own checkout and writable `BOTHY_HOME`. Use a trusted kubeconfig that grants access to the disposable cluster only.
+Use a disposable Kind cluster, a trusted checkout, [Bothy](../tutorials/getting-started.md#install) and `jq`. The API allows anonymous order reads and inserts. Keep it on the test cluster. Give each job its own checkout and writable `BOTHY_HOME`. Use a trusted kubeconfig that grants access to the disposable cluster only.
 
 ## Check one order
 
