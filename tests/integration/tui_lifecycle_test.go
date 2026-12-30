@@ -91,7 +91,7 @@ projects:
 		d.press(t, "\x1b[C\r")
 		d.wait(t, "y confirm")
 		d.press(t, "y")
-		d.wait(t, "t services")
+		d.wait(t, "F1 Workspace")
 		waitForDashboardState(t, &w, "running", "api", "web")
 		if w.State.Profile != "site" {
 			t.Fatal("expected profile from the launch form", w.State.Profile)

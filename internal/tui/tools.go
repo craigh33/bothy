@@ -33,7 +33,7 @@ type toolsPanel struct {
 
 func (d *dashboardSession) openTools() {
 	if d.editor != nil && d.editor.Changed() {
-		d.editor.problem = "Save or cancel service changes first."
+		d.editor.problem = saveFirst
 		return
 	}
 	w := workspace.Workspace{Home: d.w.Home}
