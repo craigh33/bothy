@@ -8,7 +8,7 @@ The Make targets run Bothy’s Go code from the root of this repository. They re
 
 Set `deploy: true` to enable a project and `build: true` to build it. Use `make build` for a build only, or `make dev DEV_FLAGS=--published` to use published images for all projects. The CLI’s `repo` and `connect` settings for image presets belong in `bothy.yaml`.
 
-Install Go 1.24+, Make, kubectl, Kustomize, Skaffold 2.25 and Kind. On macOS, `make install` uses the [Brewfile](../../configs/Brewfile) to install the tools and build Bothy.
+Install Go 1.24+, Make, kubectl, Kustomize, Skaffold 2.25 and Kind. With Homebrew, `make install` uses the [Brewfile](../../configs/Brewfile) to install the tools, Docker CLI, Buildx, Compose and Helm 3, then builds Bothy. For Helm projects using this source build, run `export PATH="$(brew --prefix helm@3)/bin:$PATH"`. Start your preferred Docker engine separately.
 
 ```sh
 make dev-config

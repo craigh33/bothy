@@ -53,6 +53,7 @@ func TestKind(t *testing.T) {
 	t.Run("watch-config", k.watchConfig)
 	t.Run("dashboard-lifecycle", k.dashboardLifecycle)
 	t.Run("cloud", k.cloud)
+	t.Run("notifications", k.notifications)
 	t.Run("welcome", k.welcome)
 	t.Run("artifacts", k.artifacts)
 	t.Run("shop", k.shop)

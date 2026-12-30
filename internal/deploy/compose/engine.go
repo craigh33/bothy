@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+
+	"github.com/craigh33/bothy/internal/host/command"
 )
 
 const loopback = "127.0.0.1"
@@ -46,10 +48,15 @@ func Connect(ctx context.Context, runner Runner) (Engine, error) {
 }
 
 func (e Engine) output(ctx context.Context, input io.Reader, args ...string) (string, error) {
-	if e.Context != "" {
-		args = append([]string{"--context", e.Context}, args...)
+	var cmd *exec.Cmd
+	if args[0] == Runtime {
+		cmd = command.DockerPlugin(ctx, Runtime, args[1:]...)
+	} else {
+		cmd = exec.CommandContext(ctx, "docker", args...)
 	}
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	if e.Context != "" {
+		cmd.Args = slices.Insert(cmd.Args, 1, "--context", e.Context)
+	}
 	cmd.Stdin = input
 	cmd.Stderr = io.Discard
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "COMPOSE_") })

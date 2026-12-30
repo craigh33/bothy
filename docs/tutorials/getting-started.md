@@ -8,7 +8,7 @@ Start in **your application repository**. Most projects need just one new file, 
 
 ## Install
 
-On macOS or Linux, install Bothy with Homebrew. Homebrew also installs Kind, kubectl, Kustomize and Skaffold. For [Helm projects](../guides/manifests.md#helm), install Helm separately.
+On macOS or Linux, Homebrew installs Bothy, the Docker CLI, Buildx, Compose, [Helm 3](../guides/manifests.md#helm), Kind, kubectl, Kustomize and Skaffold.
 
 ```sh
 brew tap craigh33/bothy https://github.com/craigh33/bothy
@@ -16,7 +16,7 @@ brew install craigh33/bothy/bothy
 bothy version
 ```
 
-The [Homebrew formula](../../Formula/bothy.rb) installs [v0.8.0](https://github.com/craigh33/bothy/blob/v0.8.0/docs/getting-started.md). Start Docker for the default Kind setup or use [Apple Container](#apple-container). The [welcome API](#run-the-welcome-api) works with this release.
+The [Homebrew formula](../../Formula/bothy.rb) installs [v0.8.0](https://github.com/craigh33/bothy/blob/v0.8.0/docs/getting-started.md). Start a Docker-compatible engine for the default Kind setup or use [Apple Container](#apple-container). Bothy leaves the engine and Docker configuration to you. Run `bothy doctor` in your project to check for optional tools such as the AWS CLI or kubeseal. The [welcome API](#run-the-welcome-api) works with this release.
 
 These guides follow `main`. For [existing clusters](../reference/providers.md), [service switches and config watching](../reference/cli.md#watch-service-changes), [Google and Azure emulators](../guides/cloud-services.md) or the [agent skill](../guides/agents.md), [build from source](#install-with-go). Check `bothy --help` and `bothy up --help` for the commands and flags in your build.
 

@@ -40,7 +40,10 @@ func ConfigurePath() error {
 		return nil
 	}
 	paths := filepath.SplitList(os.Getenv("PATH"))
-	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin"} {
+	for _, dir := range []string{
+		"/opt/homebrew/opt/helm@3/bin", "/usr/local/opt/helm@3/bin",
+		"/opt/homebrew/bin", "/usr/local/bin",
+	} {
 		if !slices.Contains(paths, dir) {
 			paths = append(paths, dir)
 		}

@@ -123,6 +123,7 @@ func (h History) Diff() Review {
 				"type":        before.Type != after.Type,
 				"name":        before.Name != after.Name,
 				"topic":       before.Topic != after.Topic,
+				"queue":       before.Queue != after.Queue,
 				"secretRef":   before.SecretRef != after.SecretRef,
 				"url":         before.URL != after.URL,
 				"artifactRef": before.ArtifactRef != after.ArtifactRef,

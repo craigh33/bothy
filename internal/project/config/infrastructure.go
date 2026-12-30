@@ -96,20 +96,45 @@ func (c *Config) localResource(key, name string, e *infrastructure.Environment) 
 		}
 		return true
 	}
-	if name != "" {
+	return c.bindAWS(key, name, e)
+}
+
+func (c *Config) bindAWS(key, name string, e *infrastructure.Environment) bool {
+	if name != "" && !Name.MatchString(name) {
 		return false
 	}
+	r := e.Resources[key]
 	switch r.Type {
 	case infrastructure.Queue:
-		if slices.Contains(c.AWS.Queues, r.Name) {
+		queue := cmp.Or(name, r.Name)
+		if slices.Contains(c.AWS.Queues, queue) {
 			return false
 		}
-		c.AWS.Queues = append(c.AWS.Queues, r.Name)
+		c.AWS.Queues = append(c.AWS.Queues, queue)
 	case infrastructure.Bucket:
-		if slices.Contains(c.AWS.Buckets, r.Name) {
+		if name != "" || slices.Contains(c.AWS.Buckets, r.Name) {
 			return false
 		}
 		c.AWS.Buckets = append(c.AWS.Buckets, r.Name)
+	case infrastructure.SNSTopic:
+		topic := cmp.Or(name, key)
+		if slices.Contains(c.AWS.Topics, topic) {
+			return false
+		}
+		c.AWS.Topics = append(c.AWS.Topics, topic)
+	case infrastructure.SNSSubscription:
+		topic, queue := c.Infrastructure.Resources[r.Topic], c.Infrastructure.Resources[r.Queue]
+		if name != "" || topic.Mode != infrastructure.Local || queue.Mode != infrastructure.Local ||
+			e.Resources[r.Topic].Type != infrastructure.SNSTopic || e.Resources[r.Queue].Type != infrastructure.Queue {
+			return false
+		}
+		sub := SNSSubscription{Topic: cmp.Or(topic.Name, r.Topic), Queue: cmp.Or(queue.Name, e.Resources[r.Queue].Name)}
+		for _, existing := range c.AWS.Subscriptions {
+			if existing.Topic == sub.Topic && existing.Queue == sub.Queue {
+				return false
+			}
+		}
+		c.AWS.Subscriptions = append(c.AWS.Subscriptions, sub)
 	default:
 		return false
 	}

@@ -25,7 +25,7 @@ func (e Engine) Resolve(ctx context.Context, dir string, s Spec, p Plan, owner s
 	if len(p.Findings) != 0 {
 		return nil, errors.New("review the Compose findings with bothy plan before starting")
 	}
-	args := []string{"compose", "--project-name", p.Project}
+	args := []string{Runtime, "--project-name", p.Project}
 	for _, file := range s.Files {
 		args = append(args, "--file", filepath.Join(dir, file))
 	}
@@ -36,6 +36,8 @@ func (e Engine) Resolve(ctx context.Context, dir string, s Spec, p Plan, owner s
 	if err != nil {
 		return nil, err
 	}
+	// Compose config escapes literal dollars. Decode those before adding raw links and emulator settings.
+	out = strings.ReplaceAll(out, "$$", "$")
 	var resolved model
 	decoder := json.NewDecoder(strings.NewReader(out))
 	decoder.DisallowUnknownFields()

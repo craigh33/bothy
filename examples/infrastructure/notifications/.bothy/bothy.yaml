@@ -1,0 +1,13 @@
+name: notifications
+infrastructure:
+  tool: opentofu
+  stack: notifications/dev
+  environment: dev
+  resources:
+    events: {mode: local, name: orders}
+    jobs: {mode: local, name: receipts}
+    delivery: {mode: local}
+projects:
+  web:
+    image: nginx:stable-alpine
+    connect: [ministack]
