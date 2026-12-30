@@ -41,10 +41,12 @@ func (c Client) Run(ctx context.Context, p Plan, options RunOptions) (Result, er
 	if p.tool.Confirm != "" && !options.Confirmed {
 		return Result{}, errors.New("confirmation required")
 	}
-	if p.settings != nil {
+	switch {
+	case p.infra != nil:
+		return p.applyInfrastructure()
+	case p.settings != nil:
 		return p.applySettings()
-	}
-	if p.tool.ID == Proxy {
+	case p.tool.ID == Proxy:
 		return Result{}, proxy.Run(ctx, c.Home, p.port, options.ProxyReady)
 	}
 	if p.tool.ID == OpenProject {

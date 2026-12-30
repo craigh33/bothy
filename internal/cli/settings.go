@@ -11,12 +11,19 @@ import (
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
-func (cmd *invocation) settingsArgs(args []string) error {
+func (cmd *invocation) settingsArgs(action string, args []string) error {
 	if cmd.flags.Changed("library") && cmd.library == "" {
 		return errors.New("provide a library path")
 	}
 	if cmd.flags.Changed("apply") && cmd.apply == "" {
 		return errors.New("provide the reviewed ID with --apply")
+	}
+	if action == actionInfra {
+		if len(args) == 1 && args[0] == workspace.UndoSettings ||
+			len(args) == 2 && args[0] == workspace.ImportSettings && args[1] != "" {
+			return nil
+		}
+		return errors.New("usage: bothy infra import FILE | undo")
 	}
 	if len(args) == 1 && args[0] == workspace.UndoSettings && !cmd.flags.Changed("library") &&
 		!cmd.flags.Changed("profile") {
@@ -51,7 +58,15 @@ func (cmd *invocation) settings(home, namespace string, args []string, out io.Wr
 	return nil
 }
 
-func (cmd *invocation) settingsFlags() {
+func (cmd *invocation) settingsFlags(action string) {
+	cmd.flags.StringVar(&cmd.apply, "apply", "", "apply the changes identified by a previous review")
+	if action == actionInfra {
+		cmd.flags.Usage = func() {
+			fmt.Fprintln(os.Stdout, "Usage: bothy infra import FILE | undo [options]")
+			cmd.flags.PrintDefaults()
+		}
+		return
+	}
 	cmd.flags.Usage = func() {
 		fmt.Fprintln(os.Stdout, "Usage: bothy settings export NAME | import NAME | undo [options]")
 		fmt.Fprintln(os.Stdout, "Preview offline. Repeat with --apply REVIEW_ID to save.")
@@ -64,6 +79,6 @@ func (cmd *invocation) settingsFlags() {
 		"",
 		"workspace library YAML (defaults to the Bothy config directory)",
 	)
-	cmd.flags.StringVar(&cmd.apply, "apply", "", "apply the changes identified by a previous review")
+
 	cmd.flags.StringVar(&cmd.opt.Profile, "profile", "", "choose a profile for export")
 }

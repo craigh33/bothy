@@ -39,7 +39,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 		fmt.Fprintln(os.Stdout, "Usage: bothy "+action+" [options]")
 		cmd.flags.PrintDefaults()
 	}
-	if action == actionSkaffold {
+	if action == actionSkaffold || action == actionInfra {
 		cmd.flags.StringVarP(&cmd.opt.File, "file", "f", "", "path to bothy.yaml")
 	} else if !slices.Contains([]string{actionInit, actionList, actionProxy, actionAddons, actionProviders}, action) {
 		cmd.flags.StringVarP(&cmd.opt.File, "file", "f", "", "path to bothy.yaml")
@@ -48,7 +48,7 @@ func (cmd *invocation) parse(action string, args []string) error {
 	}
 	if slices.Contains(
 		[]string{
-			actionSettings, actionWait,
+			actionInfra, actionSettings, actionWait,
 			actionCheck,
 			actionList,
 			actionPorts,
@@ -112,8 +112,8 @@ func (cmd *invocation) parse(action string, args []string) error {
 
 func (cmd *invocation) commandFlags(action string) error {
 	switch action {
-	case actionSettings:
-		cmd.settingsFlags()
+	case actionInfra, actionSettings:
+		cmd.settingsFlags(action)
 	case actionSkaffold:
 		cmd.flags.StringVar(&cmd.target.Context, "context", "", "trusted context matching the team pipeline")
 		cmd.flags.StringVar(&cmd.target.Kubeconfig, "kubeconfig", "", "explicit trusted kubeconfig file")
@@ -235,8 +235,8 @@ func (cmd *invocation) validateArgs(action string, args []string) error {
 		if len(args) != 2 || !config.Name.MatchString(args[0]) || !config.Name.MatchString(args[1]) {
 			return errors.New("usage: bothy check APP CONNECTION")
 		}
-	case actionSettings:
-		return cmd.settingsArgs(args)
+	case actionInfra, actionSettings:
+		return cmd.settingsArgs(action, args)
 	case actionSkaffold:
 		return cmd.skaffoldArgs(args)
 	case actionTrust:

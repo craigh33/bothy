@@ -74,6 +74,7 @@ func (k kindSuite) shop(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	shopInfrastructure(t, first, k.root, k.binary)
 	if err := os.WriteFile(filepath.Join(second, "bothy.local.yaml"), []byte(retryMigration), 0600); err != nil {
 		t.Fatal(err)
 	}

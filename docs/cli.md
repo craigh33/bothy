@@ -2,6 +2,10 @@
 
 Run these commands from a directory containing `.bothy/bothy.yaml` or `bothy.yaml` or one of its children. [Create the file](getting-started.md#configure-your-own-project) if you need one. The examples use a workspace named `shop` and a project named `api`. Substitute your own names.
 
+## Import infrastructure
+
+Use `bothy infra import environment.json --json` to [review an export](infrastructure.md) or `bothy infra undo` to review the previous one. Repeat with `--apply REVIEW_ID` to save it. Launch separately.
+
 ## Preview a launch offline
 
 From your application checkout, review the next `up` before starting anything.

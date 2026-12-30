@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	actionInfra     = "infra"
 	actionSettings  = "settings"
 	actionServices  = "services"
 	actionEnable    = "enable"
@@ -78,6 +79,7 @@ const usage = `Usage: bothy COMMAND [options]
   doctor | render      Check dependencies or print manifests
   up                   Start a workspace
   dev [SERVICE…]       Watch local services in a workspace
+  infra import FILE | undo   Review local infrastructure bindings
   settings ACTION [NAME]  Review portable settings with export, import or undo
   services             List service choices or restore defaults with --reset
   enable | disable SERVICE…  Change services in this workspace
@@ -159,7 +161,10 @@ func (cmd *invocation) run(action string, args []string) error {
 	}
 	homePath := workspace.Home
 	if cmd.offline || cmd.agent ||
-		slices.Contains([]string{actionSettings, actionPreview, actionPlan, actionTrust, actionSkaffold}, action) {
+		slices.Contains(
+			[]string{actionInfra, actionSettings, actionPreview, actionPlan, actionTrust, actionSkaffold},
+			action,
+		) {
 		homePath = workspace.HomePath
 	}
 	home, err := homePath()
@@ -252,6 +257,8 @@ func (cmd *invocation) open(home, namespace, action string, args []string) error
 		}
 	}
 	switch action {
+	case actionInfra:
+		return cmd.infrastructure(args, os.Stdout)
 	case actionSettings:
 		return cmd.settings(home, namespace, args, os.Stdout)
 	case actionPreview:
