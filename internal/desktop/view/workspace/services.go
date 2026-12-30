@@ -25,6 +25,8 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	d.name.TextStyle.Bold = true
 	d.name.SizeName = theme.SizeNameSubHeadingText
 	d.phase = ui.Clipped("")
+	d.environments = ui.Button("", theme.MenuDropDownIcon(), d.environmentMenu)
+	heading := container.NewBorder(nil, nil, nil, container.NewCenter(d.environments), d.name)
 	d.launch = ui.Button("", theme.MoreHorizontalIcon(), d.workspaceMenu)
 	d.lifecycle = widget.NewButton("", nil)
 	d.watch = ui.Button("", theme.VisibilityIcon(), nil)
@@ -33,7 +35,7 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 		nil,
 		nil,
 		container.NewCenter(container.NewHBox(d.watch, d.lifecycle, d.launch)),
-		container.New(&headingLayout{name: d.name}, d.name, d.phase),
+		container.New(&headingLayout{name: d.name, extra: d.environments}, heading, d.phase),
 	)
 	d.readAt = ui.Clipped("")
 	d.readAt.SizeName = theme.SizeNameCaptionText
@@ -63,6 +65,7 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	inspector := d.detailContent()
 	charts := surface(container.NewVBox(d.details.graphs, d.details.usage))
 	d.body = container.New(d.panes, d.servicesContent(), d.consoleContent(), inspector, charts, compact)
+	d.panes.table = d.table
 	return container.NewBorder(inset(0, gap, d.header), foot, nil, nil, d.body)
 }
 
@@ -127,7 +130,7 @@ func (d *dashboard) updateActions() {
 		button.OnTapped = func() { d.review(change, w) }
 		button.Show()
 	}
-	for _, b := range []*widget.Button{d.lifecycle, d.launch, d.watch} {
+	for _, b := range []*widget.Button{d.lifecycle, d.launch, d.watch, d.environments} {
 		if blocked {
 			b.Disable()
 		} else {

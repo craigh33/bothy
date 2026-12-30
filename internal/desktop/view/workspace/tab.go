@@ -35,7 +35,7 @@ func (t *tab) selectTab(selected bool) {
 	}
 }
 
-func outlined(b *widget.Button) fyne.CanvasObject {
+func outlined(b fyne.CanvasObject) fyne.CanvasObject {
 	bg := canvas.NewRectangle(ui.Color(ui.ColorNamePanel))
 	bg.CornerRadius = theme.Size(theme.SizeNameButtonRadius)
 	bg.StrokeColor = ui.Color(theme.ColorNameSeparator)

@@ -8,6 +8,7 @@ import (
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/app/sharing"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 // Field carries the unabridged value for inspection and copying.
@@ -17,13 +18,14 @@ type Field struct {
 
 // Overview separates live measurements from the saved settings transcript.
 type Overview struct {
-	State, Address, Endpoint, Source, Ready, Restarts, Image string
-	Metadata                                                 []Field
-	Notes                                                    []string
+	State, Address, Endpoint, Source, Ready, Restarts, Image, Next string
+	Metadata                                                       []Field
+	Notes                                                          []string
 }
 
-// Describe selects the named service even if a refresh has reordered the table.
-func Describe(s app.Snapshot, name string) Overview {
+// Describe uses the draft for next start and the last observation for current health.
+func (m *Workspace) Describe() Overview {
+	s, name := m.Snapshot, m.Selected
 	var info Overview
 	if name == "" {
 		return info
@@ -33,9 +35,20 @@ func Describe(s app.Snapshot, name string) Overview {
 		info.Source = i18n.T(string(owner))
 		return info
 	}
-	for _, choice := range s.Selections {
+	choices := s.Selections
+	if m.Selection != nil {
+		choices = m.Selection.Rows
+	}
+	for _, choice := range choices {
 		if choice.Name == name {
 			info.Image = choice.Image
+			info.Next = i18n.T("Off")
+			if choice.Enabled {
+				info.Next = i18n.T("On")
+			}
+			if choice.Pinned {
+				info.Next = i18n.T("Pinned by dev")
+			}
 			break
 		}
 	}
@@ -53,39 +66,43 @@ func Describe(s app.Snapshot, name string) Overview {
 		if svc.Name != name {
 			continue
 		}
-		var r Row
-		r.observe(svc, nil)
-		info.State = i18n.T(svc.Status)
-		info.Source = i18n.T(svc.Source)
-		info.Ready = r.Ready
-		info.Restarts = strconv.Itoa(svc.Restarts)
-		info.Address = r.Address
-		info.Notes = append(info.Notes, serviceNotes(s, svc)...)
-		for _, k := range slices.Sorted(maps.Keys(svc.Endpoints)) {
-			info.Metadata = append(info.Metadata, Field{k, svc.Endpoints[k]})
-			if info.Endpoint == "" {
-				info.Endpoint = svc.Endpoints[k]
-			}
-		}
-		for _, pod := range svc.Pods {
-			info.Metadata = append(
-				info.Metadata,
-				Field{i18n.T("Pod"), pod.Name},
-				Field{i18n.T("Node"), pod.Node},
-				Field{i18n.T("Phase"), pod.Phase},
-			)
-		}
-		if svc.ProxyHost != "" {
-			info.Metadata = append(info.Metadata, Field{i18n.T("Proxy host"), svc.ProxyHost})
-		}
-
-		info.Metadata = append(
-			info.Metadata,
-			Field{i18n.T("Context"), svc.Context},
-			Field{i18n.T("Namespace"), svc.Namespace},
-		)
+		info.observe(s, svc)
 		break
 	}
-	info.Metadata = slices.DeleteFunc(info.Metadata, func(f Field) bool { return f.Value == "" })
 	return info
+}
+
+func (info *Overview) observe(s app.Snapshot, svc status.Service) {
+	var r Row
+	r.observe(svc, nil)
+	info.State = i18n.T(svc.Status)
+	info.Source = i18n.T(svc.Source)
+	info.Ready = r.Ready
+	info.Restarts = strconv.Itoa(svc.Restarts)
+	info.Address = r.Address
+	info.Notes = append(info.Notes, serviceNotes(s, svc)...)
+	for _, k := range slices.Sorted(maps.Keys(svc.Endpoints)) {
+		info.Metadata = append(info.Metadata, Field{k, svc.Endpoints[k]})
+		if info.Endpoint == "" {
+			info.Endpoint = svc.Endpoints[k]
+		}
+	}
+	for _, pod := range svc.Pods {
+		info.Metadata = append(
+			info.Metadata,
+			Field{i18n.T("Pod"), pod.Name},
+			Field{i18n.T("Node"), pod.Node},
+			Field{i18n.T("Phase"), pod.Phase},
+		)
+	}
+	if svc.ProxyHost != "" {
+		info.Metadata = append(info.Metadata, Field{i18n.T("Proxy host"), svc.ProxyHost})
+	}
+
+	info.Metadata = append(
+		info.Metadata,
+		Field{i18n.T("Context"), svc.Context},
+		Field{i18n.T("Namespace"), svc.Namespace},
+	)
+	info.Metadata = slices.DeleteFunc(info.Metadata, func(f Field) bool { return f.Value == "" })
 }

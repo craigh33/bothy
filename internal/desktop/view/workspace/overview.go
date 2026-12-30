@@ -46,7 +46,7 @@ func (l *overviewLayout) Layout(items []fyne.CanvasObject, size fyne.Size) {
 }
 
 func valueRow(label, value string) fyne.CanvasObject {
-	caption := widget.NewLabel(label)
+	caption := ui.Clipped(label)
 	caption.SizeName = theme.SizeNameCaptionText
 	caption.Importance = widget.LowImportance
 	field := ui.Clipped(value)
@@ -54,18 +54,36 @@ func valueRow(label, value string) fyne.CanvasObject {
 	field.SizeName = ui.SizeNameCode
 	field.Selectable = true
 	copyValue := ui.Button("", theme.ContentCopyIcon(), func() { fyne.CurrentApp().Clipboard().SetContent(value) })
-	return container.NewBorder(nil, nil, caption, copyValue, field)
+	if label == "" {
+		field.Importance = widget.HighImportance
+		field.TextStyle.Bold = true
+		return container.NewBorder(nil, nil, nil, copyValue, field)
+	}
+	const captionUnits = 6
+	return container.NewBorder(
+		nil,
+		nil,
+		container.NewGridWrap(fyne.NewSize(captionUnits*theme.TextSize(), caption.MinSize().Height), caption),
+		copyValue,
+		field,
+	)
 }
 
-func (d *dashboard) overviewContent() fyne.CanvasObject {
+func (d *dashboard) overviewContent(info viewmodel.Overview) fyne.CanvasObject {
 	m := d.model
 	if m.Selected == "" {
 		return widget.NewLabel(i18n.T("Select a service"))
 	}
-	info := viewmodel.Describe(m.Snapshot, m.Selected)
 	facts := container.NewGridWithColumns(3)
+	next := viewmodel.Field{Label: i18n.T("Next start"), Value: info.Next}
+	if info.Next == "" {
+		next = viewmodel.Field{Label: i18n.T("Replicas"), Value: info.Ready}
+	}
+	if m.Selection != nil && m.Selection.Watching() && info.Next != "" {
+		next.Label = i18n.T("On save")
+	}
 	for _, item := range []viewmodel.Field{
-		{Label: i18n.T("Source"), Value: info.Source}, {Label: i18n.T("Replicas"), Value: info.Ready}, {Label: i18n.T("Restarts"), Value: info.Restarts},
+		{Label: i18n.T("Source"), Value: info.Source}, {Label: i18n.T("Restarts"), Value: info.Restarts}, next,
 	} {
 		title := ui.Clipped(item.Label)
 		title.SizeName = theme.SizeNameCaptionText
@@ -90,14 +108,17 @@ func (d *dashboard) overviewContent() fyne.CanvasObject {
 			open := ui.Button("", theme.NavigateNextIcon(), func() { d.browse(info.Address) })
 			endpoint = container.NewBorder(nil, nil, nil, open, endpoint)
 		}
-		left.Objects[0] = container.NewBorder(nil, nil, head, nil, endpoint)
+		left.Objects[0] = outlined(container.NewBorder(nil, nil, head, nil, endpoint))
 	}
 	show := ui.Button(i18n.T("Deployment details"), theme.InfoIcon(), d.deploymentDetails)
 	show.Alignment = widget.ButtonAlignLeading
-	left.Add(show)
+	if len(info.Notes)+len(info.Metadata) > 0 {
+		left.Add(widget.NewSeparator())
+		left.Add(show)
+	}
 	right := container.NewVBox()
 	for _, f := range info.Metadata {
-		if f.Value == address || f.Label == i18n.T("Phase") {
+		if f.Value == address || f.Label == i18n.T("Phase") || f.Label == i18n.T("Context") {
 			continue
 		}
 		right.Add(valueRow(f.Label, f.Value))
@@ -113,7 +134,7 @@ func (d *dashboard) overviewContent() fyne.CanvasObject {
 
 func (d *dashboard) deploymentDetails() {
 	m := d.model
-	info := viewmodel.Describe(m.Snapshot, m.Selected)
+	info := m.Describe()
 	full := viewmodel.Details(m.Snapshot, m.Selected, app.Overview, "")
 	fields := container.NewVBox()
 	for _, f := range info.Metadata {

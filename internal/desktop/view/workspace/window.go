@@ -61,6 +61,7 @@ type dashboard struct {
 	pause                                *widget.Button
 	watch                                *widget.Button
 	lifecycle                            *widget.Button
+	environments                         *widget.Button
 	warning                              *widget.Button
 	metrics                              *widget.Button
 	readAt                               *widget.Label
@@ -159,7 +160,42 @@ func newDashboard(ctx context.Context, w fyne.Window, client app.Client, version
 			}
 		})
 	}
+	find := &desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierShortcutDefault}
+	w.Canvas().AddShortcut(find, func(fyne.Shortcut) { d.focusSearch() })
+	w.Canvas().SetOnTypedRune(func(key rune) {
+		if key == '/' {
+			d.focusSearch()
+		}
+	})
 	return d
+}
+
+func (d *dashboard) focusSearch() {
+	c := d.window.Canvas()
+	if _, typing := c.Focused().(*widget.Entry); typing || c.Overlays().Top() != nil {
+		return
+	}
+	switch {
+	case d.welcome.Visible():
+		d.library.FocusSearch()
+	case d.model.Page == viewmodel.ConsolePage && d.details.search.Visible():
+		d.panes.detail = true
+		d.body.Refresh()
+		c.Focus(d.details.filter)
+	case d.model.Page == viewmodel.ConsolePage:
+		d.panes.detail = false
+		d.panes.expanded = false
+		d.consolePanel.search.Show()
+		d.body.Refresh()
+		c.Focus(d.consolePanel.search)
+	default:
+		d.panes.detail = false
+		d.body.Refresh()
+		if !d.services.search.Visible() {
+			d.services.find.OnTapped()
+		}
+		c.Focus(d.services.search)
+	}
 }
 
 func (d *dashboard) poll() {
@@ -234,17 +270,25 @@ func (d *dashboard) render() {
 	}
 	d.name.SetText(w.State.String())
 
+	phase := i18n.T(cmp.Or(w.State.Phase, "Not started"))
 	switch w.State.Phase {
 	case "failed", "watch ended":
 		d.phase.Importance = widget.DangerImportance
-	case "running", "watching":
+	case "running":
+		phase = i18n.T("Running")
+		d.phase.Importance = widget.SuccessImportance
+	case "watching":
+		phase = i18n.T("Watching")
 		d.phase.Importance = widget.SuccessImportance
 	default:
 		d.phase.Importance = widget.MediumImportance
 	}
-	phase := i18n.T(cmp.Or(w.State.Phase, "Not started"))
+
 	cluster := cmp.Or(w.State.Cluster, i18n.T("Auto runtime"))
 	profile := cmp.Or(w.State.Profile, i18n.T("Default profile"))
+	if w.State.Runtime != "" {
+		cluster = library.Runtime(w.State.Runtime) + "   ·   " + cluster
+	}
 	d.phase.SetText(phase + "   ·   " + cluster + "   ·   " + profile)
 	d.phase.Refresh()
 	d.updateActions()
@@ -266,6 +310,7 @@ func (d *dashboard) rebuild() {
 	d.library = libraryview.New(d.history, libraryview.Actions{
 		Open: func() { d.tools.Show(app.OpenProject) }, Create: func() { d.tools.Show(app.Init) },
 		Refresh: d.model.RefreshInventory, Choose: d.choose,
+		Current: func() (string, string) { return d.model.Current.File, d.model.Current.State.Environment },
 	})
 	d.returnDraft = ui.Button(
 		i18n.T("Review unsaved changes"),
@@ -293,9 +338,11 @@ func (d *dashboard) rebuild() {
 		d.details.owner = old.owner
 		d.details.saved = old.saved
 		d.details.current = old.current
+		d.details.wrap.SetChecked(old.wrap.Checked)
 		d.details.filter.SetText(old.filter.Text)
 	}
 	d.render()
+	w.Content().Refresh()
 	if old.list != nil {
 		d.details.list.ScrollToOffset(old.list.GetScrollOffset())
 	}

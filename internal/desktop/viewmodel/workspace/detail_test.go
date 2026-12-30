@@ -173,13 +173,14 @@ func TestDescribe(t *testing.T) {
 			},
 		},
 	}
-	info := Describe(s, "web")
+	m := Workspace{Snapshot: s, Selected: "web"}
+	info := m.Describe()
 	if info.Image != image || info.Ready != "1/1" || !slices.Contains(info.Metadata, Field{"Phase", "Running"}) ||
 		!slices.Contains(info.Metadata, Field{"Namespace", "team"}) {
 		t.Fatal(info)
 	}
-	s.Err = errors.New("stale")
-	info = Describe(s, "web")
+	m.Snapshot.Err = errors.New("stale")
+	info = m.Describe()
 	if info.Ready != "" || info.Image != image || len(info.Metadata) > 0 {
 		t.Fatal(info)
 	}

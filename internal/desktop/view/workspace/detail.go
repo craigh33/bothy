@@ -5,6 +5,7 @@ package workspace
 import (
 	"image"
 	"image/color"
+	"reflect"
 	"slices"
 
 	"fyne.io/fyne/v2"
@@ -32,6 +33,8 @@ type reading struct {
 }
 
 type detailPanel struct {
+	description                              viewmodel.Overview
+	offline                                  bool
 	owner                                    string
 	overview                                 *container.Scroll
 	output                                   *fyne.Container
@@ -275,7 +278,7 @@ func (d *dashboard) updateSearch(active app.View) {
 			p.search.Show()
 		}
 	}
-	if m.Snapshot.State.Compose != nil || m.Snapshot.ExternalOwner(m.Selected) != "" {
+	if active == app.Warnings || m.Snapshot.State.Compose != nil || m.Snapshot.ExternalOwner(m.Selected) != "" {
 		p.collapse.Hide()
 	} else {
 		p.collapse.Show()
@@ -327,7 +330,11 @@ func (d *dashboard) refreshLines() {
 	p, m := &d.details, d.model
 	if m.View == app.Overview {
 		p.output.Hide()
-		p.overview.Content = d.overviewContent()
+		info := m.Describe()
+		if !reflect.DeepEqual(info, p.description) || p.offline != d.paused || m.Selected == "" {
+			p.description, p.offline = info, d.paused
+			p.overview.Content = d.overviewContent(info)
+		}
 		p.overview.Show()
 		p.overview.Refresh()
 		p.raw, p.lines, p.sourceRows = nil, nil, nil

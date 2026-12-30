@@ -95,9 +95,10 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 	restarts, ports, cpu, ram := ui.Clipped(""), ui.Clipped(""), ui.Clipped(""), ui.Clipped("")
 	ports.TextStyle.Monospace = true
 	ports.SizeName = ui.SizeNameTable
-	for _, n := range []*widget.Label{labels.ready, restarts, cpu, ram} {
+	for _, n := range []*widget.Label{labels.ready, cpu, ram} {
 		n.Alignment = fyne.TextAlignTrailing
 	}
+	restarts.Alignment = fyne.TextAlignCenter
 	open := ui.Button("", theme.NavigateNextIcon(), nil)
 	choice, bind := d.serviceChoice()
 	icon := widget.NewIcon(nil)
@@ -187,14 +188,11 @@ func (l serviceLabels) update(row viewmodel.Row) {
 		l.name.SetText("• " + row.Name)
 	}
 	l.name.Refresh()
-	details := []string{}
-	if row.Edited {
-		details = append(details, i18n.T("Edited"))
+	source := row.Source
+	if source == "none" {
+		source = ""
 	}
-	if row.Source != "" && row.Source != "none" {
-		details = append(details, i18n.T(row.Source))
-	}
-	l.source.SetText(strings.Join(details, " · "))
+	l.source.SetText(i18n.T(source))
 	switch {
 	case row.Stale || row.State == viewmodel.NotRunning || row.State == viewmodel.Unknown || row.State == viewmodel.ReadOnly:
 		l.health.Importance = widget.LowImportance

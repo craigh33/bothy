@@ -18,6 +18,7 @@ import (
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func scaledDashboard(t *testing.T, scale int) *dashboard {
@@ -151,5 +152,70 @@ func TestWrapLines(t *testing.T) {
 	d.copyDetails()
 	if fyne.CurrentApp().Clipboard().Content() != strings.Join(m.Snapshot.Logs, "\n") {
 		t.Fatal("copied wrapped previews")
+	}
+}
+
+func TestDashboardScroll(t *testing.T) {
+	for _, scale := range []int{100, 150, 200} {
+		t.Run(strconv.Itoa(scale), func(t *testing.T) {
+			d := scaledDashboard(t, scale)
+			m := d.model
+			m.Selected, m.View = "service-0", app.Logs
+			for i := range 200 {
+				m.Snapshot.Rows = append(
+					m.Snapshot.Rows,
+					status.Service{Name: "service-" + strconv.Itoa(i), Status: "Ready"},
+				)
+			}
+			for i := range 1000 {
+				m.Snapshot.Logs = append(m.Snapshot.Logs, "line-"+strconv.Itoa(i))
+			}
+			d.render()
+			d.window.Resize(fyne.NewSize(1240, 800))
+			c := d.window.Canvas()
+			for _, list := range []*widget.List{d.table, d.details.list} {
+				if list == d.details.list && d.panes.switcher.Visible() {
+					test.Tap(d.panes.switcher)
+				}
+				pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(list)
+				test.Scroll(c, pos.AddXY(8, 8), 0, -130)
+				if list.GetScrollOffset() <= 0 {
+					t.Fatal("wheel did not scroll", list.Length())
+				}
+				list.ScrollToBottom()
+				end := list.GetScrollOffset()
+				list.ScrollToTop()
+				x, y := list.Size().Width-2, list.Size().Height
+				test.Drag(c, pos.AddXY(x, 5), 0, y+20)
+				d.render()
+				if offset := list.GetScrollOffset(); offset != end || end <= 0 {
+					t.Fatalf("%d rows at %v, want %v after refresh", list.Length(), offset, end)
+				}
+				test.Drag(c, pos.AddXY(x, y-5), 0, -y-20)
+				if list.GetScrollOffset() != 0 {
+					t.Fatal("could not drag back to start", list.Length())
+				}
+			}
+		})
+	}
+}
+
+func TestPageSearch(t *testing.T) {
+	d := scaledDashboard(t, 100)
+	c := d.window.Canvas()
+	for _, page := range []viewmodel.Page{viewmodel.WorkspacePage, viewmodel.ConsolePage, viewmodel.LibraryPage} {
+		c.Unfocus()
+		d.model.Page = page
+		d.model.View = app.Logs
+		d.render()
+		d.focusSearch()
+		entry, ok := c.Focused().(*widget.Entry)
+		if !ok || !entry.Visible() {
+			t.Fatalf("no search field on page %v", page)
+		}
+		if page == viewmodel.WorkspacePage && entry != d.services.search ||
+			page == viewmodel.ConsolePage && entry != d.details.filter {
+			t.Fatal("wrong search field", page)
+		}
 	}
 }

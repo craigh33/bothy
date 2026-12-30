@@ -3,6 +3,8 @@
 package workspace
 
 import (
+	"cmp"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -40,6 +42,29 @@ func (d *dashboard) choose(s workspace.State) {
 		return
 	}
 	d.model.Open(workspace.Workspace{Home: d.tools.Client.Home, File: s.Path, State: s})
+}
+
+func (d *dashboard) environmentMenu() {
+	m := d.model
+	w := m.Current
+	menu := fyne.NewMenu(i18n.T("Environment"))
+	current := fyne.NewMenuItem(cmp.Or(w.State.Environment, i18n.T("default")), nil)
+	current.Checked = true
+	current.Disabled = true
+	menu.Items = append(menu.Items, current)
+	for _, state := range m.Workspaces {
+		if state.Path == w.File && state.Environment != w.State.Environment {
+			item := fyne.NewMenuItem(cmp.Or(state.Environment, i18n.T("default")), func() { d.choose(state) })
+			menu.Items = append(menu.Items, item)
+		}
+	}
+	menu.Items = append(
+		menu.Items,
+		fyne.NewMenuItemSeparator(),
+		fyne.NewMenuItem(i18n.T("Library"), func() { m.Navigate(viewmodel.LibraryPage) }),
+	)
+	pop := widget.NewPopUpMenu(menu, d.window.Canvas())
+	pop.ShowAtRelativePosition(fyne.NewPos(0, d.environments.Size().Height), d.environments)
 }
 
 func (d *dashboard) navigation() fyne.CanvasObject {

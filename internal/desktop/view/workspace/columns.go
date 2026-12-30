@@ -76,7 +76,9 @@ func (p *servicePanel) headings() *fyne.Container {
 		l.TextStyle.Bold = true
 		l.Importance = widget.LowImportance
 		switch i {
-		case colReady, colRestarts, colCPU, colRAM, colChoice:
+		case colRestarts:
+			l.Alignment = fyne.TextAlignCenter
+		case colReady, colCPU, colRAM, colChoice:
 			l.Alignment = fyne.TextAlignTrailing
 		}
 		if i == colHealth {

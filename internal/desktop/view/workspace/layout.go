@@ -14,6 +14,7 @@ import (
 // panelLayout keeps the table and inspector independently scrollable.
 // Only a single copy of the plots exists as they change position between pages.
 type panelLayout struct {
+	table                      *widget.List
 	model                      *viewmodel.Workspace
 	switcher                   *widget.Button
 	detail, expanded, measured bool
@@ -48,7 +49,9 @@ func (l *panelLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	services.Show()
 	inspector.Show()
 	const tableShare = 0.56
-	height := min(max(minTable, size.Height*tableShare), size.Height-minOutput-sectionPadding)
+	rowHeight := columns{}.MinSize(nil).Height + theme.Padding()
+	contentHeight := services.MinSize().Height + rowHeight*float32(max(minRows, l.table.Length())-1)
+	height := min(max(minTable, size.Height*tableShare), size.Height-minOutput-sectionPadding, contentHeight)
 	services.Move(fyne.NewPos(0, 0))
 	services.Resize(fyne.NewSize(size.Width, height))
 	y := height + sectionPadding
@@ -163,7 +166,10 @@ func (*navLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	}
 }
 
-type headingLayout struct{ name *widget.Label }
+type headingLayout struct {
+	name  *widget.Label
+	extra *widget.Button
+}
 
 func (*headingLayout) MinSize(o []fyne.CanvasObject) fyne.Size {
 	minSize := o[0].MinSize().Max(o[1].MinSize())
@@ -172,14 +178,18 @@ func (*headingLayout) MinSize(o []fyne.CanvasObject) fyne.Size {
 }
 func (l *headingLayout) Layout(o []fyne.CanvasObject, size fyne.Size) {
 	name, phase := o[0], o[1]
-	const maxName = 0.52
+	const maxName = 0.65
+	var extra float32
+	if l.extra != nil {
+		extra = l.extra.MinSize().Width + theme.Padding()
+	}
 	width := min(
 		size.Width*maxName, max(0, size.Width-phase.MinSize().Width-gap),
 		fyne.MeasureText(
 			l.name.Text,
 			theme.Size(l.name.SizeName),
 			fyne.TextStyle{Bold: true},
-		).Width+2*theme.InnerPadding()+theme.TextSize(),
+		).Width+2*theme.InnerPadding()+theme.TextSize()+extra,
 	)
 	name.Move(fyne.NewPos(0, 0))
 	name.Resize(fyne.NewSize(width, size.Height))
