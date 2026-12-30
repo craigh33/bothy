@@ -6,6 +6,10 @@ For project profiles, service switches and image sources, use [workspace presets
 
 Open **Settings** in [Bothy Desktop](install.md) to choose light and dark themes, size the interface and terminal independently, or change language. Choices save immediately. **Reset settings** restores the defaults below.
 
+Choose **System** to follow the operating system and select a theme for each mode. Change **Interface text** for buttons and labels, or **Logs & terminal** for command output. Check the preview before choosing **Done**.
+
+![Appearance dialog with System mode, Birch for light, Loch for dark and separate interface and terminal text sizes](../images/desktop/settings.png)
+
 ## Sync with your dotfiles
 
 On macOS and Linux, Bothy defaults to `~/.bothy/desktop.yaml`. An existing `~/.config/bothy/desktop.yaml` remains active until you move it or create the new file. An absolute `XDG_CONFIG_HOME` moves the file to `$XDG_CONFIG_HOME/bothy/desktop.yaml`. Bothy creates it on your first change. You can symlink it to a writable file in your dotfiles repository. The file excludes workspace paths, permissions and credentials.

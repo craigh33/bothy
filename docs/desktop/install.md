@@ -1,6 +1,6 @@
 # Bothy Desktop
 
-[All docs](../README.md)
+[All docs](../README.md) · [Settings](settings.md) · [Terminal walkthrough](../guides/tui.md)
 
 Bothy Desktop manages the same workspaces as `bothy ui` on macOS and Linux. Build it from a checkout until signed releases are available. Run the commands below from the repository root. Use Go 1.26 or newer, Make and the [runtime tools](../tutorials/getting-started.md#install) for your project.
 
@@ -29,19 +29,40 @@ To install elsewhere, extract `dist/bothy-desktop_linux_<arch>.tar.gz` into its 
 
 ## Open a project
 
-On either platform, `make desktop` builds the two executables without packaging. Try the example in an isolated environment.
+Start your container engine. From the repository root, build the app and open the [shop example](../../examples/shop/bothy.yaml) in an isolated environment. This works on both platforms.
 
 ```sh
-./dist/desktop/bothy-desktop -f examples/welcome/bothy.yaml -e preview
+make desktop
+./dist/desktop/bothy-desktop -f examples/shop/bothy.yaml -e preview
 ```
 
-**Workspace** opens `shop@preview`. Opening a project does not deploy it.
+**Workspace** opens `shop@preview`. Opening the file leaves services stopped on the first visit. If you already started this workspace in the [terminal](../guides/tui.md), Desktop shows the same running services.
 
-1. In **Library**, choose **Open bothy.yaml** or **New project**. For a new project, pick Dockerfile, image or Compose and review the detected services and ports. Leave Environment blank for the default workspace.
-2. Choose **Start** to use the saved options. For a [profile](../reference/projects.md) or [cluster](../reference/providers.md), open **…** and choose **Start with options** or **Develop with options**. Check the target before confirming.
-3. **Live** shows the observed service state. Tick or clear a checkbox to stage a change. **Default** clears an override. Choose **Save for next start** or **Save & reload** when **Watch config** is active. Only watch trusted projects. Saved changes can trigger builds, jobs and Helm removals.
-4. Select a service for details. In **Console**, filter **Logs** or **Events**. Choose **Previous** for the last container. Use **Actions** for a shell or live logs. The bottom **Metrics** and **Warnings** cover the workspace.
-5. Choose **Stop** to shut down the workspace. Use **…** to restart it. Quitting the app closes terminals and log sessions. Deployed services and detached watches keep running.
+For your own app, choose **Library** → **Open bothy.yaml** or **New project**. For a new project, choose Dockerfile, image or Compose and check the detected services and ports. Leave **Environment** blank for the default workspace.
+
+## Start and inspect the shop
+
+Choose **Start** and confirm the target. For a specific [profile](../reference/projects.md) or [cluster](../reference/providers.md), choose **…** → **Start with options** or **Develop with options**.
+
+Wait for `api`, `worker` and `postgres` to show **Ready**. Select `api`. **Overview** shows the pod, cluster and address. These screenshots use sample data. Your ports and namespace may differ.
+
+![Shop workspace showing three ready services and the API address in Overview](../images/desktop/workspace.png)
+
+Open the address beside `api:3000` with `/orders` appended. A fresh shop returns `[]`. Select **Logs** to check the request or **Events** to diagnose startup. For more room, open **Console** to filter output or **Previous** to inspect the last container. **Actions** opens a shell or live logs. **Metrics** and **Warnings** cover the whole workspace.
+
+## Change what starts next
+
+Clear the `worker` checkbox. **Next start** changes to **Off**. **Live** still shows **Ready** because the running worker has yet to change. PostgreSQL is an add-on, so it has no switch.
+
+![Worker unchecked with one pending change and the Save for next start button visible](../images/desktop/switches.png)
+
+- Choose **Discard** to undo the edit, or **Save for next start** and **…** → **Restart** to apply it now. The API still accepts orders while the worker is off.
+- To restore the worker, choose **Default** on its row, save and restart.
+- For automatic reloads, enable **Watch config** before editing and choose **Save & reload**. Only watch trusted projects. Changes can run builds, jobs and [Helm removals](../guides/manifests.md#release-lifecycle).
+
+## Stop and reopen
+
+Choose **Stop** to shut down the workspace and its watch. Quitting Desktop closes terminals and log sessions. Deployed services and detached watches keep running.
 
 **Library** lists saved workspaces and recent files for the current [Bothy home](../guides/observability.md). The next launch reopens the last project unless you provide a file. **Clear recent** forgets local history and leaves saved workspaces intact.
 
