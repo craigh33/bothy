@@ -25,7 +25,7 @@ func (d dashboardTerminal) closeResult(t *testing.T) {
 	d.press(t, "\x1b")
 	d.wait(t, "Search")
 	d.press(t, "\x1b")
-	d.wait(t, "t services")
+	d.wait(t, "F1 Workspace")
 }
 
 func TestDashboardTools(t *testing.T) {
@@ -40,7 +40,7 @@ func TestDashboardTools(t *testing.T) {
 	}
 	file := filepath.Join(dir, checkout.DefaultFile)
 	k.dashboard(t, dir, 30*time.Second, func(d dashboardTerminal) {
-		d.wait(t, "Workspaces")
+		d.wait(t, "F2 Library")
 		d.tool(t, "init")
 		d.wait(t, "Enter review")
 		d.press(t, "\r")

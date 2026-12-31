@@ -8,6 +8,8 @@ import (
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
+const saveFirst = "Save or cancel service changes first."
+
 type serviceEditor struct {
 	*app.Selection
 
@@ -39,7 +41,7 @@ func (d *dashboardSession) editServices(key rune) {
 	switch key {
 	case 'a':
 		if e.Changed() {
-			e.problem = "Save or cancel service changes first."
+			e.problem = saveFirst
 			return
 		}
 		d.openActions()

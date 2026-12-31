@@ -3,12 +3,8 @@ package tui
 import (
 	"fmt"
 	"math"
-	"os"
 	"strings"
 	"testing"
-	"unicode"
-
-	"github.com/gdamore/tcell/v2"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/app/sharing"
@@ -16,41 +12,7 @@ import (
 
 func toolsScreen(t *testing.T, panel *toolsPanel, width, height int, want ...string) string {
 	t.Helper()
-	screen := tcell.NewSimulationScreen("UTF-8")
-	if err := screen.Init(); err != nil {
-		t.Fatal(err)
-	}
-	defer screen.Fini()
-	screen.SetSize(width, height)
-	d := dashboard{tools: panel}
-	d.draw(screen)
-	cells, _, _ := screen.GetContents()
-	_, noColor := os.LookupEnv("NO_COLOR")
-	var text strings.Builder
-	for i, cell := range cells {
-		if i > 0 && i%width == 0 {
-			text.WriteByte('\n')
-		}
-		fg, bg, attrs := cell.Style.Decompose()
-		if noColor && (fg != tcell.ColorDefault || bg != tcell.ColorDefault) {
-			t.Fatal("tool panel used color with NO_COLOR set")
-		}
-		if string(cell.Runes) == "›" && attrs&tcell.AttrReverse == 0 {
-			t.Fatal("selection is missing its highlight")
-		}
-		for _, r := range cell.Runes {
-			if !unicode.IsPrint(r) {
-				t.Fatalf("unprintable character %U reached the screen", r)
-			}
-			text.WriteRune(r)
-		}
-	}
-	for _, part := range want {
-		if !strings.Contains(text.String(), part) {
-			t.Errorf("missing %q at %dx%d\n%s", part, width, height, text.String())
-		}
-	}
-	return text.String()
+	return screenText(t, &dashboard{tools: panel}, width, height, want...)
 }
 
 func TestDrawToolPalette(t *testing.T) {

@@ -37,7 +37,7 @@ func (d *frame) drawActions() {
 		first, rest, _ := strings.Cut(runewidth.Wrap(a.problem, d.width-2), "\n")
 		d.printAt(1, d.height-3, d.warn, first)
 		d.printAt(1, d.height-2, d.warn, runewidth.Truncate(rest, d.width-2, "…"))
-	} else if !a.confirm || a.selected == 'c' && !a.watching() {
+	} else if a.available('c') && (!a.confirm || a.selected == 'c' && !a.watching()) {
 		d.printAt(1, d.height-3, d.dim, "Config watch runs after you close the UI.")
 		d.printAt(1, d.height-2, d.dim, "Disable it with c or stop with x.")
 	}
@@ -106,7 +106,8 @@ func (d *frame) drawAction(key rune, y int) {
 	if a.selected == key {
 		mark, style = "›", d.focus
 	}
-	d.printAt(1, y, style, fmt.Sprintf("%s %c %-22s  %s", mark, key, label, detail))
+	line := fmt.Sprintf("%s %c %-22s  %s", mark, key, label, detail)
+	d.printAt(1, y, style, runewidth.FillRight(line, d.width-2))
 }
 
 func (d *frame) drawActionConfirmation() {

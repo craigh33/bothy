@@ -37,6 +37,7 @@ func (p pane) String() string {
 type snapshot struct {
 	state          workspace.State
 	serviceSummary string
+	selections     []workspace.ServiceSelection
 	rows           []status.Service
 	index          int
 	lines          []string
@@ -49,8 +50,8 @@ func inspect(ctx context.Context, w workspace.Workspace, selected string, view p
 	data := app.Inspect(ctx, w, selected, app.View(view))
 	return snapshot{
 		state: data.State, rows: data.Rows, index: data.Selected,
-		serviceSummary: detail.Summary(data),
-		lines:          detail.Lines(data, app.View(view)),
-		err:            data.Err, detailErr: data.DetailErr, updated: data.Updated,
+		serviceSummary: detail.Summary(data), selections: data.Selections,
+		lines: detail.Lines(data, app.View(view)),
+		err:   data.Err, detailErr: data.DetailErr, updated: data.Updated,
 	}
 }
