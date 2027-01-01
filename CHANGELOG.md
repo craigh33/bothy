@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.0](https://github.com/craigh33/bothy/compare/v0.9.0...v0.10.0) (2027-01-01)
+
+
+### Features
+
+* **desktop:** unify Workspace, Library and Console ([#102](https://github.com/craigh33/bothy/issues/102)) ([2529ac9](https://github.com/craigh33/bothy/commit/2529ac93cfec51020208933b2842f3ce72ba66be))
+* organise the desktop library by workspace and environment ([#99](https://github.com/craigh33/bothy/issues/99)) ([11527b1](https://github.com/craigh33/bothy/commit/11527b10f2624602a49b81032093cd05f387e823))
+* **tui:** add Workspace, Library and Console views ([#100](https://github.com/craigh33/bothy/issues/100)) ([d2c0d62](https://github.com/craigh33/bothy/commit/d2c0d62a356e4a82d0b7665351e0d880b4e4841f))
+
+
+### Bug Fixes
+
+* **desktop:** preserve log reading position and follow through resizes ([#98](https://github.com/craigh33/bothy/issues/98)) ([740b945](https://github.com/craigh33/bothy/commit/740b945fb701ba34251b1574428938b171d22518))
+
 ## [0.9.0](https://github.com/craigh33/bothy/compare/v0.8.0...v0.9.0) (2026-12-30)
 
 
