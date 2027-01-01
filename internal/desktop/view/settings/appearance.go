@@ -145,7 +145,7 @@ func paletteSelect(title string, options []string, value *string, commit func())
 		p := colors(*value)
 		samples.RemoveAll()
 		const diameter = 13
-		for _, c := range []shade{p.panel, p.rail, p.accent} {
+		for _, c := range []shade{p.panel, p.base, p.accent} {
 			dot := canvas.NewRectangle(c)
 			dot.CornerRadius = diameter / 2
 			dot.StrokeColor, dot.StrokeWidth = p.border, 1

@@ -44,34 +44,46 @@ For your own app, choose **Library** → **Open bothy.yaml** or **New project**.
 
 Choose **Start** and confirm the target. For a specific [profile](../reference/projects.md) or [cluster](../reference/providers.md), choose **…** → **Start with options** or **Develop with options**.
 
-Wait for `api`, `worker` and `postgres` to show **Ready**. Select `api`. **Overview** shows the pod, cluster and address. These screenshots use sample data. Your ports and namespace may differ.
+Wait for `api`, `worker` and `postgres` to show **Ready**. Select `api`. **Overview** shows its address and pod. Open **Deployment details** for the full image, cluster context and saved settings. These screenshots use sample data. Your ports and namespace may differ.
 
 ![Shop workspace showing three ready services and the API address in Overview](../images/desktop/workspace.png)
 
-Open the address beside `api:3000` with `/orders` appended. A fresh shop returns `[]`. Select **Logs** to check the request or **Events** to diagnose startup. For more room, open **Console** to filter output or **Previous** to inspect the last container. **Actions** opens a shell or live logs. **Metrics** and **Warnings** cover the whole workspace.
+Open the API address with `/orders` appended. A fresh shop returns `[]`. Select **Logs** to check the request or **Events** to diagnose startup. **Metrics** and **Warnings** cover the whole workspace.
+
+## Read logs in Console
+
+**Console** keeps the selected service. Filter output, wrap lines or choose **Previous** for the last container. Select a line to see its full text. Copy keeps the original line breaks. **Actions** opens a shell or live logs.
+
+![Console showing the API logs, service list and resource charts](../images/desktop/console.png)
+
+Scroll up to read earlier output. Return to the bottom to follow new lines. Switching services preserves the filter and reading position for each service.
 
 ## Change what starts next
 
-Clear the `worker` checkbox. **Next start** changes to **Off**. **Live** still shows **Ready** because the running worker has yet to change. PostgreSQL is an add-on, so it has no switch.
+In **Workspace**, turn off `worker` under **Next start**. **Live** still shows **Ready** because the running worker has yet to change. PostgreSQL is an add-on, so it has no switch.
 
-![Worker unchecked with one pending change and the Save for next start button visible](../images/desktop/switches.png)
+![Worker switched off with one pending change and the Save for next start button visible](../images/desktop/switches.png)
 
 - Choose **Discard** to undo the edit, or **Save for next start** and **…** → **Restart** to apply it now. The API still accepts orders while the worker is off.
-- To restore the worker, choose **Default** on its row, save and restart.
+- To restore the worker, use the undo arrow on its row, save and restart.
 - For automatic reloads, enable **Watch config** before editing and choose **Save & reload**. Only watch trusted projects. Changes can run builds, jobs and [Helm removals](../guides/manifests.md#release-lifecycle).
 
 ## Stop and reopen
 
 Choose **Stop** to shut down the workspace and its watch. Quitting Desktop closes terminals and log sessions. Deployed services and detached watches keep running.
 
-**Library** lists saved workspaces and recent files for the current [Bothy home](../guides/observability.md). The next launch reopens the last project unless you provide a file. **Clear recent** forgets local history and leaves saved workspaces intact.
+**Library** lists saved workspaces and recent files for the current [Bothy home](../guides/observability.md). Use **Recent** or **Saved** to narrow the list. Select a row, or press Enter on a single search result. The arrow beside the workspace name switches between saved environments for the same file.
+
+![Library showing two environments for shop and the current workspace](../images/desktop/library.png)
+
+The next launch reopens the last project unless you provide a file. **Recent** → **Clear recent** forgets local history and leaves saved workspaces intact.
 
 Relative paths start beside the open config. Compose paths start in the selected directory. Before opening a project, browse or use an absolute path.
 
 ## Controls
 
-- Use Command on macOS or Ctrl on Linux with **O** to open, **N** to create, **S** to save service changes or **K** to search **Commands**. Use the arrow keys and Enter to choose a command. Review the path and destination before restoring a database.
-- Workspace and Console refresh every three seconds. Pause or refresh from the lower left. Hide charts in Console to stop requesting optional measurements. Live logs have a separate pause control.
+- Use Command on macOS or Ctrl on Linux with **O** to open, **N** to create, **S** to save service changes, **F** to find services, workspaces or output, or **K** to search **Commands**. Use the arrow keys and Enter to choose a command. Review the path and destination before restoring a database.
+- Workspace and Console refresh every three seconds. Pause or refresh from the lower left. Hide charts with the eye icon to stop requesting optional measurements. Live logs have a separate pause control.
 - Open [Settings](settings.md) for light and dark themes, interface and terminal sizes, and language. Use the same settings file on macOS and Linux.
 
 Quit before updating a build. On Linux replace both executables together.

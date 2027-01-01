@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/mattn/go-runewidth"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/assets"
@@ -38,30 +39,33 @@ type Options struct {
 }
 
 type dashboard struct {
-	sessions                             session.Group
-	tools                                tools.Panel
-	ctx                                  context.Context
-	window                               fyne.Window
-	model                                *viewmodel.Workspace
-	version                              string
-	list                                 *widget.List
-	projects                             []workspace.State
-	history                              *library.Library
-	library                              *libraryview.View
-	opened                               uint64
-	workspaceNav, libraryNav, consoleNav *widget.Button
-	toolbar, active                      *fyne.Container
-	body                                 *fyne.Container
-	panes                                *panelLayout
-	console                              *widget.List
-	refresh                              *widget.Button
-	header                               *fyne.Container
-	pause                                *widget.Button
-	watch                                *widget.Button
-	lifecycle                            *widget.Button
-	warning                              *widget.Button
-	metrics                              *widget.Button
-	readAt                               *widget.Label
+	sessions                   session.Group
+	tools                      tools.Panel
+	ctx                        context.Context
+	window                     fyne.Window
+	model                      *viewmodel.Workspace
+	version                    string
+	history                    *library.Library
+	library                    *libraryview.View
+	opened                     uint64
+	watchFrame, lifecycleFrame *fyne.Container
+	toolbar, active            *fyne.Container
+	pageTabs                   [3]*tab
+	returnDraft                *widget.Button
+	consolePanel               consolePanel
+	statusBar                  *fyne.Container
+	body                       *fyne.Container
+	panes                      *panelLayout
+	console                    *widget.List
+	refresh                    *widget.Button
+	header                     *fyne.Container
+	pause                      *widget.Button
+	watch                      *widget.Button
+	lifecycle                  *widget.Button
+	environments               *widget.Button
+	warning                    *widget.Button
+	metrics                    *widget.Button
+	readAt                     *widget.Label
 
 	paused, smoke      bool
 	welcome, workspace fyne.CanvasObject
@@ -144,7 +148,7 @@ func newDashboard(ctx context.Context, w fyne.Window, client app.Client, version
 	d.tools = tools.Panel{Window: w, Client: client, Context: ctx, Sessions: &d.sessions, Model: d.model}
 	d.history = library.New(client.Home, fyne.CurrentApp().Preferences())
 	d.rebuild()
-	const windowWidth, windowHeight = 1160, 760
+	const windowWidth, windowHeight = 1280, 800
 	w.Resize(fyne.NewSize(windowWidth, windowHeight))
 	for _, binding := range []struct {
 		key fyne.KeyName
@@ -157,7 +161,42 @@ func newDashboard(ctx context.Context, w fyne.Window, client app.Client, version
 			}
 		})
 	}
+	find := &desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierShortcutDefault}
+	w.Canvas().AddShortcut(find, func(fyne.Shortcut) { d.focusSearch() })
+	w.Canvas().SetOnTypedRune(func(key rune) {
+		if key == '/' {
+			d.focusSearch()
+		}
+	})
 	return d
+}
+
+func (d *dashboard) focusSearch() {
+	c := d.window.Canvas()
+	if _, typing := c.Focused().(*widget.Entry); typing || c.Overlays().Top() != nil {
+		return
+	}
+	switch {
+	case d.welcome.Visible():
+		d.library.FocusSearch()
+	case d.model.Page == viewmodel.ConsolePage && d.details.search.Visible():
+		d.panes.detail = true
+		d.body.Refresh()
+		c.Focus(d.details.filter)
+	case d.model.Page == viewmodel.ConsolePage:
+		d.panes.detail = false
+		d.panes.expanded = false
+		d.consolePanel.search.Show()
+		d.body.Refresh()
+		c.Focus(d.consolePanel.search)
+	default:
+		d.panes.detail = false
+		d.body.Refresh()
+		if !d.services.search.Visible() {
+			d.services.find.OnTapped()
+		}
+		c.Focus(d.services.search)
+	}
 }
 
 func (d *dashboard) poll() {
@@ -186,10 +225,7 @@ func (d *dashboard) poll() {
 	}
 }
 
-const (
-	navMargin    = 16
-	sidebarWidth = 204
-)
+const navMargin = 20
 
 func (d *dashboard) browse(address string) {
 	u, err := url.Parse(address)
@@ -215,9 +251,7 @@ func (d *dashboard) render() {
 		d.paused = false
 		d.panes.detail = false
 	}
-	d.projects = d.history.Entries(m.Workspaces, "")
 	d.library.Update(m.Workspaces, m.InventoryHint)
-	d.list.Refresh()
 	d.message.Importance = widget.MediumImportance
 	d.more.Hide()
 	if m.Busy == "" && m.Problem != "" {
@@ -235,19 +269,29 @@ func (d *dashboard) render() {
 	if w.File == "" || m.Page == viewmodel.LibraryPage {
 		return
 	}
-	d.name.SetText(w.State.String())
+	d.name.SetText(w.State.Name)
+	const envWidth = 12
+	d.environments.SetText(runewidth.Truncate(cmp.Or(w.State.Environment, i18n.T("default")), envWidth, "…"))
 
+	phase := i18n.T(cmp.Or(w.State.Phase, "Not started"))
 	switch w.State.Phase {
 	case "failed", "watch ended":
 		d.phase.Importance = widget.DangerImportance
-	case "running", "watching":
+	case "running":
+		phase = i18n.T("Running")
+		d.phase.Importance = widget.SuccessImportance
+	case "watching":
+		phase = i18n.T("Watching")
 		d.phase.Importance = widget.SuccessImportance
 	default:
 		d.phase.Importance = widget.MediumImportance
 	}
-	phase := i18n.T(cmp.Or(w.State.Phase, "Not started"))
+
 	cluster := cmp.Or(w.State.Cluster, i18n.T("Auto runtime"))
 	profile := cmp.Or(w.State.Profile, i18n.T("Default profile"))
+	if w.State.Runtime != "" {
+		cluster = library.Runtime(w.State.Runtime) + "   ·   " + cluster
+	}
 	d.phase.SetText(phase + "   ·   " + cluster + "   ·   " + profile)
 	d.phase.Refresh()
 	d.updateActions()
@@ -269,8 +313,15 @@ func (d *dashboard) rebuild() {
 	d.library = libraryview.New(d.history, libraryview.Actions{
 		Open: func() { d.tools.Show(app.OpenProject) }, Create: func() { d.tools.Show(app.Init) },
 		Refresh: d.model.RefreshInventory, Choose: d.choose,
+		Current: func() (string, string) { return d.model.Current.File, d.model.Current.State.Environment },
 	})
-	d.welcome = d.library.Container
+	d.returnDraft = ui.Button(
+		i18n.T("Review unsaved changes"),
+		theme.NavigateBackIcon(),
+		func() { d.model.Navigate(viewmodel.WorkspacePage) },
+	)
+	d.returnDraft.Hide()
+	d.welcome = container.NewBorder(d.returnDraft, nil, nil, nil, d.library.Container)
 	d.workspace = d.workspaceContent()
 	d.workspace.Hide()
 	d.more = ui.Button(
@@ -280,18 +331,21 @@ func (d *dashboard) rebuild() {
 	)
 	d.more.Hide()
 	d.footer = container.NewBorder(nil, nil, nil, d.more, d.message)
-	main := container.NewBorder(d.navigation(), d.footer, nil, nil, container.NewStack(d.welcome, d.workspace))
+	pages := container.NewStack(d.welcome, d.workspace)
+	main := container.NewBorder(d.navigation(), d.footer, nil, nil, inset(navMargin, gap, pages))
 	w.SetPadded(false)
-	w.SetContent(inset(navMargin, navMargin, main))
+	w.SetContent(main)
 
 	d.panes.detail = wasDetail
 	if old.filter != nil {
 		d.details.owner = old.owner
 		d.details.saved = old.saved
 		d.details.current = old.current
+		d.details.wrap.SetChecked(old.wrap.Checked)
 		d.details.filter.SetText(old.filter.Text)
 	}
 	d.render()
+	w.Content().Refresh()
 	if old.list != nil {
 		d.details.list.ScrollToOffset(old.list.GetScrollOffset())
 	}

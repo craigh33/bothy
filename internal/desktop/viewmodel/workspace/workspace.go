@@ -139,7 +139,7 @@ func (m *Workspace) read(w workspace.Workspace, replace bool) {
 		// Inspect otherwise falls back to the first live row when a service is disabled.
 		view = app.Overview
 	}
-	request := app.Inspection{Selected: selected, View: view, WithUsage: replace || m.ChartsVisible()}
+	request := app.Inspection{Selected: selected, View: view, WithUsage: replace && !m.HideMetrics || m.ChartsVisible()}
 	loadSelection := replace || m.Selection == nil || !m.Selection.Changed()
 	go func() {
 		defer cancel()

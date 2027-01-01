@@ -3,13 +3,16 @@
 package workspace
 
 import (
+	"fmt"
 	"image"
 	"image/color"
+	"reflect"
 	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -31,15 +34,22 @@ type reading struct {
 }
 
 type detailPanel struct {
+	description                              viewmodel.Overview
+	offline                                  bool
 	owner                                    string
-	console                                  bool
+	overview                                 *container.Scroll
+	output                                   *fyne.Container
+	shell, expand, find                      *widget.Button
+	wrap                                     *widget.Check
+	raw                                      []string
+	sourceRows                               []int
 	current                                  outputScope
 	saved                                    map[outputScope]reading
 	filter                                   *widget.Entry
 	list                                     *widget.List
 	lines                                    []string
 	actions, link, collapse, previous, clear *widget.Button
-	tabs                                     map[app.View]*widget.Button
+	tabs                                     map[app.View]*tab
 	body, graphs, search                     *fyne.Container
 	empty, usage                             *widget.Label
 }
@@ -49,9 +59,9 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 	p.saved = make(map[outputScope]reading)
 	d.selected = ui.Clipped("")
 	d.selected.TextStyle.Bold = true
-	d.selected.SizeName = theme.SizeNameSubHeadingText
-	p.actions = ui.Button(i18n.T("Actions"), theme.MenuDropDownIcon(), d.serviceMenu)
-	p.link = ui.Button("Grafana", theme.NavigateNextIcon(), func() {
+	d.selected.SizeName = theme.SizeNameText
+	p.actions = ui.Button(i18n.T("Actions"), ui.Glyph{Symbol: "down"}, d.serviceMenu)
+	p.link = ui.Button("Grafana", ui.Glyph{Symbol: ui.OpenIcon}, func() {
 		if g := d.model.Snapshot.Grafana; g != nil && g.URL != "" {
 			d.browse(g.URL)
 			return
@@ -63,7 +73,7 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 	p.filter.SetPlaceHolder(i18n.T("Filter output"))
 	p.filter.OnChanged = func(string) { d.refreshLines(); p.list.ScrollToTop() }
 	p.clear = ui.Button("", theme.ContentClearIcon(), func() { p.filter.SetText("") })
-	copyButton := ui.Button("", theme.ContentCopyIcon(), d.copyDetails)
+	copyButton := ui.Button("", ui.Glyph{Symbol: ui.CopyIcon}, d.copyDetails)
 	p.previous = ui.Button(i18n.T("Previous"), theme.HistoryIcon(), func() {
 		view := app.Previous
 		if d.model.View == app.Previous {
@@ -71,43 +81,82 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 		}
 		d.model.Select(d.model.Selected, view)
 	})
-	p.search = container.NewBorder(nil, nil, p.previous, container.NewHBox(p.clear, copyButton), p.filter)
-	title := container.NewBorder(nil, nil, nil, container.NewHBox(p.link, p.collapse, p.actions), d.selected)
-	p.tabs = make(map[app.View]*widget.Button)
+	p.wrap = widget.NewCheck(i18n.T("Wrap lines"), func(bool) { d.refreshLines() })
+	p.search = container.NewBorder(nil, nil, p.previous, container.NewHBox(p.wrap, p.clear, copyButton), p.filter)
+	p.shell = ui.Button(i18n.T("Shell"), ui.Glyph{Symbol: "console"}, func() { d.tools.Show(app.Shell) })
+	p.expand = ui.Button("", ui.Glyph{Symbol: "expand"}, d.expandOutput)
+	p.find = ui.Button("", ui.Glyph{Symbol: ui.SearchIcon}, func() {
+		if p.search.Visible() {
+			p.filter.SetText("")
+			p.search.Hide()
+			p.body.Refresh()
+			return
+		}
+		p.search.Show()
+		p.body.Refresh()
+		d.window.Canvas().Focus(p.filter)
+	})
+	p.search.Hide()
+
+	p.tabs = make(map[app.View]*tab)
 	tabs := container.NewHBox()
 	for _, v := range []struct {
 		title string
 		view  app.View
 	}{{"Overview", app.Overview}, {"Logs", app.Logs}, {"Events", app.Events}} {
-		b := ui.Button(i18n.T(v.title), nil, func() { d.model.Select(d.model.Selected, v.view) })
+		b := newTab(i18n.T(v.title), "", func() { d.model.Select(d.model.Selected, v.view) })
 		p.tabs[v.view] = b
 		tabs.Add(b)
 	}
-	p.list = ui.OutputList(&p.lines, false)
+	p.list = p.outputList()
 	p.list.OnSelected = func(i int) {
 		p.list.UnselectAll()
 		if i >= 0 && i < len(p.lines) {
-			ui.Transcript(d.window, d.selected.Text, p.lines[i])
+			if len(p.sourceRows) > i {
+				i = p.sourceRows[i]
+			}
+			ui.Transcript(d.window, d.selected.Text, p.raw[i])
 		}
 	}
 	p.empty = ui.Clipped("")
 	p.empty.Alignment = fyne.TextAlignCenter
-	p.graphs = container.NewGridWithColumns(2)
+	p.graphs = container.NewVBox()
 	p.usage = ui.Clipped("")
 	p.usage.SizeName = theme.SizeNameCaptionText
 	p.usage.Importance = widget.LowImportance
+	p.overview = container.NewVScroll(container.NewVBox())
+	p.output = container.New(
+		outputLayout{layout.NewStackLayout(), p},
+		canvas.NewRectangle(ui.Color(ui.ColorNameOutput)),
+		p.list,
+		container.NewCenter(p.empty),
+	)
+	actions := container.NewHBox(p.find, p.link, p.shell, p.collapse, p.actions, p.expand)
+	title := container.NewBorder(
+		nil,
+		nil,
+		nil,
+		actions,
+		container.New(&headingLayout{name: d.selected}, d.selected, tabs),
+	)
 	p.body = container.NewBorder(
-		container.NewVBox(title, tabs, p.search),
+		container.NewVBox(title, widget.NewSeparator(), p.search),
 		nil,
 		nil,
 		nil,
-		container.New(
-			&outputLayout{panel: p},
-			container.NewStack(p.list, container.NewCenter(p.empty)),
-			container.NewVBox(p.graphs, p.usage),
-		),
+		container.NewStack(p.output, p.overview),
 	)
 	return surface(p.body)
+}
+
+func (d *dashboard) expandOutput() {
+	if d.model.Page != viewmodel.ConsolePage {
+		d.model.Navigate(viewmodel.ConsolePage)
+		return
+	}
+	d.panes.expanded = !d.panes.expanded
+	d.body.Refresh()
+	d.updateSources()
 }
 
 func (d *dashboard) updateDetails() {
@@ -129,12 +178,13 @@ func (d *dashboard) updateDetails() {
 	restore := changed || len(p.lines) == 0
 	follow := false
 	if !restore && m.View == app.Logs {
-		// OutputList has fixed-height rows with Fyne's padding between them.
+		// The list has fixed-height rows with Fyne's padding between them.
 		gap := p.list.Theme().Size(theme.SizeNamePadding)
 		height := float32(len(p.lines))*(p.list.CreateItem().MinSize().Height+gap) - gap
 		follow = p.list.GetScrollOffset()+p.list.Size().Height >= height
 	}
 	if changed {
+		p.overview.ScrollToTop()
 		if p.owner != m.Current.Owner {
 			p.owner = m.Current.Owner
 			clear(p.saved)
@@ -162,19 +212,16 @@ func (d *dashboard) updateSources() {
 		active = app.Logs
 	}
 	external := m.Snapshot.ExternalOwner(m.Selected) != ""
+	compose := m.Snapshot.State.Compose != nil
 	for view, b := range p.tabs {
-		if external && view != app.Overview {
+		if (external || compose) && view != app.Overview {
 			b.Hide()
 			continue
 		}
 		b.Show()
-		b.Importance = widget.LowImportance
-		if view == active {
-			b.Importance = widget.HighImportance
-		}
-		b.Refresh()
+		b.selectTab(view == active)
 	}
-	if m.View == app.Metrics || m.View == app.Warnings || external {
+	if m.View == app.Metrics || m.View == app.Warnings || external || compose {
 		p.actions.Hide()
 	} else {
 		p.actions.Show()
@@ -184,7 +231,11 @@ func (d *dashboard) updateSources() {
 			p.actions.Enable()
 		}
 	}
-	available := !external && m.Snapshot.Selected >= 0 && m.View != app.Metrics && m.View != app.Warnings
+	d.updateTools(!external && !compose && m.Snapshot.Selected >= 0 && m.View != app.Metrics && m.View != app.Warnings)
+	d.updateSearch(active)
+}
+func (d *dashboard) updateTools(available bool) {
+	m, p := d.model, &d.details
 	if available && slices.ContainsFunc(m.Snapshot.Rows, func(svc status.Service) bool {
 		return svc.Name == "lgtm" && svc.Source == "add-on"
 	}) {
@@ -192,7 +243,17 @@ func (d *dashboard) updateSources() {
 	} else {
 		p.link.Hide()
 	}
-	d.updateSearch(active)
+	p.shell.Hide()
+	p.expand.SetIcon(ui.Glyph{Symbol: "expand"})
+	if m.Page == viewmodel.ConsolePage {
+		if d.panes != nil && d.panes.expanded {
+			p.expand.SetIcon(theme.ViewRestoreIcon())
+		}
+		if available && m.Busy == "" &&
+			slices.ContainsFunc(m.ServiceActions(), func(t app.Tool) bool { return t.ID == app.Shell }) {
+			p.shell.Show()
+		}
+	}
 }
 
 func (d *dashboard) updateSearch(active app.View) {
@@ -207,26 +268,40 @@ func (d *dashboard) updateSearch(active app.View) {
 	} else {
 		p.previous.Hide()
 	}
-	if active == app.Overview {
+	p.find.Hide()
+	switch {
+	case active == app.Overview:
 		p.search.Hide()
-	} else {
+	case m.Page == viewmodel.ConsolePage || m.View == app.Previous || m.View == app.Metrics || m.View == app.Warnings:
 		p.search.Show()
+	default:
+		p.find.Show()
+		if p.filter.Text != "" {
+			p.search.Show()
+		}
 	}
-	if m.Page == viewmodel.ConsolePage {
+	if active == app.Warnings || m.Snapshot.State.Compose != nil || m.Snapshot.ExternalOwner(m.Selected) != "" {
+		p.collapse.Hide()
+	} else {
 		p.collapse.Show()
 		if m.HideMetrics {
-			p.collapse.SetIcon(theme.VisibilityIcon())
+			p.collapse.SetIcon(ui.Glyph{Symbol: "watch"})
 		} else {
 			p.collapse.SetIcon(theme.VisibilityOffIcon())
 		}
+	}
+	if m.Page == viewmodel.ConsolePage {
+		p.wrap.Show()
 	} else {
-		p.collapse.Hide()
+		p.wrap.Hide()
 	}
 }
 
 func (d *dashboard) updateCharts() {
 	m, p := d.model, &d.details
-	p.console = m.Page == viewmodel.ConsolePage
+	if d.panes != nil {
+		defer func() { d.panes.measured = p.graphs.Visible() || p.usage.Visible() }()
+	}
 	history := m.Samples()
 	if len(history) == 0 {
 		p.graphs.Hide()
@@ -255,7 +330,25 @@ func (d *dashboard) updateCharts() {
 
 func (d *dashboard) refreshLines() {
 	p, m := &d.details, d.model
-	p.lines = viewmodel.Details(m.Snapshot, m.Selected, m.View, p.filter.Text)
+	if m.View == app.Overview {
+		p.output.Hide()
+		info := m.Describe()
+		if !reflect.DeepEqual(info, p.description) || p.offline != d.paused || m.Selected == "" {
+			p.description, p.offline = info, d.paused
+			p.overview.Content = d.overviewContent(info)
+		}
+		p.overview.Show()
+		p.overview.Refresh()
+		p.raw, p.lines, p.sourceRows = nil, nil, nil
+		return
+	}
+	p.overview.Hide()
+	p.output.Show()
+	p.raw = viewmodel.Details(m.Snapshot, m.Selected, m.View, p.filter.Text)
+	p.lines, p.sourceRows = p.raw, nil
+	if p.wrap.Checked && p.wrap.Visible() {
+		p.wrapLines()
+	}
 	if p.filter.Text == "" {
 		p.clear.Hide()
 	} else {
@@ -264,6 +357,8 @@ func (d *dashboard) refreshLines() {
 	if len(p.lines) == 0 {
 		msg := "No output yet"
 		switch {
+		case m.Snapshot.State.Compose != nil:
+			msg = "Unavailable for Compose"
 		case p.filter.Text != "":
 			msg = "No matching lines"
 		case m.View == app.Overview:
@@ -287,7 +382,7 @@ func plot(label string, points []float64, unit string, role fyne.ThemeColorName)
 	chart := canvas.NewRaster(func(w, h int) image.Image {
 		im := image.NewNRGBA(image.Rect(0, 0, w, h))
 		ink := theme.Color(role)
-		const alpha = 48
+		const alpha = 40
 		fill, _ := color.NRGBAModel.Convert(ink).(color.NRGBA)
 		fill.A = alpha
 		for x := range w {
@@ -299,6 +394,7 @@ func plot(label string, points []float64, unit string, role fyne.ThemeColorName)
 				if i < top+2 {
 					im.Set(x, i, ink)
 				} else {
+					fill.A = uint8(alpha * float64(h-i) / float64(max(1, h-top)))
 					im.SetNRGBA(x, i, fill)
 				}
 			}
@@ -307,9 +403,14 @@ func plot(label string, points []float64, unit string, role fyne.ThemeColorName)
 	})
 	const chartWidth, chartHeight = 90, 53
 	chart.SetMinSize(fyne.NewSize(chartWidth, chartHeight))
-	title := ui.Clipped(i18n.T("%s    %.1f %s", label, points[len(points)-1], unit))
-	legend := ui.Clipped(i18n.T("Peak %.1f %s", peak, unit))
-	legend.SizeName = theme.SizeNameCaptionText
-	legend.Importance = widget.LowImportance
-	return container.NewVBox(title, chart, legend)
+	dot := canvas.NewRectangle(ui.Color(role))
+	dot.CornerRadius = gap / 2
+	dot.SetMinSize(fyne.NewSquareSize(gap))
+	title := widget.NewLabelWithStyle(label, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	value := ui.Clipped(fmt.Sprintf("%.0f %s", points[len(points)-1], unit))
+	value.Alignment = fyne.TextAlignTrailing
+	return container.NewVBox(
+		container.NewBorder(nil, nil, container.NewHBox(container.NewCenter(dot), title), nil, value),
+		chart,
+	)
 }

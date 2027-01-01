@@ -4,7 +4,9 @@ package workspace
 
 import (
 	"strconv"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
@@ -16,6 +18,7 @@ import (
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
 	viewmodel "github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 	"github.com/craigh33/bothy/internal/workspace"
+	"github.com/craigh33/bothy/internal/workspace/status"
 )
 
 func scaledDashboard(t *testing.T, scale int) *dashboard {
@@ -83,6 +86,12 @@ func checkToolbar(t *testing.T, d *dashboard) {
 		sections.Position().X+sections.Size().Width > actions.Position().X {
 		t.Fatalf("page %v overlapping navigation at %v", page, sections.Position())
 	}
+	if page == viewmodel.ConsolePage {
+		if d.watch.Visible() || d.lifecycle.Visible() {
+			t.Fatal("workspace actions shown on Console")
+		}
+		return
+	}
 	if page == viewmodel.LibraryPage {
 		return
 	}
@@ -108,5 +117,106 @@ func TestRetryLaunch(t *testing.T) {
 	cancel, ok := d.window.Canvas().Focused().(*widget.Button)
 	if !ok || cancel.Text != i18n.T("Cancel") {
 		t.Fatal("review must focus cancel")
+	}
+}
+
+func TestWrapLines(t *testing.T) {
+	d := scaledDashboard(t, 100)
+	m, p := d.model, &d.details
+	m.Page, m.View, m.Selected = viewmodel.ConsolePage, app.Logs, "api"
+	line := strings.Repeat("a界", 30)
+	m.Snapshot.Logs = []string{line, strings.Repeat("界", 512), "last"}
+	d.render()
+	p.wrap.SetChecked(true)
+	p.output.Resize(fyne.NewSize(220, 160))
+	if len(p.lines) <= len(p.raw) || len(p.lines) != len(p.sourceRows) {
+		t.Fatal("not wrapped", p.lines)
+	}
+	var joined strings.Builder
+	for i, line := range p.lines {
+		if !utf8.ValidString(line) {
+			t.Fatal(line)
+		}
+		if p.sourceRows[i] == 0 {
+			joined.WriteString(line)
+		}
+	}
+	if joined.String() != line || p.sourceRows[len(p.lines)-1] != 2 {
+		t.Fatal(p.lines, p.sourceRows)
+	}
+	before := len(p.lines)
+	p.output.Resize(fyne.NewSize(740, 160))
+	if len(p.lines) >= before {
+		t.Fatal("did not reflow", before, len(p.lines))
+	}
+	d.copyDetails()
+	if fyne.CurrentApp().Clipboard().Content() != strings.Join(m.Snapshot.Logs, "\n") {
+		t.Fatal("copied wrapped previews")
+	}
+}
+
+func TestDashboardScroll(t *testing.T) {
+	for _, scale := range []int{100, 150, 200} {
+		t.Run(strconv.Itoa(scale), func(t *testing.T) {
+			d := scaledDashboard(t, scale)
+			m := d.model
+			m.Selected, m.View = "service-0", app.Logs
+			for i := range 200 {
+				m.Snapshot.Rows = append(
+					m.Snapshot.Rows,
+					status.Service{Name: "service-" + strconv.Itoa(i), Status: "Ready"},
+				)
+			}
+			for i := range 1000 {
+				m.Snapshot.Logs = append(m.Snapshot.Logs, "line-"+strconv.Itoa(i))
+			}
+			d.render()
+			d.window.Resize(fyne.NewSize(1240, 800))
+			for _, list := range []*widget.List{d.table, d.details.list} {
+				if list == d.details.list && d.panes.switcher.Visible() {
+					test.Tap(d.panes.switcher)
+				}
+				checkScrollbar(t, d, list)
+			}
+		})
+	}
+}
+
+func checkScrollbar(t *testing.T, d *dashboard, list *widget.List) {
+	t.Helper()
+	c := d.window.Canvas()
+	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(list)
+	list.ScrollToBottom()
+	end := list.GetScrollOffset()
+	list.ScrollToTop()
+	x, y := list.Size().Width-2, list.Size().Height
+	test.Drag(c, pos.AddXY(x, 5), 0, y+20)
+	d.render()
+	if offset := list.GetScrollOffset(); offset != end || end <= 0 {
+		t.Fatalf("%d rows at %v, want %v after refresh", list.Length(), offset, end)
+	}
+	test.Drag(c, pos.AddXY(x, y-5), 0, -y-20)
+	if list.GetScrollOffset() != 0 {
+		t.Fatal("could not drag back to start", list.Length())
+	}
+}
+
+func TestPageSearch(t *testing.T) {
+	d := scaledDashboard(t, 100)
+	c := d.window.Canvas()
+	for _, page := range []viewmodel.Page{viewmodel.WorkspacePage, viewmodel.ConsolePage, viewmodel.LibraryPage} {
+		c.Unfocus()
+		d.model.Page = page
+		d.model.View = app.Logs
+		d.render()
+		d.focusSearch()
+		entry, ok := c.Focused().(*widget.Entry)
+		if !ok || !entry.Visible() {
+			t.Fatalf("no search field on page %v", page)
+		}
+		if page == viewmodel.WorkspacePage && entry != d.services.search ||
+			page == viewmodel.ConsolePage && entry != d.details.filter {
+			t.Fatal("wrong search field", page)
+		}
 	}
 }

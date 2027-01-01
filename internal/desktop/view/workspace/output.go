@@ -1,0 +1,93 @@
+//go:build desktop
+
+package workspace
+
+import (
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/craigh33/bothy/internal/desktop/view/ui"
+)
+
+// Preserve whitespace and only style recognisable fields in the visible preview.
+func logSegments(line string) []widget.RichTextSegment {
+	if len(line) > ui.LogPreviewBytes {
+		line = strings.ToValidUTF8(line[:ui.LogPreviewBytes], "") + "…"
+	}
+	style := widget.RichTextStyle{Inline: true, SizeName: ui.SizeNameCode, TextStyle: fyne.TextStyle{Monospace: true}}
+	var segments []widget.RichTextSegment
+	const maxSegments = 16
+	for {
+		if len(segments) == maxSegments {
+			style.ColorName = theme.ColorNameForeground
+			return append(segments, &widget.TextSegment{Text: line, Style: style})
+		}
+		end := strings.IndexAny(line, " \t")
+		if end < 0 {
+			end = len(line)
+		}
+		word := line[:end]
+		spaces := len(line[end:]) - len(strings.TrimLeft(line[end:], " \t"))
+		style.ColorName = tokenColor(word)
+		segments = append(segments, &widget.TextSegment{Text: line[:end+spaces], Style: style})
+		line = line[end+spaces:]
+		if line == "" {
+			return segments
+		}
+	}
+}
+
+func tokenColor(word string) fyne.ThemeColorName {
+	switch word {
+	case "INFO", "DEBUG", "TRACE", "POST", "PUT", "PATCH":
+		return ui.ColorNameInfo
+	case "ERROR", "FATAL", "DELETE":
+		return theme.ColorNameError
+	case "WARN", "WARNING":
+		return theme.ColorNameWarning
+	case "GET", "HEAD":
+		return theme.ColorNameSuccess
+	}
+	const timeWidth = 8
+	if len(word) >= timeWidth && word[2] == ':' && word[5] == ':' {
+		return theme.ColorNamePlaceHolder
+	}
+	if len(word) == 3 && strings.Trim(word, "0123456789") == "" {
+		switch word[0] {
+		case '2':
+			return theme.ColorNameSuccess
+		case '4':
+			return theme.ColorNameWarning
+		case '5':
+			return theme.ColorNameError
+		}
+	}
+	return theme.ColorNameForeground
+}
+
+func (p *detailPanel) outputList() *widget.List {
+	list := ui.ItemList(func() int { return len(p.lines) }, func() (fyne.CanvasObject, func(int)) {
+		text := widget.NewRichText(logSegments(" ")...)
+		text.Truncation = fyne.TextTruncateEllipsis
+		previous := ""
+		// Keep a single baseline in each virtual row, including blank records.
+		pad := -theme.Padding()
+		item := container.New(layout.NewCustomPaddedLayout(pad, pad, 0, 0), text)
+		return item, func(i int) {
+			line := p.lines[i]
+			if line == previous {
+				return
+			}
+			previous = line
+			text.Segments = logSegments(line)
+			text.Refresh()
+		}
+	})
+	list.HideSeparators = true
+	return list
+}

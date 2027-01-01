@@ -20,9 +20,9 @@ func (c shade) RGBA() (uint32, uint32, uint32, uint32) {
 }
 
 type palette struct {
+	columns, output                                    shade
 	base, panel, text, dim, divider, border, selection shade
 	accent, onAccent, good, warn, bad, info            shade
-	rail, railSelection, railText, railAccent          shade
 }
 
 func colors(name string) palette {
@@ -45,23 +45,21 @@ func colors(name string) palette {
 	type row [count]shade
 	return palette{
 		// Birch, Heather, Loch and Peat, from left to right.
-		base:          row{0xf5f7f7, 0xf7f5f9, 0x102127, 0x221e1f}[col],
-		panel:         row{0xffffff, 0xfffdff, 0x172e34, 0x302a2a}[col],
-		text:          row{0x172f32, 0x2e2139, 0xedf7f3, 0xfcf4ec}[col],
-		dim:           row{0x53696c, 0x675b71, 0xadbfbe, 0xcbbfba}[col],
-		divider:       row{0xdce4e3, 0xe6dfeb, 0x30474c, 0x514645}[col],
-		border:        row{0x728685, 0x897993, 0x82999a, 0xab9890}[col],
-		selection:     row{0xe2f2ed, 0xefe7f8, 0x21453f, 0x543b2b}[col],
-		accent:        row{0x096b58, 0x774196, 0x81e1be, 0xffbc87}[col],
-		onAccent:      row{0xffffff, 0xffffff, 0x0c2c27, 0x382112}[col],
-		good:          row{0x157355, 0x166b56, 0x8ae2b7, 0x97dabb}[col],
-		warn:          row{0x985509, 0x945108, 0xffc387, 0xffcd6f}[col],
-		bad:           row{0xb03336, 0xad2945, 0xffa59b, 0xff9f9f}[col],
-		info:          row{0x356ab3, 0x435ab3, 0x89bfff, 0xa7cbff}[col],
-		rail:          row{0x123438, 0x30253f, 0x0b1b20, 0x191617}[col],
-		railSelection: row{0x295459, 0x523d65, 0x1e4145, 0x493830}[col],
-		railText:      row{0xb4d0ce, 0xdfcce5, 0xb4d0ce, 0xdec7b8}[col],
-		railAccent:    row{0x8dedc7, 0xefc5ff, 0x8dedc7, 0xffca8e}[col],
+		columns:   row{0xf3f6f5, 0xf7f5f9, 0x1a2733, 0x3a3130}[col],
+		output:    row{0xf9fcfb, 0xf9f6fc, 0x111a23, 0x282424}[col],
+		base:      row{0xf3f6f5, 0xf7f5f9, 0x0e151e, 0x221e1f}[col],
+		panel:     row{0xffffff, 0xfffdff, 0x151f2a, 0x302a2a}[col],
+		text:      row{0x152e32, 0x2e2139, 0xe9f0f3, 0xfcf4ec}[col],
+		dim:       row{0x53696c, 0x675b71, 0xa5b8c3, 0xcbbfba}[col],
+		divider:   row{0xdce4e3, 0xe6dfeb, 0x31404d, 0x514645}[col],
+		border:    row{0x728685, 0x897993, 0x82999a, 0xab9890}[col],
+		selection: row{0xe2f2ed, 0xefe7f8, 0x153b3c, 0x543b2b}[col],
+		accent:    row{0x067460, 0x774196, 0x73dfc4, 0xffbc87}[col],
+		onAccent:  row{0xffffff, 0xffffff, 0x0c2c27, 0x382112}[col],
+		good:      row{0x10775b, 0x166b56, 0x70dfb3, 0x97dabb}[col],
+		warn:      row{0x985509, 0x945108, 0xffc387, 0xffcd6f}[col],
+		bad:       row{0xb03336, 0xad2945, 0xff9285, 0xff9f9f}[col],
+		info:      row{0x356ab3, 0x435ab3, 0x8baeff, 0xa7cbff}[col],
 	}
 }
 
@@ -81,8 +79,7 @@ func (t desktopTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant)
 	switch name {
 	case theme.ColorNameBackground, theme.ColorNameHeaderBackground:
 		return p.base
-	case theme.ColorNameInputBackground,
-		theme.ColorNameMenuBackground,
+	case theme.ColorNameMenuBackground,
 		theme.ColorNameOverlayBackground,
 		ui.ColorNamePanel:
 		return p.panel
@@ -101,11 +98,13 @@ func (t desktopTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant)
 		return p.warn
 	case theme.ColorNameError:
 		return p.bad
-	case theme.ColorNameButton, theme.ColorNameSelection:
+	case theme.ColorNameButton, theme.ColorNameInputBackground:
+		return p.panel
+	case theme.ColorNameSelection:
 		return p.selection
 	case theme.ColorNameDisabledButton, theme.ColorNameSeparator:
 		return p.divider
-	case theme.ColorNameInputBorder:
+	case theme.ColorNameInputBorder, theme.ColorNameScrollBar:
 		return p.border
 	case theme.ColorNameFocus:
 		focus, _ := color.NRGBAModel.Convert(p.info).(color.NRGBA)
@@ -114,22 +113,18 @@ func (t desktopTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant)
 		return focus
 	case theme.ColorNamePlaceHolder, theme.ColorNameDisabled:
 		return p.dim
+	case ui.ColorNameColumns:
+		return p.columns
+	case ui.ColorNameOutput:
+		return p.output
 	case ui.ColorNameInfo:
 		return p.info
-	case ui.ColorNameRail:
-		return p.rail
-	case ui.ColorNameRailSelection:
-		return p.railSelection
-	case ui.ColorNameRailAccent:
-		return p.railAccent
-	case ui.ColorNameRailText:
-		return p.railText
 	}
 	return t.Theme.Color(name, variant)
 }
 
 func (t desktopTheme) Size(name fyne.ThemeSizeName) float32 {
-	const radius, padding, gap = 7, 7, 6
+	const radius, padding, gap = 8, 7, 4
 	switch name {
 	case theme.SizeNameButtonRadius, theme.SizeNameInputRadius, theme.SizeNameSelectionRadius:
 		return radius
@@ -143,6 +138,9 @@ func (t desktopTheme) Size(name fyne.ThemeSizeName) float32 {
 		theme.SizeNameSubHeadingText,
 		theme.SizeNameInlineIcon:
 		return t.Theme.Size(name) * float32(t.Scale) / model.DefaultScale
+	case ui.SizeNameTable:
+		const tableText = 12
+		return tableText * float32(t.Scale) / model.DefaultScale
 	case ui.SizeNameCode:
 		return float32(t.Code)
 	}

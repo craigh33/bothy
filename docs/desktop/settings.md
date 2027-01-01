@@ -2,9 +2,9 @@
 
 [All docs](../README.md)
 
-For project profiles, service switches and image sources, use [workspace presets](../reference/cli.md#share-workspace-settings) in Tools.
+For project profiles, service switches and image sources, use [workspace presets](../reference/cli.md#share-workspace-settings) in **Commands**.
 
-Open **Settings** in [Bothy Desktop](install.md) to choose light and dark themes, size the interface and terminal independently, or change language. Choices save immediately. **Reset settings** restores the defaults below.
+Choose the gear icon in [Bothy Desktop](install.md) to choose light and dark themes, size the interface and terminal independently, or change language. Choices save immediately. **Reset settings** restores the defaults below.
 
 Choose **System** to follow the operating system and select a theme for each mode. Change **Interface text** for buttons and labels, or **Logs & terminal** for command output. Check the preview before choosing **Done**.
 

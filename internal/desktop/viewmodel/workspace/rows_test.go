@@ -92,3 +92,34 @@ func TestRowsReadOnly(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRowObservations(t *testing.T) {
+	s := app.Snapshot{Rows: []status.Service{
+		{
+			Name:     "web",
+			Status:   "Ready",
+			Ready:    1,
+			Desired:  1,
+			Restarts: 3,
+			Endpoints: map[string]string{
+				"admin":   "127.0.0.1:8081",
+				"api":     "http://127.0.0.1:8080",
+				"metrics": "http://127.0.0.1:9000",
+			},
+			Usage: &status.Usage{CPU: 5, Memory: 24 << 20},
+		},
+	}}
+	row := Rows(nil, s)[0]
+	if row.Address != "http://127.0.0.1:8080" || row.CPU != "5 mCPU" || row.Memory != "24 MiB" || row.Restarts != 3 {
+		t.Fatal(row)
+	}
+	s.Err = errors.New("unavailable")
+	if row = Rows(nil, s)[0]; row.Address != "" || row.CPU != "" || row.Memory != "" || !row.Stale {
+		t.Fatal(row)
+	}
+	s.Err = nil
+	s.Rows[0].Status = "PortOffline"
+	if row = Rows(nil, s)[0]; row.Address != "" {
+		t.Fatal("offered offline port", row)
+	}
+}

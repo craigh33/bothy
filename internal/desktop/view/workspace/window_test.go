@@ -11,6 +11,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
@@ -70,13 +71,19 @@ func TestDashboard(t *testing.T) {
 	}
 	d.render()
 	w.Resize(fyne.NewSize(990, 660))
-	if d.welcome.Visible() || !d.workspace.Visible() || d.name.Text != "shop@preview" || !d.apply.Disabled() {
+	if d.welcome.Visible() || !d.workspace.Visible() || d.name.Text != "shop" || d.environments.Text != "preview" ||
+		!d.apply.Disabled() {
 		t.Fatal("wrong initial dashboard state")
 	}
 	if len(d.rows) != 2 || d.rows[1].Enabled || d.rows[1].State != "Not running" {
 		t.Fatalf("missing disabled service: %+v", d.rows)
 	}
-	m.Toggle(d.rows[1].Selection)
+	// Exercise the switch inside the recycled list item, including the hit target.
+	rowHeight := columns{}.MinSize(nil).Height
+	worker := gui.Driver().
+		AbsolutePositionForObject(d.table).
+		AddXY(d.table.Size().Width-trackWidth, rowHeight+theme.Padding()+rowHeight/2)
+	test.TapCanvas(w.Canvas(), worker)
 	if d.apply.Disabled() || !d.launch.Disabled() || !d.rows[1].Edited ||
 		!d.pending.Visible() || d.apply.Text != "Save for next start" {
 		t.Fatal("pending edits did not update the controls", d.summary.Text)

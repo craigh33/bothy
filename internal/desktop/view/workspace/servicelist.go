@@ -3,10 +3,13 @@
 package workspace
 
 import (
+	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
@@ -47,39 +50,30 @@ func (d *dashboard) pendingChanges() fyne.CanvasObject {
 func (d *dashboard) servicesContent() fyne.CanvasObject {
 	p := &d.services
 	p.title = widget.NewLabelWithStyle(i18n.T("Services"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	p.title.SizeName = theme.SizeNameSubHeadingText
+	p.title.SizeName = theme.SizeNameText
 	p.search = widget.NewEntry()
 	p.search.SetPlaceHolder(i18n.T("Search services"))
 	p.search.Hide()
 	p.search.OnChanged = func(string) { d.updateRows() }
-	p.find = ui.Button("", theme.SearchIcon(), nil)
+	p.find = ui.Button("", ui.Glyph{Symbol: ui.SearchIcon}, nil)
 	p.find.OnTapped = func() {
 		if p.search.Visible() {
 			p.search.Hide()
 			p.search.SetText("")
-			p.find.SetIcon(theme.SearchIcon())
+			p.find.SetIcon(ui.Glyph{Symbol: ui.SearchIcon})
 			return
 		}
 		p.search.Show()
-		p.find.SetIcon(theme.CancelIcon())
+		p.find.SetIcon(ui.Glyph{Symbol: "x"})
 		d.window.Canvas().Focus(p.search)
 	}
 	p.status = ui.Clipped("")
 	p.status.SizeName = theme.SizeNameCaptionText
-	p.retry = ui.Button(i18n.T("Retry"), theme.ViewRefreshIcon(), d.model.Refresh)
+	p.retry = ui.Button(i18n.T("Retry"), ui.Glyph{Symbol: "refresh"}, d.model.Refresh)
 	p.retry.Hide()
 	bar := container.NewBorder(nil, nil, p.title, container.NewHBox(p.retry, p.find), p.status)
 
-	p.state, p.effect = ui.Clipped(i18n.T("Live")), ui.Clipped(i18n.T("Next start"))
-	p.effect.Alignment = fyne.TextAlignCenter
-	name := ui.Clipped(i18n.T("Service"))
-	for _, l := range []*widget.Label{name, p.state, p.effect} {
-		l.SizeName = theme.SizeNameCaptionText
-		l.Importance = widget.LowImportance
-		l.TextStyle.Bold = true
-	}
-	const columns = 3
-	header := container.NewGridWithColumns(columns, name, p.state, p.effect)
+	header := container.NewStack(canvas.NewRectangle(ui.Color(ui.ColorNameColumns)), p.headings())
 	d.table = ui.ItemList(func() int { return len(d.rows) }, d.serviceItem)
 	d.table.OnSelected = func(i int) {
 		if i >= 0 && i < len(d.rows) && d.model.Busy == "" {
@@ -98,31 +92,91 @@ type serviceLabels struct {
 func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 	labels := serviceLabels{name: ui.Clipped(""), source: ui.Clipped(""), health: ui.Clipped(""), ready: ui.Clipped("")}
 	labels.name.TextStyle.Bold = true
-	for _, sub := range []*widget.Label{labels.source, labels.ready} {
-		sub.SizeName = theme.SizeNameCaptionText
-		sub.Importance = widget.LowImportance
+	labels.source.Importance = widget.LowImportance
+	restarts, ports, cpu, ram := ui.Clipped(""), ui.Clipped(""), ui.Clipped(""), ui.Clipped("")
+	ports.TextStyle.Monospace = true
+	ports.SizeName = ui.SizeNameTable
+	for _, n := range []*widget.Label{labels.ready, cpu, ram} {
+		n.Alignment = fyne.TextAlignTrailing
 	}
-	check := widget.NewCheck(i18n.T("Off"), nil)
-	reset := ui.Button(i18n.T("Default"), theme.ContentUndoIcon(), nil)
-	locked := ui.Clipped("")
-	locked.Alignment = fyne.TextAlignCenter
-	locked.SizeName = theme.SizeNameCaptionText
-	choice := container.NewStack(locked, container.NewCenter(container.NewVBox(check, reset)))
-	const columns = 3
-	body := container.NewGridWithColumns(
-		columns,
-		container.NewVBox(labels.name, labels.source),
-		container.NewVBox(labels.health, labels.ready),
-		choice,
-	)
+	restarts.Alignment = fyne.TextAlignCenter
+	open := ui.Button("", ui.Glyph{Symbol: ui.OpenIcon, Tone: theme.ColorNamePrimary}, nil)
+	choice, bind := d.serviceChoice()
+	icon := widget.NewIcon(nil)
+	name := container.NewBorder(nil, nil, container.NewCenter(icon), nil, labels.name)
+	marker := widget.NewIcon(nil)
+	health := container.NewBorder(nil, nil, container.NewCenter(marker), nil, labels.health)
+	body := container.New(columns{}, name, health, labels.source, labels.ready, restarts,
+		container.NewBorder(nil, nil, nil, open, ports), cpu, ram, choice)
 	return body, func(i int) {
-		defer choice.Refresh()
 		row := d.rows[i]
 		labels.update(row)
+		icon.SetResource(serviceIcon(row))
+		marker.SetResource(healthIcon(row))
+		restarts.SetText("—")
+		if row.Ready != "" {
+			restarts.SetText(strconv.Itoa(row.Restarts))
+		}
+		ports.Importance = widget.LowImportance
+		ports.SetText(cmp.Or(row.Ports, "—"))
+		open.Hide()
+		if row.Address != "" && !d.paused {
+			ports.Importance = widget.SuccessImportance
+			ports.SetText(strings.TrimPrefix(strings.TrimPrefix(row.Address, "http://"), "https://"))
+			open.OnTapped = func() { d.browse(row.Address) }
+			open.Show()
+		}
+		if d.model.HideMetrics || d.model.Snapshot.UsageErr != nil {
+			row.CPU, row.Memory = "", ""
+		}
+		cpu.SetText(cmp.Or(row.CPU, "—"))
+		ram.SetText(cmp.Or(row.Memory, "—"))
+		bind(row)
+	}
+}
 
+func serviceIcon(row viewmodel.Row) ui.Glyph {
+	switch {
+	case row.State == viewmodel.ReadOnly:
+		return ui.Glyph{Symbol: "cluster", Tone: ui.ColorNameInfo}
+	case row.Source == "add-on":
+		if row.Name == "valkey" || row.Name == "redis" {
+			return ui.Glyph{Symbol: "bolt", Tone: theme.ColorNameError}
+		}
+		return ui.Glyph{Symbol: "db", Tone: ui.ColorNameInfo}
+	case row.State == viewmodel.NotRunning:
+		return ui.Glyph{Symbol: "clock"}
+	case row.Source == "local":
+		return ui.Glyph{Symbol: "web", Tone: ui.ColorNameInfo}
+	case row.Ports == "" && row.Address == "":
+		return ui.Glyph{Symbol: "worker", Tone: ui.ColorNameInfo}
+	default:
+		return ui.Glyph{Symbol: "api", Tone: theme.ColorNamePrimary}
+	}
+}
+
+func healthIcon(row viewmodel.Row) ui.Glyph {
+	switch {
+	case row.Stale || row.State == viewmodel.NotRunning || row.State == viewmodel.ReadOnly || row.State == viewmodel.Unknown:
+		return ui.Glyph{Symbol: "minus"}
+	case row.State == viewmodel.Ready:
+		return ui.Glyph{Symbol: "check", Tone: theme.ColorNameSuccess}
+	default:
+		return ui.Glyph{Symbol: "warning", Tone: theme.ColorNameWarning}
+	}
+}
+
+func (d *dashboard) serviceChoice() (fyne.CanvasObject, func(viewmodel.Row)) {
+	toggle := newSwitch()
+	reset := ui.Button("", theme.ContentUndoIcon(), nil)
+	locked := ui.Clipped("—")
+	locked.Alignment = fyne.TextAlignTrailing
+	locked.SizeName = theme.SizeNameCaptionText
+	edit := container.NewHBox(reset, toggle)
+	choice := container.NewStack(locked, container.NewBorder(nil, nil, nil, edit))
+	return choice, func(row viewmodel.Row) {
 		if row.Pinned || row.Selection < 0 {
-			check.Hide()
-			reset.Hide()
+			edit.Hide()
 			locked.Show()
 			locked.SetText("—")
 			if row.Pinned {
@@ -131,14 +185,8 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 			return
 		}
 		locked.Hide()
-		check.Show()
-		check.OnChanged = nil
-		check.SetChecked(row.Enabled)
-		check.SetText(i18n.T("Off"))
-		if row.Enabled {
-			check.SetText(i18n.T("On"))
-		}
-		check.OnChanged = func(bool) { d.model.Toggle(row.Selection) }
+		edit.Show()
+		toggle.bind(row, func() { d.model.Toggle(row.Selection) })
 		reset.OnTapped = func() { d.model.Reset(row.Selection) }
 		if row.Overridden && !row.Edited {
 			reset.Show()
@@ -146,28 +194,29 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 			reset.Hide()
 		}
 		if d.model.Busy != "" {
-			check.Disable()
+			toggle.Disable()
 			reset.Disable()
 		} else {
-			check.Enable()
+			toggle.Enable()
 			reset.Enable()
 		}
+		choice.Refresh()
 	}
 }
 
 func (l serviceLabels) update(row viewmodel.Row) {
 	l.name.SetText(row.Name)
-	details := []string{}
+	l.name.Importance = widget.MediumImportance
 	if row.Edited {
-		details = append(details, i18n.T("Edited"))
+		l.name.Importance = widget.WarningImportance
+		l.name.SetText("• " + row.Name)
 	}
-	if row.Source != "" && row.Source != "none" {
-		details = append(details, i18n.T(row.Source))
+	l.name.Refresh()
+	source := row.Source
+	if source == "none" {
+		source = ""
 	}
-	if row.Ports != "" {
-		details = append(details, row.Ports)
-	}
-	l.source.SetText(strings.Join(details, " · "))
+	l.source.SetText(i18n.T(source))
 	switch {
 	case row.Stale || row.State == viewmodel.NotRunning || row.State == viewmodel.Unknown || row.State == viewmodel.ReadOnly:
 		l.health.Importance = widget.LowImportance
@@ -188,7 +237,7 @@ func (l serviceLabels) update(row viewmodel.Row) {
 		status = i18n.T(status)
 	}
 	l.health.SetText(status)
-	l.ready.SetText(row.Ready)
+	l.ready.SetText(cmp.Or(row.Ready, "—"))
 }
 
 func (d *dashboard) updateRows() {
@@ -198,18 +247,40 @@ func (d *dashboard) updateRows() {
 		if p.search.Visible() {
 			p.search.Hide()
 			p.search.SetText("")
-			p.find.SetIcon(theme.SearchIcon())
+			p.find.SetIcon(ui.Glyph{Symbol: ui.SearchIcon})
 		}
 	}
 	d.rows = viewmodel.Rows(m.Selection, m.Snapshot)
+	if d.statusBar != nil {
+		if m.Selection != nil && m.Selection.Changed() {
+			d.statusBar.Hide()
+		} else {
+			d.statusBar.Show()
+		}
+	}
 	hadChanges := d.pending.Visible()
 	d.updateChanges()
 	if hadChanges != d.pending.Visible() {
 		d.workspace.Refresh()
 	}
 	if query := strings.ToLower(strings.TrimSpace(p.search.Text)); query != "" {
-		d.rows = slices.DeleteFunc(d.rows, func(row viewmodel.Row) bool { return !strings.Contains(row.Name, query) })
+		d.rows = slices.DeleteFunc(
+			d.rows,
+			func(row viewmodel.Row) bool { return !strings.Contains(strings.ToLower(row.Name), query) },
+		)
 	}
+	d.updateServiceStatus()
+	d.table.Refresh()
+	index := slices.IndexFunc(d.rows, func(r viewmodel.Row) bool { return r.Name == m.Selected })
+	if index >= 0 {
+		d.table.Select(index)
+	} else {
+		d.table.UnselectAll()
+	}
+}
+
+func (d *dashboard) updateServiceStatus() {
+	m, p := d.model, &d.services
 	p.title.SetText(i18n.T("Services (%d)", len(d.rows)))
 	p.status.Importance = widget.LowImportance
 	p.state.SetText(i18n.T("Live"))
@@ -235,14 +306,13 @@ func (d *dashboard) updateRows() {
 	case len(d.rows) == 0 && p.search.Text != "":
 		p.status.SetText(i18n.T("No matches"))
 	default:
-		p.status.SetText("")
-	}
-	d.table.Refresh()
-	index := slices.IndexFunc(d.rows, func(r viewmodel.Row) bool { return r.Name == m.Selected })
-	if index >= 0 {
-		d.table.Select(index)
-	} else {
-		d.table.UnselectAll()
+		ready := 0
+		for _, r := range d.rows {
+			if r.State == viewmodel.Ready {
+				ready++
+			}
+		}
+		p.status.SetText(i18n.T("%d/%d ready", ready, len(d.rows)))
 	}
 }
 
