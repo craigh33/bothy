@@ -1,1 +1,1 @@
-FROM imresamu/postgis:18-3.5-alpine@sha256:bfc427f5357b89d8c0af6eb1352e538edecd3f2213d97c75475d1d6c44deeabe
+FROM imresamu/postgis:18-3.6-alpine@sha256:02fb9fedf3324e29242d75e744b13653f1dd913bec597def09890b35d948ef09
