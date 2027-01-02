@@ -47,8 +47,8 @@ func (d *dashboard) consoleContent() fyne.CanvasObject {
 		name.TextStyle.Bold = true
 		state.SizeName = ui.SizeNameTable
 		state.Alignment = fyne.TextAlignTrailing
-		row := container.NewGridWithColumns(2, name, state)
-		return inset(0, theme.Padding(), row), func(i int) {
+		row := container.NewGridWithColumns(2, ui.Line(name), ui.Line(state))
+		return ui.Pad(ui.Gap, theme.Padding(), row), func(i int) {
 			r := d.consoleRows[i]
 			name.SetText(r.Name)
 			state.Importance = widget.LowImportance
@@ -64,8 +64,8 @@ func (d *dashboard) consoleContent() fyne.CanvasObject {
 			d.model.Select(d.consoleRows[i].Name, d.model.View)
 		}
 	}
-	head := container.NewBorder(nil, nil, nil, find, p.title)
-	return surface(
+	head := container.NewBorder(nil, nil, nil, find, ui.Line(p.title))
+	return ui.Surface(
 		container.NewBorder(container.NewVBox(head, p.search, widget.NewSeparator()), nil, nil, nil, d.console),
 	)
 }

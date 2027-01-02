@@ -8,7 +8,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -25,23 +25,23 @@ func (l *overviewLayout) MinSize(items []fyne.CanvasObject) fyne.Size {
 	if l.split {
 		return fyne.NewSize(0, max(a, b))
 	}
-	return fyne.NewSize(0, a+b+gap)
+	return fyne.NewSize(0, a+b+ui.Gap)
 }
 func (l *overviewLayout) Layout(items []fyne.CanvasObject, size fyne.Size) {
 	const splitUnits = 48
 	a, b := items[0], items[1]
 	l.split = size.Width >= theme.TextSize()*splitUnits
 	if l.split {
-		width := (size.Width - sectionPadding) / 2
+		width := (size.Width - ui.Inset) / 2
 		a.Move(fyne.NewPos(0, 0))
 		a.Resize(fyne.NewSize(width, a.MinSize().Height))
-		b.Move(fyne.NewPos(width+sectionPadding, 0))
+		b.Move(fyne.NewPos(width+ui.Inset, 0))
 		b.Resize(fyne.NewSize(width, b.MinSize().Height))
 		return
 	}
 	a.Move(fyne.NewPos(0, 0))
 	a.Resize(fyne.NewSize(size.Width, a.MinSize().Height))
-	b.Move(fyne.NewPos(0, a.Size().Height+gap))
+	b.Move(fyne.NewPos(0, a.Size().Height+ui.Gap))
 	b.Resize(fyne.NewSize(size.Width, b.MinSize().Height))
 }
 
@@ -61,7 +61,7 @@ func valueRow(label, value string) fyne.CanvasObject {
 	if label == "" {
 		field.Importance = widget.HighImportance
 		field.TextStyle.Bold = true
-		return container.NewBorder(nil, nil, nil, copyValue, field)
+		return container.NewBorder(nil, nil, nil, copyValue, ui.Line(field))
 	}
 	const captionUnits = 6
 	return container.NewBorder(
@@ -69,7 +69,7 @@ func valueRow(label, value string) fyne.CanvasObject {
 		nil,
 		container.NewGridWrap(fyne.NewSize(captionUnits*theme.TextSize(), caption.MinSize().Height), caption),
 		copyValue,
-		field,
+		ui.Line(field),
 	)
 }
 
@@ -112,7 +112,7 @@ func (d *dashboard) overviewContent(info viewmodel.Overview) fyne.CanvasObject {
 			open := ui.Button("", ui.Glyph{Symbol: ui.OpenIcon}, func() { d.browse(info.Address) })
 			endpoint = container.NewBorder(nil, nil, nil, open, endpoint)
 		}
-		left.Objects[0] = outlined(container.NewBorder(nil, nil, head, nil, endpoint))
+		left.Objects[0] = outlined(container.NewBorder(nil, nil, ui.Line(head), nil, endpoint))
 	}
 	show := ui.Button(i18n.T("Deployment details"), theme.InfoIcon(), d.deploymentDetails)
 	show.Alignment = widget.ButtonAlignLeading
@@ -140,7 +140,8 @@ func (d *dashboard) deploymentDetails() {
 	m := d.model
 	info := m.Describe()
 	full := viewmodel.Details(m.Snapshot, m.Selected, app.Overview, "")
-	fields := container.NewVBox()
+	metadata := container.New(layout.NewFormLayout())
+	fields := container.NewVBox(metadata)
 	for _, f := range info.Metadata {
 		value := widget.NewLabelWithStyle(f.Value, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 		value.Wrapping = fyne.TextWrapBreak
@@ -149,11 +150,12 @@ func (d *dashboard) deploymentDetails() {
 		title := widget.NewLabel(f.Label)
 		title.Importance = widget.LowImportance
 		cp := ui.Button("", ui.Glyph{Symbol: ui.CopyIcon}, func() { fyne.CurrentApp().Clipboard().SetContent(f.Value) })
-		fields.Add(container.NewBorder(nil, nil, title, cp, value))
+		metadata.Add(title)
+		metadata.Add(container.NewBorder(nil, nil, nil, cp, value))
 	}
 	for _, line := range info.Notes {
 		l := widget.NewLabel(line)
-		l.Wrapping = fyne.TextWrapBreak
+		l.Wrapping = fyne.TextWrapWord
 		l.Selectable = true
 		fields.Add(l)
 	}
@@ -162,9 +164,8 @@ func (d *dashboard) deploymentDetails() {
 		ui.Glyph{Symbol: ui.CopyIcon},
 		func() { fyne.CurrentApp().Clipboard().SetContent(strings.Join(full, "\n")) },
 	)
-	body := container.NewBorder(nil, copyAll, nil, nil, container.NewVScroll(fields))
-	show := dialog.NewCustom(m.Selected+" · "+i18n.T("Deployment details"), i18n.T("Close"), body, d.window)
+	show := ui.NewDialog(m.Selected+" · "+i18n.T("Deployment details"), container.NewVScroll(fields), d.window)
 	const width, height = 720, 480
-	show.Resize(ui.DialogSize(d.window, width, height))
+	show.SetActions(ui.DialogSize(d.window, width, height), copyAll, ui.Button(i18n.T("Close"), nil, show.Hide))
 	show.Show()
 }

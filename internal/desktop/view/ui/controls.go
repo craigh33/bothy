@@ -15,11 +15,55 @@ func Clipped(text string) *widget.Label {
 	return l
 }
 
+// Action keeps Fyne's keyboard, focus, disabled and pointer handling.
+type Action struct{ widget.Button }
+
 // Button creates a secondary action with an optional label.
-func Button(title string, icon fyne.Resource, f func()) *widget.Button {
-	b := widget.NewButtonWithIcon(title, icon, f)
+func Button(title string, icon fyne.Resource, f func()) *Action {
+	b := &Action{}
+	b.Text, b.Icon, b.OnTapped = title, icon, f
 	b.Importance = widget.LowImportance
+	b.ExtendBaseWidget(b)
 	return b
+}
+
+func (b *Action) CreateRenderer() fyne.WidgetRenderer {
+	return &actionRenderer{WidgetRenderer: b.Button.CreateRenderer(), action: b}
+}
+
+type actionRenderer struct {
+	fyne.WidgetRenderer
+
+	action *Action
+}
+
+func (r *actionRenderer) MinSize() fyne.Size {
+	s := r.WidgetRenderer.MinSize()
+	if r.action.Text != "" {
+		s.Width += 2 * Tight
+	}
+	return s
+}
+
+func (r *actionRenderer) Layout(size fyne.Size) {
+	r.WidgetRenderer.Layout(size)
+	r.align()
+}
+
+func (r *actionRenderer) Refresh() {
+	r.WidgetRenderer.Refresh()
+	r.align()
+}
+
+func (r *actionRenderer) align() {
+	if r.action.Text == "" {
+		return
+	}
+	for _, obj := range r.WidgetRenderer.Objects() {
+		if caption, ok := obj.(*widget.RichText); ok {
+			caption.Move(caption.Position().AddXY(0, -textLift()))
+		}
+	}
 }
 
 // listItem keeps each recycled row's controls with its update callback.

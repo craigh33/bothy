@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	"github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 )
 
@@ -47,13 +47,13 @@ func TestSnapshotReview(t *testing.T) {
 	archive.SetText("backup.pgc")
 	test.Tap(review)
 	want := filepath.Join(filepath.Dir(current.File), "backup.pgc")
-	var cancel *widget.Button
+	var cancel *ui.Action
 	var found bool
 	for _, obj := range test.LaidOutObjects(w.Canvas().Overlays().Top()) {
 		switch item := obj.(type) {
 		case *widget.Label:
 			found = found || strings.Contains(item.Text, want)
-		case *widget.Button:
+		case *ui.Action:
 			if item.Text == "Cancel" {
 				cancel = item
 			}
@@ -71,9 +71,9 @@ func TestSnapshotReview(t *testing.T) {
 	}
 }
 
-func formControls(form fyne.CanvasObject) (map[string]*widget.Entry, *widget.Button, *widget.RadioGroup) {
+func formControls(form fyne.CanvasObject) (map[string]*widget.Entry, *ui.Action, *widget.RadioGroup) {
 	var source *widget.RadioGroup
-	var review *widget.Button
+	var review *ui.Action
 	entries := map[string]*widget.Entry{}
 	for _, obj := range test.LaidOutObjects(form) {
 		switch item := obj.(type) {
@@ -81,7 +81,7 @@ func formControls(form fyne.CanvasObject) (map[string]*widget.Entry, *widget.But
 			source = item
 		case *widget.Entry:
 			entries[item.PlaceHolder] = item
-		case *widget.Button:
+		case *ui.Action:
 			if item.Text == "Review" {
 				review = item
 			}
@@ -101,13 +101,19 @@ func TestShowForm(t *testing.T) {
 		width float32
 		stack bool
 	}{{610, false}, {280, true}} {
-		form := dialog.NewCustomWithoutButtons("Review", widget.NewLabel("Change"), w)
-		submit := widget.NewButton("Projekt oder Umgebung öffnen", nil)
+		form := ui.NewDialog("Review", widget.NewLabel("Change"), w)
+		submit := ui.Button("Projekt oder Umgebung öffnen", nil, nil)
 		cancel := panel.showForm(form, submit, fyne.NewSize(tc.width, 360))
-		if cancel.Size() != submit.Size() || form.MinSize().Width > tc.width {
-			t.Errorf("actions must have equal sizes and fit: %v %v %v", cancel.Size(), submit.Size(), form.MinSize())
+		if cancel.Size().Height != submit.Size().Height || form.MinSize().Width > tc.width {
+			t.Errorf("actions must have equal heights and fit: %v %v %v", cancel.Size(), submit.Size(), form.MinSize())
 		}
-		if stacked := submit.Position().Y > cancel.Position().Y; stacked != tc.stack {
+		if stacked := fyne.CurrentApp().
+			Driver().
+			AbsolutePositionForObject(submit).
+			Y > fyne.CurrentApp().
+			Driver().
+			AbsolutePositionForObject(cancel).
+			Y; stacked != tc.stack {
 			t.Errorf("unexpected layout for %.0fpx: %v %v", tc.width, submit.Position(), cancel.Position())
 		}
 		form.Hide()

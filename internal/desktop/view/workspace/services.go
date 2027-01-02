@@ -28,9 +28,9 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	d.phase = ui.Clipped("")
 	d.environments = ui.Button("", ui.Glyph{Symbol: "down"}, d.environmentMenu)
 	d.environments.IconPlacement = widget.ButtonIconTrailingText
-	heading := container.NewBorder(nil, nil, nil, container.NewCenter(outlined(d.environments)), d.name)
+	heading := container.NewBorder(nil, nil, nil, container.NewCenter(outlined(d.environments)), ui.Line(d.name))
 	d.launch = ui.Button("", ui.Glyph{Symbol: "more"}, d.workspaceMenu)
-	d.lifecycle = widget.NewButton("", nil)
+	d.lifecycle = ui.Button("", nil, nil)
 	d.watch = ui.Button("", ui.Glyph{Symbol: "watch"}, nil)
 	d.watchFrame, d.lifecycleFrame = outlined(d.watch), outlined(d.lifecycle)
 	d.header = container.NewBorder(
@@ -39,13 +39,13 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 		nil,
 		container.NewCenter(
 			container.New(
-				layout.NewCustomPaddedHBoxLayout(gap),
+				layout.NewCustomPaddedHBoxLayout(ui.Gap),
 				d.watchFrame,
 				d.lifecycleFrame,
 				outlined(d.launch),
 			),
 		),
-		container.New(&headingLayout{name: d.name, extra: d.environments}, heading, d.phase),
+		container.New(&headingLayout{name: d.name, extra: d.environments}, heading, ui.Line(d.phase)),
 	)
 	d.readAt = ui.Clipped("")
 	d.readAt.SizeName = theme.SizeNameCaptionText
@@ -64,8 +64,8 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 		nil,
 		nil,
 		container.NewHBox(d.pause, d.refresh),
-		container.NewHBox(widget.NewLabel(i18n.T("Workspace")), widget.NewSeparator(), d.metrics, d.warning),
-		d.readAt,
+		container.NewHBox(ui.Line(widget.NewLabel(i18n.T("Workspace"))), widget.NewSeparator(), d.metrics, d.warning),
+		ui.Line(d.readAt),
 	)
 	foot := container.NewStack(d.statusBar, d.pendingChanges())
 	d.panes = &panelLayout{model: d.model}
@@ -73,10 +73,10 @@ func (d *dashboard) workspaceContent() fyne.CanvasObject {
 	compact.OnTapped = func() { d.panes.detail = !d.panes.detail; d.body.Refresh() }
 	d.panes.switcher = compact
 	inspector := d.detailContent()
-	charts := surface(container.NewVBox(d.details.graphs, d.details.usage))
+	charts := ui.Surface(container.NewVBox(d.details.graphs, d.details.usage))
 	d.body = container.New(d.panes, d.servicesContent(), d.consoleContent(), inspector, charts, compact)
 	d.panes.table = d.table
-	return container.NewBorder(inset(0, gap, d.header), foot, nil, nil, d.body)
+	return container.NewBorder(ui.Pad(0, ui.Gap, d.header), foot, nil, nil, d.body)
 }
 
 func (d *dashboard) showScope(view app.View) {
@@ -140,7 +140,7 @@ func (d *dashboard) updateActions() {
 		button.OnTapped = func() { d.review(change, w) }
 		button.Show()
 	}
-	for _, b := range []*widget.Button{d.lifecycle, d.launch, d.watch, d.environments} {
+	for _, b := range []*ui.Action{d.lifecycle, d.launch, d.watch, d.environments} {
 		if blocked {
 			b.Disable()
 		} else {
@@ -185,29 +185,36 @@ func (d *dashboard) updateReadTime() {
 }
 
 func (d *dashboard) review(change viewmodel.Change, w workspace.Workspace) {
-	target := w.State.String() + "\n" + w.File
-	if w.State.Cluster != "" {
-		target += "\n" + i18n.T("Cluster") + "   " + w.State.Cluster
+	title := widget.NewLabelWithStyle(w.State.String(), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	title.Wrapping = fyne.TextWrapWord
+	path := widget.NewLabel(w.File)
+	path.Selectable = true
+	path.Importance = widget.LowImportance
+	path.Wrapping = fyne.TextWrapWord
+	attributes := container.New(layout.NewFormLayout())
+	context := container.NewVBox(title, path, attributes)
+	for _, field := range []struct{ key, value string }{{"Cluster", w.State.Cluster}, {"Profile", w.State.Profile}} {
+		if field.value != "" {
+			key := widget.NewLabel(i18n.T(field.key))
+			key.Importance = widget.LowImportance
+			value := widget.NewLabel(field.value)
+			value.Wrapping = fyne.TextWrapWord
+			attributes.Add(key)
+			attributes.Add(value)
+		}
 	}
-	if w.State.Profile != "" {
-		target += "\n" + i18n.T("Profile") + "   " + w.State.Profile
-	}
-	msg := widget.NewLabel(target + "\n\n" + i18n.T(change.Warning))
-	msg.Wrapping = fyne.TextWrapBreak
-	confirm := dialog.NewCustomWithoutButtons(i18n.T(change.Title), container.NewVScroll(msg), d.window)
-	cancel := widget.NewButton(i18n.T("Cancel"), confirm.Hide)
-	run := widget.NewButton(i18n.T(change.Title), func() { confirm.Hide(); d.model.Transition(change.Action, w) })
+	msg := widget.NewLabel(i18n.T(change.Warning))
+	msg.Wrapping = fyne.TextWrapWord
+	body := container.New(layout.NewCustomPaddedVBoxLayout(ui.Gap), context, widget.NewSeparator(), msg)
+	confirm := ui.NewDialog(i18n.T(change.Title), container.NewVScroll(body), d.window)
+	cancel := ui.Button(i18n.T("Cancel"), nil, confirm.Hide)
+	run := ui.Button(i18n.T(change.Title), nil, func() { confirm.Hide(); d.model.Transition(change.Action, w) })
 	run.Importance = widget.HighImportance
 	if change.Action == workspace.Stop {
 		run.Importance = widget.DangerImportance
 	}
-	confirm.SetButtons([]fyne.CanvasObject{cancel, run})
-	const width, height = 500, 265
-	size := ui.DialogSize(d.window, width, height)
-	if confirm.MinSize().Width > size.Width {
-		confirm.SetButtons([]fyne.CanvasObject{container.NewGridWithColumns(1, cancel, run)})
-	}
-	confirm.Resize(size)
+	const width, height = 580, 320
+	confirm.SetActions(ui.DialogSize(d.window, width, height), cancel, run)
 	confirm.Show()
 	d.window.Canvas().Focus(cancel)
 }
@@ -257,5 +264,5 @@ func (d *dashboard) serviceMenu() {
 }
 
 func (d *dashboard) copyDetails() {
-	fyne.CurrentApp().Clipboard().SetContent(strings.Join(d.details.raw, "\n"))
+	fyne.CurrentApp().Clipboard().SetContent(strings.Join(d.details.output.Raw, "\n"))
 }

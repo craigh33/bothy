@@ -20,14 +20,19 @@ import (
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/preferences"
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
-	"github.com/craigh33/bothy/internal/desktop/view/ui"
+	model "github.com/craigh33/bothy/internal/desktop/viewmodel/session"
 )
 
 func TestLogPanel(t *testing.T) {
 	desktop := test.NewApp()
 	defer desktop.Quit()
-	p := newLogPanel()
-	w := test.NewWindow(container.NewBorder(nil, p.pause, nil, nil, p.list))
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(desktop); err != nil {
+		t.Fatal(err)
+	}
+	p := newLogPanel(nil)
+	w := test.NewWindow(container.NewBorder(nil, p.pause, nil, nil, p.output.Content))
+	w.Resize(fyne.NewSize(560, 280))
 	defer w.Close()
 	if !p.copyLogs.Disabled() {
 		t.Fatal("copy enabled before receiving data")
@@ -46,31 +51,34 @@ func TestLogPanel(t *testing.T) {
 		t.Fatal(got)
 	}
 	test.Tap(p.pause)
-	if !slices.Equal(p.rows, []string{"one", "two", "three"}) || p.list.Length() != 3 {
-		t.Fatal(p.rows)
+	if !slices.Equal(p.output.Raw, []string{"one", "two", "three"}) || p.output.List.Length() != 3 {
+		t.Fatal(p.output.Raw)
 	}
 }
 
 func TestLogPanelLongLine(t *testing.T) {
 	desktop := test.NewApp()
 	defer desktop.Quit()
-	p := newLogPanel()
-	w := test.NewWindow(p.list)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(desktop); err != nil {
+		t.Fatal(err)
+	}
+	p := newLogPanel(nil)
+	w := test.NewWindow(p.output.Content)
 	defer w.Close()
+	w.Resize(fyne.NewSize(600, 300))
 	text := "x" + strings.Repeat("🌍", 8192)
 	if _, err := io.WriteString(&p.tail, text); err != nil {
 		t.Fatal(err)
 	}
 	p.refresh()
-	item := p.list.CreateItem()
-	p.list.UpdateItem(0, item)
-	label, ok := item.(*widget.Label)
-	if !ok || !strings.HasSuffix(label.Text, "…") {
-		t.Fatal("expected a truncated label")
+	if len(p.output.Lines) < 2 || strings.Join(p.output.Lines, "") != text {
+		t.Fatal("long records must be readable across visual lines")
 	}
-	preview := strings.TrimSuffix(label.Text, "…")
-	if !utf8.ValidString(preview) || len(preview) > ui.LogPreviewBytes || !strings.HasPrefix(text, preview) {
-		t.Fatal("expected a bounded UTF-8 prefix")
+	for _, line := range p.output.Lines {
+		if !utf8.ValidString(line) || len(line) > model.MaxRowBytes {
+			t.Fatal("expected bounded UTF-8 rows")
+		}
 	}
 	test.Tap(p.copyLogs)
 	if desktop.Clipboard().Content() != text {
@@ -89,6 +97,10 @@ func (p pendingSession) Run(ctx context.Context, _ app.Plan, _ app.RunOptions) (
 func TestOpenSession(t *testing.T) {
 	desktop := test.NewApp()
 	t.Cleanup(desktop.Quit)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(desktop); err != nil {
+		t.Fatal(err)
+	}
 	var sessions Group
 	client := make(pendingSession)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -162,24 +174,29 @@ func TestTerminalTheme(t *testing.T) {
 func TestLogPanelScroll(t *testing.T) {
 	gui := test.NewApp()
 	defer gui.Quit()
-	panel := newLogPanel()
-	w := test.NewWindow(panel.list)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
+	panel := newLogPanel(nil)
+	w := test.NewWindow(panel.output.Content)
 	defer w.Close()
 	w.Resize(fyne.NewSize(560, 280))
 	if _, err := io.WriteString(&panel.tail, strings.Repeat("some output\n", 100)); err != nil {
 		t.Fatal(err)
 	}
 	panel.refresh()
-	panel.list.ScrollToTop()
+	panel.output.List.ScrollToTop()
 	if _, err := io.WriteString(&panel.tail, "next line\n"); err != nil {
 		t.Fatal(err)
 	}
 	panel.refresh()
-	if !panel.paused || len(panel.rows) != 100 || panel.list.GetScrollOffset() != 0 {
+	if !panel.paused || len(panel.output.Raw) != 100 || panel.output.List.GetScrollOffset() != 0 {
 		t.Fatal("scrolled view jumped to latest")
 	}
 	test.Tap(panel.pause)
-	if panel.paused || len(panel.rows) != 101 || panel.rows[100] != "next line" || panel.list.GetScrollOffset() == 0 {
+	if panel.paused || len(panel.output.Raw) != 101 || panel.output.Raw[100] != "next line" ||
+		panel.output.List.GetScrollOffset() == 0 {
 		t.Fatal("failed to resume tail")
 	}
 }
@@ -190,9 +207,9 @@ func TestLogPanelFollow(t *testing.T) {
 	if err := settings.Apply(gui); err != nil {
 		t.Fatal(err)
 	}
-	panel := newLogPanel()
+	panel := newLogPanel(nil)
 	panel.status = widget.NewLabel("")
-	w := test.NewTempWindow(t, panel.list)
+	w := test.NewTempWindow(t, panel.output.Content)
 	w.Resize(fyne.NewSize(560, 280))
 	if _, err := io.WriteString(&panel.tail, strings.Repeat("some output\n", 100)); err != nil {
 		t.Fatal(err)
@@ -205,9 +222,10 @@ func TestLogPanelFollow(t *testing.T) {
 			t.Fatal(err)
 		}
 		panel.refresh()
-		offset := panel.list.GetScrollOffset()
-		panel.list.ScrollToBottom()
-		if panel.paused || panel.rows[len(panel.rows)-1] != "after resize" || offset != panel.list.GetScrollOffset() {
+		offset := panel.output.List.GetScrollOffset()
+		panel.output.List.ScrollToBottom()
+		if panel.paused || panel.output.Raw[len(panel.output.Raw)-1] != "after resize" ||
+			offset != panel.output.List.GetScrollOffset() {
 			t.Fatalf("resizing to %v interrupted follow", height)
 		}
 	}
@@ -220,9 +238,9 @@ func TestLogPanelFollow(t *testing.T) {
 	if _, err := io.WriteString(&panel.tail, "latest\n"); err != nil {
 		t.Fatal(err)
 	}
-	panel.list.ScrollToBottom()
+	panel.output.List.ScrollToBottom()
 	panel.refresh()
-	if panel.paused || panel.status.Text != "Following logs" || panel.rows[len(panel.rows)-1] != "latest" {
+	if panel.paused || panel.status.Text != "Following logs" || panel.output.Raw[len(panel.output.Raw)-1] != "latest" {
 		t.Fatal("scrolling back to the bottom did not resume follow")
 	}
 

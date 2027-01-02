@@ -123,8 +123,15 @@ func (t desktopTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant)
 	return t.Theme.Color(name, variant)
 }
 
+func (t desktopTheme) Icon(name fyne.ThemeIconName) fyne.Resource {
+	if name == theme.IconNameArrowDropDown {
+		return ui.Glyph{Symbol: "down"}
+	}
+	return t.Theme.Icon(name)
+}
+
 func (t desktopTheme) Size(name fyne.ThemeSizeName) float32 {
-	const radius, padding, gap = 8, 7, 4
+	const radius, padding, gap = ui.Radius, ui.Gap, ui.Tight
 	switch name {
 	case theme.SizeNameButtonRadius, theme.SizeNameInputRadius, theme.SizeNameSelectionRadius:
 		return radius

@@ -11,6 +11,7 @@ import (
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
+	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	"github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 )
 
@@ -46,7 +47,7 @@ func TestPaletteKeys(t *testing.T) {
 	search.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
 	search.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	for _, obj := range test.LaidOutObjects(canvas.Overlays().Top()) {
-		if b, ok := obj.(*widget.Button); ok && b.Text == "Prüfen" {
+		if b, ok := obj.(*ui.Action); ok && b.Text == "Prüfen" {
 			return
 		}
 	}
@@ -89,7 +90,15 @@ func TestFieldChoice(t *testing.T) {
 	} {
 		values := map[string]string{}
 		field := app.Field{Key: tc.key, Choices: tc.choices}
-		pick := panel.field(field, values).(*widget.Select)
+		var pick *widget.Select
+		for _, obj := range test.LaidOutObjects(panel.field(field, values)) {
+			if s, ok := obj.(*widget.Select); ok {
+				pick = s
+			}
+		}
+		if pick == nil {
+			t.Fatal("missing selector")
+		}
 		pick.SetSelected(tc.selected)
 		if got := values[tc.key]; got != tc.choices[1] {
 			t.Errorf("translated %s payload: %q", tc.key, got)

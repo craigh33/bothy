@@ -18,7 +18,7 @@ import (
 func (d *dashboard) sharePreview() {
 	d.model.ReviewShare(d.ctx, func(review viewmodel.ShareReview) {
 		text := widget.NewLabel(strings.Join(review.Lines(), "\n"))
-		text.Wrapping = fyne.TextWrapBreak
+		text.Wrapping = fyne.TextWrapWord
 		prompt := dialog.NewCustomConfirm(
 			i18n.T("Share preview"),
 			i18n.T("Publish"),

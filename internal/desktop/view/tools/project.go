@@ -8,12 +8,12 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/i18n"
+	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	"github.com/craigh33/bothy/internal/workspace"
 )
 
@@ -71,12 +71,12 @@ func (p *Panel) project(w workspace.Workspace, tool app.Tool) {
 		content.Refresh()
 	}
 	source.SetSelected("Dockerfile")
-	form := dialog.NewCustomWithoutButtons(
+	form := ui.NewDialog(
 		i18n.T(tool.Title),
 		container.NewBorder(nil, problem, nil, nil, container.NewVScroll(container.NewPadded(content))),
 		p.Window,
 	)
-	review := widget.NewButton(i18n.T("Review"), func() {
+	review := ui.Button(i18n.T("Review"), nil, func() {
 		input := maps.Clone(values)
 		for _, key := range []string{imageName, composeFile, containerPort} {
 			if !fields[key].Visible() {

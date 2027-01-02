@@ -59,26 +59,26 @@ func TestMetricsLayout(t *testing.T) {
 	d.render()
 	pos := gui.Driver().AbsolutePositionForObject
 	p := &d.details
-	if !p.graphs.Visible() || pos(p.graphs).X < pos(p.list).X+p.list.Size().Width ||
-		pos(p.list).Y < pos(d.table).Y+d.table.Size().Height {
+	if !p.graphs.Visible() || pos(p.graphs).X < pos(p.output.List).X+p.output.List.Size().Width ||
+		pos(p.output.List).Y < pos(d.table).Y+d.table.Size().Height {
 		t.Fatal("expected full-width table above output with plots to its right")
 	}
-	original := p.list.Size().Width
+	original := p.output.List.Size().Width
 	m.Page = viewmodel.ConsolePage
 	d.render()
-	if !p.graphs.Visible() || pos(p.graphs).X+p.graphs.Size().Width > pos(p.list).X ||
+	if !p.graphs.Visible() || pos(p.graphs).X+p.graphs.Size().Width > pos(p.output.List).X ||
 		pos(p.graphs).Y < pos(d.console).Y+d.console.Size().Height {
 		t.Fatal("console must put metrics below the service list")
 	}
 	m.Page = viewmodel.WorkspacePage
 	m.Snapshot.Rows[0].Usage = nil
 	d.render()
-	if p.graphs.Visible() || p.list.Size().Width <= original {
+	if p.graphs.Visible() || p.output.List.Size().Width <= original {
 		t.Fatal("missing measurements must release plot space")
 	}
 	m.Snapshot.Rows[0].Usage = &history["api"][0]
 	m.ToggleMetrics()
-	if p.graphs.Visible() || p.list.Size().Width <= original {
+	if p.graphs.Visible() || p.output.List.Size().Width <= original {
 		t.Fatal("hidden charts reserved output space")
 	}
 }
@@ -142,9 +142,9 @@ func TestDetailScroll(t *testing.T) {
 	d.updateDetails()
 	p := &d.details
 	p.filter.SetText("checkout")
-	p.list.ScrollToOffset(640)
+	p.output.List.ScrollToOffset(640)
 	d.updateDetails()
-	if got := p.list.GetScrollOffset(); got != 640 {
+	if got := p.output.List.GetScrollOffset(); got != 640 {
 		t.Fatalf("refresh moved the reader to %v", got)
 	}
 	m.Selected, m.Snapshot.Logs = "web", nil
@@ -153,22 +153,34 @@ func TestDetailScroll(t *testing.T) {
 	d.updateDetails()
 	m.Snapshot.Logs = logs
 	d.updateDetails()
-	if got := p.list.GetScrollOffset(); got != 640 || p.filter.Text != "checkout" {
+	if got := p.output.List.GetScrollOffset(); got != 640 || p.filter.Text != "checkout" {
 		t.Errorf("restored offset %v, filter %q", got, p.filter.Text)
 	}
-	p.list.ScrollToBottom()
-	previous := p.list.GetScrollOffset()
+	p.output.List.ScrollToBottom()
+	previous := p.output.List.GetScrollOffset()
 	m.Snapshot.Logs = append(m.Snapshot.Logs, "checkout complete")
 	d.updateDetails()
-	offset := p.list.GetScrollOffset()
-	p.list.ScrollToBottom()
-	if got := p.list.GetScrollOffset(); offset <= previous || offset != got {
+	offset := p.output.List.GetScrollOffset()
+	p.output.List.ScrollToBottom()
+	if got := p.output.List.GetScrollOffset(); offset <= previous || offset != got {
 		t.Errorf("following at %v after append, want %v", offset, got)
 	}
-	p.list.ScrollToOffset(320)
+	p.output.List.ScrollToOffset(320)
 	m.Snapshot.Logs = append(m.Snapshot.Logs, "checkout")
 	d.updateDetails()
-	if got := p.list.GetScrollOffset(); got != 320 {
+	if got := p.output.List.GetScrollOffset(); got != 320 {
 		t.Fatalf("appending while reading moved the reader to %v", got)
+	}
+}
+
+func TestMetricsKeepColumns(t *testing.T) {
+	d := scaledDashboard(t, 100)
+	d.model.View = app.Metrics
+	d.model.Snapshot.Rows = []status.Service{{Name: "api", Usage: &status.Usage{CPU: 22}}}
+	d.render()
+	p := &d.details
+	p.output.Content.Resize(fyne.NewSize(114, 180))
+	if p.wrap.Visible() || len(p.output.Lines) != 1 || p.output.Raw[0] != p.output.Lines[0] {
+		t.Fatalf("metrics affected by hidden wrap setting: %q", p.output.Lines)
 	}
 }

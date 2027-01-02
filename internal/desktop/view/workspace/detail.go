@@ -12,7 +12,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -29,29 +28,27 @@ type outputScope struct {
 }
 
 type reading struct {
-	query  string
-	offset float32
+	query    string
+	position ui.LogPosition
 }
 
 type detailPanel struct {
-	description                              viewmodel.Overview
-	offline                                  bool
-	owner                                    string
-	overview                                 *container.Scroll
-	output                                   *fyne.Container
-	shell, expand, find                      *widget.Button
-	wrap                                     *widget.Check
-	raw                                      []string
-	sourceRows                               []int
-	current                                  outputScope
-	saved                                    map[outputScope]reading
-	filter                                   *widget.Entry
-	list                                     *widget.List
-	lines                                    []string
-	actions, link, collapse, previous, clear *widget.Button
-	tabs                                     map[app.View]*tab
+	description         viewmodel.Overview
+	offline             bool
+	owner               string
+	overview            *container.Scroll
+	output              *ui.LogView
+	shell, expand, find *ui.Action
+	wrap                *widget.Check
+
+	current outputScope
+	saved   map[outputScope]reading
+	filter  *widget.Entry
+
+	actions, link, collapse, previous, clear *ui.Action
+	tabs                                     map[app.View]*ui.Tab
 	body, graphs, search                     *fyne.Container
-	empty, usage                             *widget.Label
+	usage                                    *widget.Label
 }
 
 func (d *dashboard) detailContent() fyne.CanvasObject {
@@ -71,7 +68,14 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 	p.collapse = ui.Button("", theme.VisibilityOffIcon(), d.model.ToggleMetrics)
 	p.filter = widget.NewEntry()
 	p.filter.SetPlaceHolder(i18n.T("Filter output"))
-	p.filter.OnChanged = func(string) { d.refreshLines(); p.list.ScrollToTop() }
+	p.filter.OnChanged = func(query string) {
+		d.refreshLines()
+		if query == "" && d.model.View == app.Logs {
+			p.output.List.ScrollToBottom()
+		} else {
+			p.output.List.ScrollToTop()
+		}
+	}
 	p.clear = ui.Button("", theme.ContentClearIcon(), func() { p.filter.SetText("") })
 	copyButton := ui.Button("", ui.Glyph{Symbol: ui.CopyIcon}, d.copyDetails)
 	p.previous = ui.Button(i18n.T("Previous"), theme.HistoryIcon(), func() {
@@ -81,7 +85,13 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 		}
 		d.model.Select(d.model.Selected, view)
 	})
-	p.wrap = widget.NewCheck(i18n.T("Wrap lines"), func(bool) { d.refreshLines() })
+	p.wrap = widget.NewCheck(i18n.T("Wrap lines"), nil)
+	p.wrap.Checked = true
+	p.wrap.OnChanged = func(bool) {
+		pos := p.output.Reading()
+		d.refreshLines()
+		p.output.Restore(pos)
+	}
 	p.search = container.NewBorder(nil, nil, p.previous, container.NewHBox(p.wrap, p.clear, copyButton), p.filter)
 	p.shell = ui.Button(i18n.T("Shell"), ui.Glyph{Symbol: "console"}, func() { d.tools.Show(app.Shell) })
 	p.expand = ui.Button("", ui.Glyph{Symbol: "expand"}, d.expandOutput)
@@ -98,55 +108,38 @@ func (d *dashboard) detailContent() fyne.CanvasObject {
 	})
 	p.search.Hide()
 
-	p.tabs = make(map[app.View]*tab)
+	p.tabs = make(map[app.View]*ui.Tab)
 	tabs := container.NewHBox()
 	for _, v := range []struct {
 		title string
 		view  app.View
 	}{{"Overview", app.Overview}, {"Logs", app.Logs}, {"Events", app.Events}} {
-		b := newTab(i18n.T(v.title), "", func() { d.model.Select(d.model.Selected, v.view) })
+		b := ui.NewTab(i18n.T(v.title), "", func() { d.model.Select(d.model.Selected, v.view) })
 		p.tabs[v.view] = b
 		tabs.Add(b)
 	}
-	p.list = p.outputList()
-	p.list.OnSelected = func(i int) {
-		p.list.UnselectAll()
-		if i >= 0 && i < len(p.lines) {
-			if len(p.sourceRows) > i {
-				i = p.sourceRows[i]
-			}
-			ui.Transcript(d.window, d.selected.Text, p.raw[i])
-		}
-	}
-	p.empty = ui.Clipped("")
-	p.empty.Alignment = fyne.TextAlignCenter
+	p.output = ui.NewLogView(func(line string) { ui.Transcript(d.window, d.selected.Text, line) })
 	p.graphs = container.NewVBox()
 	p.usage = ui.Clipped("")
 	p.usage.SizeName = theme.SizeNameCaptionText
 	p.usage.Importance = widget.LowImportance
 	p.overview = container.NewVScroll(container.NewVBox())
-	p.output = container.New(
-		outputLayout{layout.NewStackLayout(), p},
-		canvas.NewRectangle(ui.Color(ui.ColorNameOutput)),
-		p.list,
-		container.NewCenter(p.empty),
-	)
 	actions := container.NewHBox(p.find, p.link, p.shell, p.collapse, p.actions, p.expand)
 	title := container.NewBorder(
 		nil,
 		nil,
 		nil,
 		actions,
-		container.New(&headingLayout{name: d.selected}, d.selected, tabs),
+		container.New(&headingLayout{name: d.selected}, ui.Line(d.selected), tabs),
 	)
 	p.body = container.NewBorder(
 		container.NewVBox(title, widget.NewSeparator(), p.search),
 		nil,
 		nil,
 		nil,
-		container.NewStack(p.output, p.overview),
+		container.NewStack(p.output.Content, p.overview),
 	)
-	return surface(p.body)
+	return ui.Surface(p.body)
 }
 
 func (d *dashboard) expandOutput() {
@@ -175,34 +168,30 @@ func (d *dashboard) updateDetails() {
 		d.selected.SetText("Grafana · " + m.Selected)
 	}
 	changed := p.current != scope || p.owner != m.Current.Owner
-	restore := changed || len(p.lines) == 0
-	follow := false
-	if !restore && m.View == app.Logs {
-		// The list has fixed-height rows with Fyne's padding between them.
-		gap := p.list.Theme().Size(theme.SizeNamePadding)
-		height := float32(len(p.lines))*(p.list.CreateItem().MinSize().Height+gap) - gap
-		follow = p.list.GetScrollOffset()+p.list.Size().Height >= height
-	}
+	pos := p.output.Reading()
 	if changed {
 		p.overview.ScrollToTop()
 		if p.owner != m.Current.Owner {
 			p.owner = m.Current.Owner
 			clear(p.saved)
-		} else if len(p.lines) > 0 || p.filter.Text != p.saved[p.current].query {
-			p.saved[p.current] = reading{query: p.filter.Text, offset: p.list.GetScrollOffset()}
+		} else if len(p.output.Raw) > 0 || p.filter.Text != p.saved[p.current].query {
+			p.saved[p.current] = reading{query: p.filter.Text, position: pos}
 		}
 		p.current = scope
 		p.filter.SetText(p.saved[scope].query)
+	}
+	if changed || len(p.output.Raw) == 0 {
+		saved, ok := p.saved[scope]
+		pos = ui.LogPosition{Bottom: m.View == app.Logs && p.filter.Text == ""}
+		if ok && saved.query == p.filter.Text {
+			pos = saved.position
+		}
 	}
 	d.updateSources()
 	d.updateCharts()
 	d.refreshLines()
 	p.body.Refresh()
-	if follow {
-		p.list.ScrollToBottom()
-	} else if saved := p.saved[scope]; restore && len(p.lines) > 0 && saved.query == p.filter.Text {
-		p.list.ScrollToOffset(saved.offset)
-	}
+	p.output.Restore(pos)
 }
 
 func (d *dashboard) updateSources() {
@@ -219,7 +208,7 @@ func (d *dashboard) updateSources() {
 			continue
 		}
 		b.Show()
-		b.selectTab(view == active)
+		b.SetSelected(view == active)
 	}
 	if m.View == app.Metrics || m.View == app.Warnings || external || compose {
 		p.actions.Hide()
@@ -272,7 +261,7 @@ func (d *dashboard) updateSearch(active app.View) {
 	switch {
 	case active == app.Overview:
 		p.search.Hide()
-	case m.Page == viewmodel.ConsolePage || m.View == app.Previous || m.View == app.Metrics || m.View == app.Warnings:
+	case active == app.Logs || m.Page == viewmodel.ConsolePage || m.View == app.Metrics || m.View == app.Warnings:
 		p.search.Show()
 	default:
 		p.find.Show()
@@ -290,7 +279,7 @@ func (d *dashboard) updateSearch(active app.View) {
 			p.collapse.SetIcon(theme.VisibilityOffIcon())
 		}
 	}
-	if m.Page == viewmodel.ConsolePage {
+	if active == app.Logs || active == app.Events || active == app.Warnings {
 		p.wrap.Show()
 	} else {
 		p.wrap.Hide()
@@ -331,7 +320,7 @@ func (d *dashboard) updateCharts() {
 func (d *dashboard) refreshLines() {
 	p, m := &d.details, d.model
 	if m.View == app.Overview {
-		p.output.Hide()
+		p.output.Content.Hide()
 		info := m.Describe()
 		if !reflect.DeepEqual(info, p.description) || p.offline != d.paused || m.Selected == "" {
 			p.description, p.offline = info, d.paused
@@ -339,22 +328,19 @@ func (d *dashboard) refreshLines() {
 		}
 		p.overview.Show()
 		p.overview.Refresh()
-		p.raw, p.lines, p.sourceRows = nil, nil, nil
+		p.output.SetLines(nil, false)
 		return
 	}
 	p.overview.Hide()
-	p.output.Show()
-	p.raw = viewmodel.Details(m.Snapshot, m.Selected, m.View, p.filter.Text)
-	p.lines, p.sourceRows = p.raw, nil
-	if p.wrap.Checked && p.wrap.Visible() {
-		p.wrapLines()
-	}
+	p.output.Content.Show()
+	records := viewmodel.Details(m.Snapshot, m.Selected, m.View, p.filter.Text)
+	p.output.SetLines(records, p.wrap.Visible() && p.wrap.Checked)
 	if p.filter.Text == "" {
 		p.clear.Hide()
 	} else {
 		p.clear.Show()
 	}
-	if len(p.lines) == 0 {
+	if len(p.output.Lines) == 0 {
 		msg := "No output yet"
 		switch {
 		case m.Snapshot.State.Compose != nil:
@@ -368,12 +354,11 @@ func (d *dashboard) refreshLines() {
 		case m.View == app.Warnings:
 			msg = "No workspace warnings"
 		}
-		p.empty.SetText(i18n.T(msg))
-		p.empty.Show()
+		p.output.Empty.SetText(i18n.T(msg))
+		p.output.Empty.Show()
 	} else {
-		p.empty.Hide()
+		p.output.Empty.Hide()
 	}
-	p.list.Refresh()
 }
 
 func plot(label string, points []float64, unit string, role fyne.ThemeColorName) fyne.CanvasObject {
@@ -404,13 +389,13 @@ func plot(label string, points []float64, unit string, role fyne.ThemeColorName)
 	const chartWidth, chartHeight = 90, 53
 	chart.SetMinSize(fyne.NewSize(chartWidth, chartHeight))
 	dot := canvas.NewRectangle(ui.Color(role))
-	dot.CornerRadius = gap / 2
-	dot.SetMinSize(fyne.NewSquareSize(gap))
+	dot.CornerRadius = ui.Gap / 2
+	dot.SetMinSize(fyne.NewSquareSize(ui.Gap))
 	title := widget.NewLabelWithStyle(label, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	value := ui.Clipped(fmt.Sprintf("%.0f %s", points[len(points)-1], unit))
 	value.Alignment = fyne.TextAlignTrailing
 	return container.NewVBox(
-		container.NewBorder(nil, nil, container.NewHBox(container.NewCenter(dot), title), nil, value),
+		container.NewBorder(nil, nil, container.NewHBox(container.NewCenter(dot), ui.Line(title)), nil, ui.Line(value)),
 		chart,
 	)
 }

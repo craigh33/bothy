@@ -79,14 +79,18 @@ func (d *dashboard) navigation() fyne.CanvasObject {
 	logo.FillMode = canvas.ImageFillContain
 	title := widget.NewLabelWithStyle("Bothy", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	title.SizeName = theme.SizeNameSubHeadingText
-	d.pageTabs = [3]*tab{
-		newTab(
+	d.pageTabs = [3]*ui.Tab{
+		ui.NewTab(
 			i18n.T("Workspace"),
 			"workspace",
 			func() { d.panes.detail = false; d.model.Navigate(viewmodel.WorkspacePage) },
 		),
-		newTab(i18n.T("Library"), "folder", func() { d.model.Navigate(viewmodel.LibraryPage) }),
-		newTab(i18n.T("Console"), "console", func() { d.panes.detail = true; d.model.Navigate(viewmodel.ConsolePage) }),
+		ui.NewTab(i18n.T("Library"), ui.FolderIcon, func() { d.model.Navigate(viewmodel.LibraryPage) }),
+		ui.NewTab(
+			i18n.T("Console"),
+			"console",
+			func() { d.panes.detail = true; d.model.Navigate(viewmodel.ConsolePage) },
+		),
 	}
 	d.active = container.NewHBox(d.pageTabs[0], d.pageTabs[1], d.pageTabs[2])
 	cmds := ui.Button(i18n.T("Commands"), ui.Glyph{Symbol: ui.SearchIcon}, func() { d.tools.Show("") })
@@ -96,7 +100,7 @@ func (d *dashboard) navigation() fyne.CanvasObject {
 		ui.Glyph{Symbol: "help"},
 		func() { d.browse("https://github.com/craigh33/bothy/blob/main/docs/README.md") },
 	)
-	brand := container.NewHBox(logo, title, container.NewCenter(widget.NewSeparator()))
+	brand := container.NewHBox(logo, ui.Line(title), ui.Pad(ui.Tight, ui.Gap, widget.NewSeparator()))
 	cmds.Alignment = widget.ButtonAlignLeading
 	shortcut := widget.NewLabel("Ctrl K")
 	if fyne.CurrentDevice().IsMobile() {
@@ -109,12 +113,17 @@ func (d *dashboard) navigation() fyne.CanvasObject {
 	const commandWidth = 13
 	zone := canvas.NewRectangle(ui.Color(theme.ColorNameBackground))
 	zone.CornerRadius = theme.Size(theme.SizeNameButtonRadius)
-	zone.SetMinSize(fyne.NewSize(commandWidth*theme.TextSize(), 1))
-	command := outlined(container.NewStack(zone, container.NewBorder(nil, nil, nil, shortcut), cmds))
+	// Let the shortcut yield to translated navigation at larger text sizes.
+	if theme.TextSize() > theme.DefaultTheme().Size(theme.SizeNameText) {
+		shortcut.Hide()
+	} else {
+		zone.SetMinSize(fyne.NewSize(commandWidth*theme.TextSize(), 1))
+	}
+	command := outlined(container.NewStack(zone, container.NewBorder(nil, nil, nil, ui.Line(shortcut)), cmds))
 	d.toolbar = container.New(&navLayout{}, brand, d.active, container.NewHBox(command, docs, prefs))
 	return container.NewStack(
 		canvas.NewRectangle(ui.Color(ui.ColorNamePanel)),
-		container.NewVBox(inset(navMargin, gap, d.toolbar), widget.NewSeparator()),
+		container.NewVBox(ui.Pad(ui.Margin, ui.Gap, d.toolbar), widget.NewSeparator()),
 	)
 }
 
@@ -130,7 +139,7 @@ func (d *dashboard) updatePage() {
 		d.toolbar.Refresh()
 	}
 	for i := range d.pageTabs {
-		d.pageTabs[i].selectTab(viewmodel.Page(i) == m.Page)
+		d.pageTabs[i].SetSelected(viewmodel.Page(i) == m.Page)
 	}
 	if m.Page == viewmodel.LibraryPage {
 		d.welcome.Show()
@@ -145,4 +154,12 @@ func (d *dashboard) updatePage() {
 		d.returnDraft.Hide()
 		d.workspace.Show()
 	}
+}
+
+func outlined(b fyne.CanvasObject) *fyne.Container {
+	bg := canvas.NewRectangle(ui.Color(ui.ColorNamePanel))
+	bg.CornerRadius = theme.Size(theme.SizeNameButtonRadius)
+	bg.StrokeColor = ui.Color(theme.ColorNameSeparator)
+	bg.StrokeWidth = 1
+	return container.NewStack(bg, b)
 }

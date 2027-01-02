@@ -80,6 +80,18 @@ The CLI embeds these files. Each run generates workspace overlays under `deploym
 | Tool search, forms and confirmation | [tools](../../internal/desktop/view/tools) | [tools](../../internal/desktop/viewmodel/tools) |
 | Shells, database consoles and logs | [session](../../internal/desktop/view/session) | [session](../../internal/desktop/viewmodel/session) |
 
+#### Desktop layout
+
+Use the [shared controls](../../internal/desktop/view/ui) before introducing a new widget. Keep spacing on the four-point scale in [layout.go](../../internal/desktop/view/ui/layout.go). Use 4 for tightly related elements, 8 between controls, 12 inside panels and rows, 16 between groups and 20 at the window edge. Count the padding already provided by labels and buttons.
+
+- Use `Line` for single-line labels in rows, `Button` for actions and `SelectField` for dropdowns. Centre the text, icon and hit area together at each text scale.
+- Use `Tab` for navigation and filters. Keep the icon and caption inside one focus and hover target.
+- Use `Panel` or `Surface` for sections. Give headers and rows the same column layout and reserve space for the scrollbar.
+- Use `Dialog` for forms and reviews. Keep the actions visible, let prose wrap at words and focus Cancel for confirmations.
+- Use `LogView` for output. Keep search and copy tied to original records. Preserve the reader’s place when lines wrap or the oldest records expire.
+
+Run the native app with [shop](../desktop/install.md#start-and-inspect-the-shop) before submitting visual changes. Check Workspace, Library, Console and Follow logs. Try a narrow window, larger text, both colour modes and German labels. Scroll back through a full log history, wait for new requests, resize and return to the bottom. Check the same request stays in view while it remains in history.
+
 ### Build a client
 
 Use [internal/app](../../internal/app) from a Go frontend in this repository. See the [headless client tests](../../tests/integration/app_test.go) for a working example.

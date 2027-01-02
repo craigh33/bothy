@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/app"
+	"github.com/craigh33/bothy/internal/desktop/view/ui"
 	"github.com/craigh33/bothy/internal/desktop/viewmodel/workspace"
 )
 
@@ -54,7 +55,7 @@ func TestProject(t *testing.T) {
 	}
 	entries["compose.yaml"].SetText("compose.yaml")
 	test.Tap(review)
-	if b, ok := w.Canvas().Focused().(*widget.Button); !ok || b.Text != "Cancel" {
+	if b, ok := w.Canvas().Focused().(*ui.Action); !ok || b.Text != "Cancel" {
 		t.Fatal("review must focus Cancel")
 	}
 	var content strings.Builder

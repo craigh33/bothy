@@ -91,7 +91,7 @@ func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
 		command.TextStyle.Monospace = true
 		command.Alignment = fyne.TextAlignTrailing
 		command.SizeName = theme.SizeNameCaptionText
-		row := container.NewBorder(nil, nil, marker, command, title)
+		row := container.NewBorder(nil, nil, ui.Line(marker), ui.Line(command), ui.Line(title))
 		return row, func(i int) {
 			t := items[i]
 			marker.SetText(" ")
@@ -107,17 +107,12 @@ func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
 	canvas := p.Window.Canvas()
 	previous := canvas.Focused()
 	body := container.NewBorder(search, hint, nil, nil, list)
-	show := dialog.NewCustom(
-		i18n.T("Commands"),
-		i18n.T("Close"),
-		body,
-		p.Window,
-	)
-	show.SetOnClosed(func() {
+	show := ui.NewDialog(i18n.T("Commands"), body, p.Window)
+	show.OnClosed = func() {
 		if previous != nil {
 			canvas.Focus(previous)
 		}
-	})
+	}
 	search.cancel = show.Hide
 	list.OnSelected = func(i int) {
 		if i < 0 || i >= len(items) {
@@ -148,7 +143,11 @@ func (p *Panel) palette(catalog []app.Tool, open func(app.Tool)) {
 	search.OnSubmitted = func(string) { list.OnSelected(highlight) }
 	search.OnChanged("")
 	const dialogWidth, dialogHeight = 580, 510
-	show.Resize(ui.DialogSize(p.Window, dialogWidth, dialogHeight))
+	show.SetActions(
+		ui.DialogSize(p.Window, dialogWidth, dialogHeight),
+		nil,
+		ui.Button(i18n.T("Close"), nil, show.Hide),
+	)
 	show.Show()
 	canvas.Focus(search)
 }

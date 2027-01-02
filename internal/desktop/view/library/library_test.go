@@ -51,8 +51,16 @@ func TestLibrary(t *testing.T) {
 	}
 	test.Tap(v.tabs[model.Saved])
 	v.search.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
-	if len(chosen) != 1 || chosen[0] != "shop@preview" || !v.markers[model.Saved].Visible() || v.clear.Visible() {
+	if len(chosen) != 1 || chosen[0] != "shop@preview" || !v.tabs[model.Saved].Selected() || v.clear.Visible() {
 		t.Fatalf("saved search chose %v", chosen)
+	}
+	v.search.SetText("absent")
+	if !v.empty.Visible() || v.list.Visible() || v.tabs[model.All].Selected() {
+		t.Fatal("search results did not match the active filter")
+	}
+	v.search.SetText("shop")
+	if v.empty.Visible() || !v.list.Visible() {
+		t.Fatal("search results did not return")
 	}
 	test.Tap(v.tabs[model.Recent])
 	if !v.clear.Visible() || !v.warning.Visible() {
