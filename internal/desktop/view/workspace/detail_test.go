@@ -172,3 +172,15 @@ func TestDetailScroll(t *testing.T) {
 		t.Fatalf("appending while reading moved the reader to %v", got)
 	}
 }
+
+func TestMetricsKeepColumns(t *testing.T) {
+	d := scaledDashboard(t, 100)
+	d.model.View = app.Metrics
+	d.model.Snapshot.Rows = []status.Service{{Name: "api", Usage: &status.Usage{CPU: 22}}}
+	d.render()
+	p := &d.details
+	p.output.Content.Resize(fyne.NewSize(114, 180))
+	if p.wrap.Visible() || len(p.output.Lines) != 1 || p.output.Raw[0] != p.output.Lines[0] {
+		t.Fatalf("metrics affected by hidden wrap setting: %q", p.output.Lines)
+	}
+}

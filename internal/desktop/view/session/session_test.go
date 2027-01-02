@@ -20,7 +20,7 @@ import (
 	"github.com/craigh33/bothy/internal/app"
 	"github.com/craigh33/bothy/internal/desktop/preferences"
 	"github.com/craigh33/bothy/internal/desktop/view/settings"
-	"github.com/craigh33/bothy/internal/desktop/view/ui"
+	model "github.com/craigh33/bothy/internal/desktop/viewmodel/session"
 )
 
 func TestLogPanel(t *testing.T) {
@@ -76,7 +76,7 @@ func TestLogPanelLongLine(t *testing.T) {
 		t.Fatal("long records must be readable across visual lines")
 	}
 	for _, line := range p.output.Lines {
-		if !utf8.ValidString(line) || len(line) > ui.LogPreviewBytes {
+		if !utf8.ValidString(line) || len(line) > model.MaxRowBytes {
 			t.Fatal("expected bounded UTF-8 rows")
 		}
 	}

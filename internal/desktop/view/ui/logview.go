@@ -18,14 +18,15 @@ import (
 
 // LogView virtualises display rows while retaining the original records for selection and copy.
 type LogView struct {
-	Content    *fyne.Container
-	List       *widget.List
-	Empty      *widget.Label
-	Raw, Lines []string
-	SourceRows []int
-	wrap       bool
-	columns    int
-	height     float32
+	Content       *fyne.Container
+	List          *widget.List
+	Empty         *widget.Label
+	Raw, Lines    []string
+	SourceRows    []int
+	wrap          bool
+	fullTimestamp bool
+	columns       int
+	height        float32
 }
 
 // NewLogView builds the shared Workspace, Console and live log viewport.
@@ -58,10 +59,11 @@ func (v *LogView) SetLines(records []string, wrap bool) {
 }
 
 func (v *LogView) reflow() {
-	v.Lines, v.SourceRows = v.Raw, nil
-	if v.wrap && v.columns > 0 {
-		v.Lines, v.SourceRows = session.DisplayLines(v.Raw, v.columns)
+	format := session.LineFormat{FullTimestamp: v.fullTimestamp}
+	if v.wrap {
+		format.Columns = v.columns
 	}
+	v.Lines, v.SourceRows = format.DisplayLines(v.Raw)
 	v.List.Refresh()
 }
 
@@ -108,7 +110,9 @@ func (v *LogView) Restore(pos LogPosition) {
 	}
 	index := pos.index
 	if pos.record != "" && (index >= len(v.Raw) || v.Raw[index] != pos.record) {
-		index = max(0, slices.Index(v.Raw, pos.record))
+		if match := slices.Index(v.Raw, pos.record); match >= 0 {
+			index = match
+		}
 	}
 	index = min(index, len(v.Raw)-1)
 	row := index

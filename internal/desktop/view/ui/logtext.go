@@ -5,6 +5,8 @@ package ui
 import (
 	"strings"
 
+	"github.com/craigh33/bothy/internal/desktop/viewmodel/session"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
@@ -13,9 +15,9 @@ import (
 )
 
 // Preserve whitespace and only style recognisable fields in the visible preview.
-func logSegments(line string) []widget.RichTextSegment {
-	if len(line) > LogPreviewBytes {
-		line = strings.ToValidUTF8(line[:LogPreviewBytes], "") + "…"
+func logSegments(line string, compact bool) []widget.RichTextSegment {
+	if compact && len(line) > session.MaxRowBytes {
+		line = strings.ToValidUTF8(line[:session.MaxRowBytes], "") + "…"
 	}
 	style := widget.RichTextStyle{Inline: true, SizeName: SizeNameCode, TextStyle: fyne.TextStyle{Monospace: true}}
 	var segments []widget.RichTextSegment
@@ -73,7 +75,7 @@ func tokenColor(word string) fyne.ThemeColorName {
 
 func (p *LogView) outputList() *widget.List {
 	list := ItemList(func() int { return len(p.Lines) }, func() (fyne.CanvasObject, func(int)) {
-		text := widget.NewRichText(logSegments(" ")...)
+		text := widget.NewRichText(logSegments(" ", false)...)
 		text.Truncation = fyne.TextTruncateEllipsis
 		previous := ""
 		// Keep a single baseline in each virtual row, including blank records.
@@ -88,7 +90,7 @@ func (p *LogView) outputList() *widget.List {
 				return
 			}
 			previous = line
-			text.Segments = logSegments(line)
+			text.Segments = logSegments(line, !p.wrap)
 			text.Refresh()
 		}
 	})

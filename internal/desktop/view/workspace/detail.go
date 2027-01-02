@@ -334,7 +334,7 @@ func (d *dashboard) refreshLines() {
 	p.overview.Hide()
 	p.output.Content.Show()
 	records := viewmodel.Details(m.Snapshot, m.Selected, m.View, p.filter.Text)
-	p.output.SetLines(records, p.wrap.Checked)
+	p.output.SetLines(records, p.wrap.Visible() && p.wrap.Checked)
 	if p.filter.Text == "" {
 		p.clear.Hide()
 	} else {

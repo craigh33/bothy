@@ -82,3 +82,30 @@ func TestLogViewLongRecord(t *testing.T) {
 		t.Fatal("long line truncated")
 	}
 }
+
+func TestChangingValues(t *testing.T) {
+	gui := test.NewTempApp(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Apply(gui); err != nil {
+		t.Fatal(err)
+	}
+	v := ui.NewLogView(func(string) {})
+	w := test.NewTempWindow(t, v.Content)
+	w.Resize(fyne.NewSize(580, 260))
+	records := make([]string, 50)
+	for i := range records {
+		records[i] = fmt.Sprintf("api-%d 1 mCPU", i)
+	}
+	v.SetLines(records, false)
+	v.List.ScrollToOffset(350)
+	pos := v.Reading()
+	updated := make([]string, len(records))
+	for i := range updated {
+		updated[i] = fmt.Sprintf("api-%d 2 mCPU", i)
+	}
+	v.SetLines(updated, false)
+	v.Restore(pos)
+	if got := v.List.GetScrollOffset(); got < 349 || got > 351 {
+		t.Fatalf("changing metrics scrolled to %v", got)
+	}
+}

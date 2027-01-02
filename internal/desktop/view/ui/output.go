@@ -36,6 +36,7 @@ func Transcript(window fyne.Window, title, body string) {
 				Transcript(window, i18n.T("Output"), line)
 			}
 		})
+		output.fullTimestamp = true
 		output.SetLines(lines, true)
 		content = output.Content
 	}
@@ -47,6 +48,3 @@ func Transcript(window fyne.Window, title, body string) {
 	show.SetActions(size, copyButton, Button(i18n.T("Close"), nil, show.Hide))
 	show.Show()
 }
-
-// LogPreviewBytes limits shaping for one visible line.
-const LogPreviewBytes = 512
