@@ -23,7 +23,7 @@ func columns() fyne.CanvasObject {
 		l := ui.Clipped(i18n.T(key))
 		l.SizeName = theme.SizeNameCaptionText
 		l.Importance = widget.LowImportance
-		header.Add(l)
+		header.Add(ui.Line(l))
 	}
 	return container.NewStack(canvas.NewRectangle(ui.Color(theme.ColorNameHeaderBackground)), header)
 }
@@ -37,11 +37,13 @@ func (v *View) item() (fyne.CanvasObject, func(int)) {
 	current.SizeName = theme.SizeNameCaptionText
 	current.Importance = widget.HighImportance
 	badge := canvas.NewRectangle(ui.Color(theme.ColorNameSelection))
-	badge.CornerRadius = theme.SelectionRadiusSize()
-	tag := container.NewStack(badge, current)
+	badge.CornerRadius = ui.Tight
+	// Labels include the theme's inner padding. Keep the badge on the title baseline.
+	trim := float32(ui.Tight) - theme.InnerPadding()
+	tag := container.NewStack(badge, container.New(layout.NewCustomPaddedLayout(trim, trim, 0, 0), current))
 	name := container.New(nameLayout{title}, title, tag)
-	info := container.New(layout.NewCustomPaddedVBoxLayout(-theme.Padding()), name, path)
-	folder := widget.NewIcon(theme.FolderIcon())
+	info := container.New(layout.NewCustomPaddedVBoxLayout(-theme.InnerPadding()), name, path)
+	folder := widget.NewIcon(ui.Glyph{Symbol: ui.FolderIcon})
 	frame := canvas.NewRectangle(ui.Color(theme.ColorNameHeaderBackground))
 	frame.CornerRadius = theme.SelectionRadiusSize()
 	side := theme.IconInlineSize() + 2*theme.InnerPadding()
@@ -56,9 +58,9 @@ func (v *View) item() (fyne.CanvasObject, func(int)) {
 	environment, runtime, cluster := ui.Clipped(""), ui.Clipped(""), ui.Clipped("")
 	phase := ui.Clipped("")
 	icon := widget.NewIcon(theme.RadioButtonIcon())
-	state := container.NewBorder(nil, nil, icon, nil, phase)
+	state := container.NewBorder(nil, nil, container.NewCenter(icon), nil, ui.Line(phase))
 	next := widget.NewIcon(theme.NewColoredResource(theme.NavigateNextIcon(), theme.ColorNamePlaceHolder))
-	row := container.New(rowLayout{}, identity, environment, runtime, cluster, state, next)
+	row := container.New(rowLayout{}, identity, ui.Line(environment), ui.Line(runtime), ui.Line(cluster), state, next)
 	return row, func(index int) {
 		s := v.rows[index]
 		title.SetText(s.Name)
@@ -73,11 +75,11 @@ func (v *View) item() (fyne.CanvasObject, func(int)) {
 		if file != "" && file == s.Path && env == s.Environment {
 			tag.Show()
 			frame.FillColor = ui.Color(theme.ColorNameSelection)
-			folder.SetResource(theme.NewPrimaryThemedResource(theme.FolderIcon()))
+			folder.SetResource(ui.Glyph{Symbol: ui.FolderIcon, Tone: theme.ColorNamePrimary})
 		} else {
 			tag.Hide()
 			frame.FillColor = ui.Color(theme.ColorNameHeaderBackground)
-			folder.SetResource(theme.NewColoredResource(theme.FolderIcon(), theme.ColorNamePlaceHolder))
+			folder.SetResource(ui.Glyph{Symbol: ui.FolderIcon, Tone: theme.ColorNamePlaceHolder})
 		}
 		frame.Refresh()
 		name.Refresh()
@@ -134,7 +136,7 @@ type rowLayout struct{}
 
 func (rowLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	const minWidth = 30
-	return fyne.NewSize(theme.TextSize()*minWidth, objects[0].MinSize().Height)
+	return fyne.NewSize(theme.TextSize()*minWidth, objects[0].MinSize().Height+ui.Gap)
 }
 
 func (rowLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {

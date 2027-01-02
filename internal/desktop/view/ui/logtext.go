@@ -1,6 +1,6 @@
 //go:build desktop
 
-package workspace
+package ui
 
 import (
 	"strings"
@@ -10,16 +10,14 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-
-	"github.com/craigh33/bothy/internal/desktop/view/ui"
 )
 
 // Preserve whitespace and only style recognisable fields in the visible preview.
 func logSegments(line string) []widget.RichTextSegment {
-	if len(line) > ui.LogPreviewBytes {
-		line = strings.ToValidUTF8(line[:ui.LogPreviewBytes], "") + "…"
+	if len(line) > LogPreviewBytes {
+		line = strings.ToValidUTF8(line[:LogPreviewBytes], "") + "…"
 	}
-	style := widget.RichTextStyle{Inline: true, SizeName: ui.SizeNameCode, TextStyle: fyne.TextStyle{Monospace: true}}
+	style := widget.RichTextStyle{Inline: true, SizeName: SizeNameCode, TextStyle: fyne.TextStyle{Monospace: true}}
 	var segments []widget.RichTextSegment
 	const maxSegments = 16
 	for {
@@ -43,9 +41,9 @@ func logSegments(line string) []widget.RichTextSegment {
 }
 
 func tokenColor(word string) fyne.ThemeColorName {
-	switch word {
+	switch strings.TrimPrefix(word, `"`) {
 	case "INFO", "DEBUG", "TRACE", "POST", "PUT", "PATCH":
-		return ui.ColorNameInfo
+		return ColorNameInfo
 	case "ERROR", "FATAL", "DELETE":
 		return theme.ColorNameError
 	case "WARN", "WARNING":
@@ -54,6 +52,9 @@ func tokenColor(word string) fyne.ThemeColorName {
 		return theme.ColorNameSuccess
 	}
 	const timeWidth = 8
+	if len(word) > len("2006-01-02T15:04:05") && word[10] == 'T' && word[13] == ':' {
+		return theme.ColorNamePlaceHolder
+	}
 	if len(word) >= timeWidth && word[2] == ':' && word[5] == ':' {
 		return theme.ColorNamePlaceHolder
 	}
@@ -70,8 +71,8 @@ func tokenColor(word string) fyne.ThemeColorName {
 	return theme.ColorNameForeground
 }
 
-func (p *detailPanel) outputList() *widget.List {
-	list := ui.ItemList(func() int { return len(p.lines) }, func() (fyne.CanvasObject, func(int)) {
+func (p *LogView) outputList() *widget.List {
+	list := ItemList(func() int { return len(p.Lines) }, func() (fyne.CanvasObject, func(int)) {
 		text := widget.NewRichText(logSegments(" ")...)
 		text.Truncation = fyne.TextTruncateEllipsis
 		previous := ""
@@ -79,7 +80,10 @@ func (p *detailPanel) outputList() *widget.List {
 		pad := -theme.Padding()
 		item := container.New(layout.NewCustomPaddedLayout(pad, pad, 0, 0), text)
 		return item, func(i int) {
-			line := p.lines[i]
+			line := p.Lines[i]
+			if i > 0 && len(p.SourceRows) > i && p.SourceRows[i] == p.SourceRows[i-1] {
+				line = "  " + line
+			}
 			if line == previous {
 				return
 			}

@@ -52,11 +52,13 @@ Open the API address with `/orders` appended. A fresh shop returns `[]`. Select 
 
 ## Read logs in Console
 
-**Console** keeps the selected service. Filter output, wrap lines or choose **Previous** for the last container. Select a line to see its full text. Copy keeps the original line breaks. **Actions** opens a shell or live logs.
+Select **api → Logs** in Workspace or open **Console** for more room. Both views wrap long requests by default. Clear **Wrap lines** for one row per record. Select any part of a request to read and copy the original line, including its full timestamp. **Previous** shows the last container’s output.
 
 ![Console showing the API logs, service list and resource charts](../images/desktop/console.png)
 
-Scroll up to read earlier output. Return to the bottom to follow new lines. Switching services preserves the filter and reading position for each service.
+Scroll up to read earlier requests. Desktop keeps the same request in view while it remains in the recent log history. Return to the bottom to follow new lines. Switching services preserves each filter and reading position.
+
+For a separate stream, choose **Actions → Follow logs**. Scrolling up pauses the display. Choose **Jump to latest** to resume. Copying logs preserves the original line breaks.
 
 ## Change what starts next
 

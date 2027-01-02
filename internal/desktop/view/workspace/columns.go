@@ -29,18 +29,18 @@ const (
 type columns struct{ header bool }
 
 func (c columns) MinSize(_ []fyne.CanvasObject) fyne.Size {
-	const width, row, heading = 28, 2.65, 2.25
-	h := float32(row)
+	const minWidth = 28
+	height := theme.IconInlineSize() + 2*ui.Inset
 	if c.header {
-		h = heading
+		height = theme.Size(ui.SizeNameTable) + 2*ui.Gap + ui.Tight
 	}
-	return fyne.NewSize(width*theme.TextSize(), h*theme.TextSize())
+	return fyne.NewSize(minWidth*theme.TextSize(), height)
 }
 
 func (c columns) Layout(cells []fyne.CanvasObject, size fyne.Size) {
-	const gutter = 12
+	const gutter = ui.Inset
 	unit := theme.TextSize()
-	width := max(0, size.Width-gutter)
+	width := max(0, size.Width-2*gutter)
 	units := [fieldCount]float32{12, 10, 8, 7, 7, 13, 7, 8, 10}
 	var total float32
 	for _, u := range units {
@@ -53,7 +53,7 @@ func (c columns) Layout(cells []fyne.CanvasObject, size fyne.Size) {
 		total -= units[id]
 		units[id] = 0
 	}
-	var left float32
+	left := float32(gutter)
 	for i, obj := range cells {
 		if units[i] == 0 {
 			obj.Hide()
@@ -87,7 +87,7 @@ func (p *servicePanel) headings() *fyne.Container {
 		if i == colChoice {
 			p.effect = l
 		}
-		cells[i] = l
+		cells[i] = ui.Line(l)
 	}
 	return container.New(columns{header: true}, cells...)
 }

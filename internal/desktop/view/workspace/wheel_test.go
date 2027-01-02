@@ -22,10 +22,11 @@ func TestWheelScroll(t *testing.T) {
 	m.Snapshot.Rows[0].Name = "api"
 	m.Snapshot.Logs = make([]string, 1000)
 	d.render()
-	for _, list := range []*widget.List{d.table, d.details.list} {
-		if list == d.details.list && d.panes.switcher.Visible() {
+	for _, list := range []*widget.List{d.table, d.details.output.List} {
+		if list == d.details.output.List && d.panes.switcher.Visible() {
 			test.Tap(d.panes.switcher)
 		}
+		list.ScrollToTop()
 		pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(list)
 		// Let the macOS overlay scrollbar's hide timer finish before the test
 		// driver starts another layout. Its callbacks run without a UI event loop.

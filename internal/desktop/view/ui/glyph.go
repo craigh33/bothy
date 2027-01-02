@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	FolderIcon = "folder"
 	SearchIcon = "search"
 	CopyIcon   = "copy"
 	OpenIcon   = "open"
@@ -42,7 +43,7 @@ func (g Glyph) path() string {
 	switch g.Symbol {
 	case "workspace":
 		return "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"
-	case "folder":
+	case FolderIcon:
 		return "M3 19V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18"
 	case "console":
 		return "m4 6 6 6-6 6m9-1h7"

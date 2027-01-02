@@ -11,7 +11,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
+
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -21,7 +21,7 @@ import (
 	model "github.com/craigh33/bothy/internal/desktop/viewmodel/settings"
 )
 
-const dialogWidth, dialogHeight = 474, 490
+const dialogWidth, dialogHeight = 520, 514
 
 // Apply installs display preferences, keeping safe defaults if the file cannot be loaded.
 func Apply(gui fyne.App) error {
@@ -61,7 +61,7 @@ func ShowWithLanguage(window fyne.Window, onChanged func()) {
 type appearanceDialog struct {
 	file      preferences.File
 	window    fyne.Window
-	view      *dialog.CustomDialog
+	view      *ui.Dialog
 	values    model.Appearance
 	initial   string
 	onChanged func()
@@ -122,20 +122,19 @@ func (p *appearanceDialog) show() {
 		container.NewBorder(nil, nil, widget.NewLabel(i18n.T("Mode")), nil, mode),
 		themes, widget.NewSeparator(), sizes, selectionField(i18n.T("Language"), language, nil), preview(),
 	)
-	p.view = dialog.NewCustomWithoutButtons(i18n.T("Appearance"), container.NewVScroll(content), p.window)
+	p.view = ui.NewDialog(i18n.T("Appearance"), container.NewVScroll(content), p.window)
 	reset := ui.Button(i18n.T("Reset settings"), theme.ContentUndoIcon(), func() {
 		p.values = model.Appearance{}.Validated()
 		p.update(true)
 	})
-	done := widget.NewButton(i18n.T("Done"), p.view.Hide)
+	done := ui.Button(i18n.T("Done"), nil, p.view.Hide)
 	done.Importance = widget.HighImportance
-	p.view.SetButtons([]fyne.CanvasObject{reset, done})
-	p.view.SetOnClosed(func() {
+	p.view.SetActions(ui.DialogSize(p.window, dialogWidth, dialogHeight), reset, done)
+	p.view.OnClosed = func() {
 		if p.view != nil && p.onChanged != nil && p.initial != p.values.Language {
 			p.onChanged()
 		}
-	})
-	p.view.Resize(ui.DialogSize(p.window, dialogWidth, dialogHeight))
+	}
 	p.view.Show()
 }
 
@@ -180,10 +179,7 @@ func sizeSelect(title string, options []int, suffix string, value *int, commit f
 
 func selectionField(title string, pick *widget.Select, samples fyne.CanvasObject) fyne.CanvasObject {
 	label := widget.NewLabelWithStyle(title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	edge := canvas.NewRectangle(ui.Color(theme.ColorNameInputBorder))
-	edge.CornerRadius = theme.InputRadiusSize() + 1
-	input := container.NewStack(edge, container.New(layout.NewCustomPaddedLayout(1, 1, 1, 1), pick))
-	return container.NewVBox(container.NewBorder(nil, nil, nil, samples, label), input)
+	return container.NewVBox(container.NewBorder(nil, nil, nil, samples, ui.Line(label)), ui.SelectField(pick))
 }
 
 func preview() fyne.CanvasObject {
@@ -195,6 +191,12 @@ func preview() fyne.CanvasObject {
 	code.Wrapping = fyne.TextWrapBreak
 	bg := canvas.NewRectangle(ui.Color(theme.ColorNameBackground))
 	bg.CornerRadius = theme.InputRadiusSize()
-	header := container.NewBorder(nil, nil, widget.NewIcon(theme.StorageIcon()), ready, service)
+	header := container.NewBorder(
+		nil,
+		nil,
+		container.NewCenter(widget.NewIcon(theme.StorageIcon())),
+		ui.Line(ready),
+		ui.Line(service),
+	)
 	return container.NewStack(bg, container.NewPadded(container.NewVBox(header, code)))
 }

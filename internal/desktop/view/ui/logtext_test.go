@@ -1,6 +1,6 @@
 //go:build desktop
 
-package workspace
+package ui
 
 import (
 	"strings"

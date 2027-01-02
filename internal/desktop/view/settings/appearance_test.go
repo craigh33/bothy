@@ -133,10 +133,11 @@ func TestShowConcurrentEdit(t *testing.T) {
 }
 
 type controls struct {
-	mode        *widget.RadioGroup
-	language    *widget.Select
-	reset, done *widget.Button
-	selects     []*widget.Select
+	mode     *widget.RadioGroup
+	language *widget.Select
+	reset    *ui.Action
+	done     *ui.Action
+	selects  []*widget.Select
 }
 
 func (c *controls) visit(obj fyne.CanvasObject) {
@@ -149,7 +150,7 @@ func (c *controls) visit(obj fyne.CanvasObject) {
 		} else {
 			c.selects = append(c.selects, x)
 		}
-	case *widget.Button:
+	case *ui.Action:
 		switch x.Text {
 		case i18n.T("Reset settings"):
 			c.reset = x

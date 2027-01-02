@@ -17,27 +17,21 @@ import (
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
 )
 
-const (
-	inset  = 14
-	radius = 10
-	border = 1
-)
+const inset = ui.Section
 
 func card(content fyne.CanvasObject) fyne.CanvasObject {
-	bg := canvas.NewRectangle(ui.Color(theme.ColorNameInputBackground))
-	bg.StrokeColor = ui.Color(theme.ColorNameSeparator)
-	bg.StrokeWidth = border
-	bg.CornerRadius = radius
-	return container.NewStack(bg, container.New(layout.NewCustomPaddedLayout(border, border, border, border), content))
+	const border = 1
+	return ui.Panel(ui.Pad(border, border, content))
 }
 
 func (v *View) banner() fyne.CanvasObject {
 	v.title = ui.Clipped("")
 	v.title.SizeName = theme.SizeNameHeadingText
 	v.title.TextStyle.Bold = true
-	open := widget.NewButtonWithIcon(i18n.T("Open bothy.yaml"), theme.FolderOpenIcon(), v.actions.Open)
+	open := ui.Button(i18n.T("Open bothy.yaml"), theme.FolderOpenIcon(), v.actions.Open)
 	open.Importance = widget.HighImportance
-	create := widget.NewButtonWithIcon(i18n.T("New project"), theme.ContentAddIcon(), v.actions.Create)
+	create := ui.Button(i18n.T("New project"), theme.ContentAddIcon(), v.actions.Create)
+	create.Importance = widget.MediumImportance
 	heading := container.New(layout.NewCustomPaddedLayout(0, 0, -theme.InnerPadding(), 0), v.title)
 	actions := container.NewVBox(heading, container.NewHBox(open, create))
 	art, err := assets.Landscape()
@@ -46,7 +40,7 @@ func (v *View) banner() fyne.CanvasObject {
 	}
 	scene := canvas.NewImageFromImage(art)
 	scene.FillMode = canvas.ImageFillCover
-	scene.CornerRadius = radius
+	scene.CornerRadius = ui.Radius
 	const horizontal = 270
 	fade := canvas.NewLinearGradient(ui.Color(theme.ColorNameInputBackground), color.Transparent, horizontal)
 	return container.New(

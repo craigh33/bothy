@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -30,12 +29,11 @@ type View struct {
 	userHome              string
 	title, empty, warning *widget.Label
 	search                *widget.Entry
-	clear                 *widget.Button
+	clear                 *ui.Action
 	saved, rows           []workspace.State
 	list                  *widget.List
 	scope                 library.Scope
-	tabs                  []*widget.Button
-	markers               []*canvas.Rectangle
+	tabs                  []*ui.Tab
 }
 
 // Actions are bound by the window that owns the active workspace.
@@ -71,7 +69,7 @@ func New(history *library.Library, actions Actions) *View {
 	location := ui.Clipped(i18n.T("Local inventory") + "   ·   " + v.shortPath(history.Home))
 	location.Importance = widget.LowImportance
 	location.SizeName = theme.SizeNameCaptionText
-	footer := container.NewBorder(nil, nil, widget.NewIcon(theme.FolderIcon()), v.clear, location)
+	footer := container.NewBorder(nil, nil, widget.NewIcon(theme.FolderIcon()), v.clear, ui.Line(location))
 	v.Container = container.NewBorder(v.banner(), footer, nil, nil, card(inventory))
 	v.Update(nil, "")
 	return v
@@ -100,17 +98,13 @@ func (v *View) controls() fyne.CanvasObject {
 	refresh := ui.Button("", theme.ViewRefreshIcon(), v.actions.Refresh)
 	tabs := container.NewHBox()
 	for scope, title := range []string{"All workspaces", "Recent", "Saved"} {
-		tab := ui.Button(i18n.T(title), nil, func() {
+		tab := ui.NewTab(i18n.T(title), "", func() {
 			v.scope = library.Scope(scope)
 			v.filter()
 			v.list.ScrollToTop()
 		})
-		marker := canvas.NewRectangle(ui.Color(theme.ColorNamePrimary))
-		const underline = 2
-		marker.SetMinSize(fyne.NewSize(0, underline))
-		tabs.Add(container.NewStack(tab, container.NewBorder(nil, marker, nil, nil)))
+		tabs.Add(tab)
 		v.tabs = append(v.tabs, tab)
-		v.markers = append(v.markers, marker)
 	}
 	return container.New(&searchLayout{}, tabs, v.search, refresh)
 }
@@ -148,17 +142,15 @@ func (v *View) filter() {
 		message = "No saved workspaces yet."
 	}
 	if len(v.rows) == 0 {
+		v.list.Hide()
 		v.empty.SetText(i18n.T(message))
 		v.empty.Show()
 	} else {
 		v.empty.Hide()
+		v.list.Show()
 	}
-	for i, m := range v.markers {
-		if library.Scope(i) == v.scope {
-			m.Show()
-		} else {
-			m.Hide()
-		}
+	for i, tab := range v.tabs {
+		tab.SetSelected(library.Scope(i) == v.scope)
 	}
 	total := len(v.rows)
 	if v.scope != library.All {

@@ -70,27 +70,23 @@ func (p *Panel) form(w workspace.Workspace, t app.Tool) {
 	if w.State.Name != "" && t.ID != app.OpenProject {
 		title += " · " + w.State.String()
 	}
-	form := dialog.NewCustomWithoutButtons(title, content, p.Window)
+	form := ui.NewDialog(title, content, p.Window)
 	verb := i18n.T(t.Title)
 	if t.Confirm != "" {
 		verb = i18n.T("Review")
 	}
-	submit := widget.NewButton(verb, func() { p.prepare(w, t, values, form) })
-	const fieldHeight, maxFormHeight, baseHeight = 70, 560, 210
+	submit := ui.Button(verb, nil, func() { p.prepare(w, t, values, form) })
+	const fieldHeight, maxFormHeight, baseHeight = 70, 560, 150
 	const formWidth = 625
 	size := fyne.NewSize(formWidth, min(maxFormHeight, baseHeight+float32(len(t.Fields))*fieldHeight))
 	p.showForm(form, submit, size)
 }
 
-func (p *Panel) showForm(form *dialog.CustomDialog, submit *widget.Button, size fyne.Size) *widget.Button {
+func (p *Panel) showForm(form *ui.Dialog, submit *ui.Action, size fyne.Size) *ui.Action {
 	submit.Importance = widget.HighImportance
-	cancel := widget.NewButton(i18n.T("Cancel"), form.Hide)
+	cancel := ui.Button(i18n.T("Cancel"), nil, form.Hide)
 	size = ui.DialogSize(p.Window, size.Width, size.Height)
-	form.SetButtons([]fyne.CanvasObject{cancel, submit})
-	if form.MinSize().Width > size.Width {
-		form.SetButtons([]fyne.CanvasObject{container.NewGridWithColumns(1, cancel, submit)})
-	}
-	form.Resize(size)
+	form.SetActions(size, cancel, submit)
 	form.Show()
 	return cancel
 }
@@ -120,7 +116,7 @@ func (p *Panel) field(f app.Field, values map[string]string) fyne.CanvasObject {
 			}
 		})
 		pick.SetSelectedIndex(max(0, slices.Index(f.Choices, f.Default)))
-		return pick
+		return ui.SelectField(pick)
 	}
 	entry := widget.NewEntry()
 	switch f.Key {

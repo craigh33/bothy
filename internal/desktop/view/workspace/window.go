@@ -50,31 +50,31 @@ type dashboard struct {
 	opened                     uint64
 	watchFrame, lifecycleFrame *fyne.Container
 	toolbar, active            *fyne.Container
-	pageTabs                   [3]*tab
-	returnDraft                *widget.Button
+	pageTabs                   [3]*ui.Tab
+	returnDraft                *ui.Action
 	consolePanel               consolePanel
 	statusBar                  *fyne.Container
 	body                       *fyne.Container
 	panes                      *panelLayout
 	console                    *widget.List
-	refresh                    *widget.Button
+	refresh                    *ui.Action
 	header                     *fyne.Container
-	pause                      *widget.Button
-	watch                      *widget.Button
-	lifecycle                  *widget.Button
-	environments               *widget.Button
-	warning                    *widget.Button
-	metrics                    *widget.Button
+	pause                      *ui.Action
+	watch                      *ui.Action
+	lifecycle                  *ui.Action
+	environments               *ui.Action
+	warning                    *ui.Action
+	metrics                    *ui.Action
 	readAt                     *widget.Label
 
 	paused, smoke      bool
 	welcome, workspace fyne.CanvasObject
 	message            *widget.Label
-	more               *widget.Button
+	more               *ui.Action
 	footer             *fyne.Container
 	name, phase        *widget.Label
 
-	apply, discard, launch *widget.Button
+	apply, discard, launch *ui.Action
 	services               servicePanel
 	pending                *fyne.Container
 	consoleRows            []viewmodel.Row
@@ -225,8 +225,6 @@ func (d *dashboard) poll() {
 	}
 }
 
-const navMargin = 20
-
 func (d *dashboard) browse(address string) {
 	u, err := url.Parse(address)
 	if err == nil && u.Scheme != "https" && u.Scheme != "http" {
@@ -332,7 +330,7 @@ func (d *dashboard) rebuild() {
 	d.more.Hide()
 	d.footer = container.NewBorder(nil, nil, nil, d.more, d.message)
 	pages := container.NewStack(d.welcome, d.workspace)
-	main := container.NewBorder(d.navigation(), d.footer, nil, nil, inset(navMargin, gap, pages))
+	main := container.NewBorder(d.navigation(), d.footer, nil, nil, ui.Pad(ui.Margin, ui.Gap, pages))
 	w.SetPadded(false)
 	w.SetContent(main)
 
@@ -346,7 +344,7 @@ func (d *dashboard) rebuild() {
 	}
 	d.render()
 	w.Content().Refresh()
-	if old.list != nil {
-		d.details.list.ScrollToOffset(old.list.GetScrollOffset())
+	if old.output != nil {
+		d.details.output.Restore(old.output.Reading())
 	}
 }

@@ -24,16 +24,16 @@ type servicePanel struct {
 	owner                        string
 	search                       *widget.Entry
 	title, state, effect, status *widget.Label
-	retry, find                  *widget.Button
+	retry, find                  *ui.Action
 }
 
 func (d *dashboard) pendingChanges() fyne.CanvasObject {
-	d.apply = widget.NewButton("", d.model.Save)
+	d.apply = ui.Button("", nil, d.model.Save)
 	d.apply.Importance = widget.HighImportance
 	d.discard = ui.Button(i18n.T("Discard"), nil, d.model.Discard)
 	d.summary = ui.Clipped("")
 	d.summary.TextStyle.Bold = true
-	d.pending = container.NewBorder(nil, nil, nil, container.NewHBox(d.discard, d.apply), d.summary)
+	d.pending = container.NewBorder(nil, nil, nil, container.NewHBox(d.discard, d.apply), ui.Line(d.summary))
 	d.pending.Hide()
 	d.apply.Disable()
 	d.discard.Disable()
@@ -71,7 +71,7 @@ func (d *dashboard) servicesContent() fyne.CanvasObject {
 	p.status.SizeName = theme.SizeNameCaptionText
 	p.retry = ui.Button(i18n.T("Retry"), ui.Glyph{Symbol: "refresh"}, d.model.Refresh)
 	p.retry.Hide()
-	bar := container.NewBorder(nil, nil, p.title, container.NewHBox(p.retry, p.find), p.status)
+	bar := container.NewBorder(nil, nil, ui.Line(p.title), container.NewHBox(p.retry, p.find), ui.Line(p.status))
 
 	header := container.NewStack(canvas.NewRectangle(ui.Color(ui.ColorNameColumns)), p.headings())
 	d.table = ui.ItemList(func() int { return len(d.rows) }, d.serviceItem)
@@ -80,7 +80,7 @@ func (d *dashboard) servicesContent() fyne.CanvasObject {
 			d.model.Select(d.rows[i].Name, d.model.View)
 		}
 	}
-	return surface(
+	return ui.Surface(
 		container.NewBorder(container.NewVBox(bar, p.search, header, widget.NewSeparator()), nil, nil, nil, d.table),
 	)
 }
@@ -103,11 +103,11 @@ func (d *dashboard) serviceItem() (fyne.CanvasObject, func(int)) {
 	open := ui.Button("", ui.Glyph{Symbol: ui.OpenIcon, Tone: theme.ColorNamePrimary}, nil)
 	choice, bind := d.serviceChoice()
 	icon := widget.NewIcon(nil)
-	name := container.NewBorder(nil, nil, container.NewCenter(icon), nil, labels.name)
+	name := container.NewBorder(nil, nil, container.NewCenter(icon), nil, ui.Line(labels.name))
 	marker := widget.NewIcon(nil)
-	health := container.NewBorder(nil, nil, container.NewCenter(marker), nil, labels.health)
-	body := container.New(columns{}, name, health, labels.source, labels.ready, restarts,
-		container.NewBorder(nil, nil, nil, open, ports), cpu, ram, choice)
+	health := container.NewBorder(nil, nil, container.NewCenter(marker), nil, ui.Line(labels.health))
+	body := container.New(columns{}, name, health, ui.Line(labels.source), ui.Line(labels.ready), ui.Line(restarts),
+		container.NewBorder(nil, nil, nil, open, ui.Line(ports)), ui.Line(cpu), ui.Line(ram), choice)
 	return body, func(i int) {
 		row := d.rows[i]
 		labels.update(row)
@@ -173,7 +173,7 @@ func (d *dashboard) serviceChoice() (fyne.CanvasObject, func(viewmodel.Row)) {
 	locked.Alignment = fyne.TextAlignTrailing
 	locked.SizeName = theme.SizeNameCaptionText
 	edit := container.NewHBox(reset, toggle)
-	choice := container.NewStack(locked, container.NewBorder(nil, nil, nil, edit))
+	choice := container.NewStack(ui.Line(locked), container.NewBorder(nil, nil, nil, edit))
 	return choice, func(row viewmodel.Row) {
 		if row.Pinned || row.Selection < 0 {
 			edit.Hide()

@@ -50,7 +50,10 @@ func (s *serviceSwitch) AccessibilityLabel() string { return s.name + " · " + s
 
 func (s *serviceSwitch) CreateRenderer() fyne.WidgetRenderer {
 	button := s.Button.CreateRenderer()
-	return &buttonRenderer{WidgetRenderer: button, label: container.NewHBox(s.state, container.NewCenter(s.indicator))}
+	return &ui.ButtonRenderer{
+		WidgetRenderer: button,
+		Label:          ui.Pad(ui.Tight, 0, container.NewHBox(ui.Line(s.state), container.NewCenter(s.indicator))),
+	}
 }
 
 func (s *serviceSwitch) bind(row viewmodel.Row, toggle func()) {
@@ -66,21 +69,3 @@ func (s *serviceSwitch) bind(row viewmodel.Row, toggle func()) {
 	}
 	s.track.Refresh()
 }
-
-type buttonRenderer struct {
-	fyne.WidgetRenderer
-
-	label *fyne.Container
-}
-
-func (r *buttonRenderer) MinSize() fyne.Size {
-	return r.label.MinSize().Max(r.WidgetRenderer.MinSize())
-}
-func (r *buttonRenderer) Objects() []fyne.CanvasObject {
-	return append(r.WidgetRenderer.Objects(), r.label)
-}
-func (r *buttonRenderer) Layout(size fyne.Size) {
-	r.WidgetRenderer.Layout(size)
-	r.label.Resize(size)
-}
-func (r *buttonRenderer) Refresh() { r.WidgetRenderer.Refresh(); r.label.Refresh() }

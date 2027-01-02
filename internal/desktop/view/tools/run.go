@@ -20,7 +20,7 @@ import (
 	"github.com/craigh33/bothy/internal/workspace/proxy"
 )
 
-func (p *Panel) prepare(w workspace.Workspace, t app.Tool, values map[string]string, form dialog.Dialog) {
+func (p *Panel) prepare(w workspace.Workspace, t app.Tool, values map[string]string, form *ui.Dialog) {
 	plan, err := viewmodel.Prepare(w, t, values)
 	var preview string
 	if err == nil && t.ID == app.Init {
@@ -65,8 +65,8 @@ func (p *Panel) prepare(w workspace.Workspace, t app.Tool, values map[string]str
 	}
 	review := widget.NewLabel(preview)
 	review.Wrapping = fyne.TextWrapWord
-	confirm := dialog.NewCustomWithoutButtons(i18n.T("Review changes"), container.NewVScroll(review), p.Window)
-	submit := widget.NewButton(i18n.T(t.Title), func() { confirm.Hide(); run(true) })
+	confirm := ui.NewDialog(i18n.T("Review changes"), container.NewVScroll(review), p.Window)
+	submit := ui.Button(i18n.T(t.Title), nil, func() { confirm.Hide(); run(true) })
 	const reviewWidth, reviewHeight = 560, 360
 	cancel := p.showForm(confirm, submit, fyne.NewSize(reviewWidth, reviewHeight))
 	p.Window.Canvas().Focus(cancel)
@@ -78,7 +78,7 @@ func (p *Panel) execute(plan app.Plan, t app.Tool, confirmed bool) {
 	note.Wrapping = fyne.TextWrapBreak
 	progress := dialog.NewCustomWithoutButtons(i18n.T(t.Title), container.NewVScroll(note), p.Window)
 	if t.ID == app.Proxy {
-		progress.SetButtons([]fyne.CanvasObject{widget.NewButton(i18n.T("Stop proxy"), cancel)})
+		progress.SetButtons([]fyne.CanvasObject{ui.Button(i18n.T("Stop proxy"), nil, cancel)})
 	}
 	const progressWidth, progressHeight = 480, 230
 	progress.Resize(ui.DialogSize(p.Window, progressWidth, progressHeight))
