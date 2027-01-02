@@ -10,6 +10,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/craigh33/bothy/internal/desktop/view/ui"
@@ -252,8 +253,14 @@ func TestWorkspaceLogs(t *testing.T) {
 		t.Fatal("could not switch to compact records")
 	}
 	p.filter.SetText("none")
-	if !p.output.Empty.Visible() {
-		t.Fatal("missing empty state")
+	empty := p.output.Empty
+	if !empty.Visible() || empty.Text != i18n.T("No matching lines") ||
+		empty.Size().Width < fyne.MeasureText(
+			empty.Text,
+			empty.Theme().Size(theme.SizeNameText),
+			empty.TextStyle,
+		).Width {
+		t.Fatalf("empty state %q clipped to %v", empty.Text, empty.Size())
 	}
 	p.filter.SetText("")
 	if !p.output.AtEnd() {

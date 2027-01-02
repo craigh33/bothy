@@ -100,7 +100,7 @@ func (d *dashboard) navigation() fyne.CanvasObject {
 		ui.Glyph{Symbol: "help"},
 		func() { d.browse("https://github.com/craigh33/bothy/blob/main/docs/README.md") },
 	)
-	brand := container.NewHBox(logo, ui.Line(title), container.NewCenter(widget.NewSeparator()))
+	brand := container.NewHBox(logo, ui.Line(title), ui.Pad(ui.Tight, ui.Gap, widget.NewSeparator()))
 	cmds.Alignment = widget.ButtonAlignLeading
 	shortcut := widget.NewLabel("Ctrl K")
 	if fyne.CurrentDevice().IsMobile() {

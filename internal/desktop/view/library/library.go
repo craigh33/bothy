@@ -61,7 +61,7 @@ func New(history *library.Library, actions Actions) *View {
 	}
 	controls := v.controls()
 	header := container.New(layout.NewCustomPaddedVBoxLayout(0), controls, v.warning, columns())
-	inventory := container.NewBorder(header, nil, nil, nil, container.NewStack(v.list, v.empty))
+	inventory := container.NewBorder(header, nil, nil, nil, container.NewStack(v.list, ui.Line(v.empty)))
 	v.clear = ui.Button(i18n.T("Clear recent"), theme.HistoryIcon(), func() {
 		history.Clear()
 		v.filter()

@@ -44,7 +44,7 @@ func NewLogView(selected func(string)) *LogView {
 		}
 	}
 	v.Content = container.New(logLayout{layout.NewStackLayout(), v},
-		canvas.NewRectangle(Color(ColorNameOutput)), v.List, container.NewCenter(v.Empty))
+		canvas.NewRectangle(Color(ColorNameOutput)), v.List, Line(v.Empty))
 	return v
 }
 
